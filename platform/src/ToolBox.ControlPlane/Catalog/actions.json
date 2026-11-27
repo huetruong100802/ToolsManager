@@ -1,0 +1,16 @@
+{
+  "actions": [
+    { "actionId": "probe.identity", "version": 1, "risk": "Read", "requiresApproval": false, "params": [] },
+    { "actionId": "system.hostname", "version": 1, "risk": "Read", "requiresApproval": false, "params": [] },
+    { "actionId": "dotnet.version", "version": 1, "risk": "Read", "requiresApproval": false, "params": [] },
+    { "actionId": "probe.exit", "version": 1, "risk": "BuildTest", "requiresApproval": false,
+      "params": [ { "name": "code", "kind": "int", "required": true } ] },
+    { "actionId": "probe.spam", "version": 1, "risk": "BuildTest", "requiresApproval": false,
+      "params": [ { "name": "bytes", "kind": "int", "required": true } ] },
+    { "actionId": "probe.sleep", "version": 1, "risk": "ProcessControl", "requiresApproval": false,
+      "params": [ { "name": "seconds", "kind": "int", "required": true }, { "name": "child", "kind": "bool", "required": false } ] },
+    { "actionId": "probe.mark", "version": 1, "risk": "Modify", "requiresApproval": true,
+      "params": [ { "name": "dir", "kind": "path", "required": true } ] },
+    { "actionId": "probe.identity", "version": 2, "risk": "Read", "requiresApproval": false, "params": [] }
+  ]
+}

@@ -390,6 +390,10 @@ Có một project duy nhất để build ra đúng một file exe, và test tham
 
 Tiến độ chi tiết và các bước đã xong nằm ở [docs/design.md](docs/design.md#7-tiến-độ).
 
+## ToolBox Platform (preview)
+
+Thư mục [platform/](platform/README.md) chứa sản phẩm song song với app WPF: Control Plane (.NET) điều phối và Worker (Rust) chạy tiến trình thật, đang ở bản preview G1 trên một máy. Hướng dẫn chạy và kiểm tra: [platform/README.md](platform/README.md). Trạng thái nghiệm thu: [docs/architecture/ACCEPTANCE_G1.md](docs/architecture/ACCEPTANCE_G1.md).
+
 ## Tài liệu liên quan
 
 - [docs/design.md](docs/design.md): thiết kế, định dạng dữ liệu, quy tắc đăng ký và tiến độ.

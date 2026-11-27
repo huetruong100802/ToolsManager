@@ -1,0 +1,91 @@
+syntax = "proto3";
+package toolbox.worker.v1;
+option csharp_namespace = "ToolBox.Contracts.Worker.V1";
+
+service WorkerGateway {
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+  rpc PollEnrollment(PollEnrollmentRequest) returns (PollEnrollmentResponse);
+  // Metadata bắt buộc: authorization: Bearer <credential>
+  rpc Connect(stream WorkerMessage) returns (stream ControlMessage);
+}
+
+enum WorkerContext { WORKER_CONTEXT_UNSPECIFIED = 0; WORKER_CONTEXT_BACKGROUND = 1; WORKER_CONTEXT_INTERACTIVE = 2; }
+enum RiskClass {
+  RISK_CLASS_UNSPECIFIED = 0; RISK_CLASS_READ = 1; RISK_CLASS_BUILD_TEST = 2; RISK_CLASS_PROCESS_CONTROL = 3;
+  RISK_CLASS_MODIFY = 4; RISK_CLASS_DEVICE_CONTROL = 5; RISK_CLASS_ADMIN = 6;
+}
+enum EnrollmentStatus {
+  ENROLLMENT_STATUS_UNSPECIFIED = 0; ENROLLMENT_STATUS_PENDING = 1; ENROLLMENT_STATUS_APPROVED = 2;
+  ENROLLMENT_STATUS_REJECTED = 3; ENROLLMENT_STATUS_CLAIMED = 4; ENROLLMENT_STATUS_EXPIRED = 5;
+}
+enum JobState {
+  JOB_STATE_UNSPECIFIED = 0; JOB_STATE_ACCEPTED = 1; JOB_STATE_RUNNING = 2; JOB_STATE_SUCCEEDED = 3;
+  JOB_STATE_FAILED = 4; JOB_STATE_TIMED_OUT = 5; JOB_STATE_CANCELLED = 6; JOB_STATE_LOST = 7;
+}
+enum RejectReason {
+  REJECT_REASON_UNSPECIFIED = 0; REJECT_REASON_UNKNOWN_ACTION = 1; REJECT_REASON_UNSUPPORTED_VERSION = 2;
+  REJECT_REASON_INVALID_PARAMS = 3; REJECT_REASON_EXPIRED = 4; REJECT_REASON_PATH_OUTSIDE_ROOT = 5;
+  REJECT_REASON_CAPACITY = 6; REJECT_REASON_INTERNAL = 7;
+}
+enum EventKind {
+  EVENT_KIND_UNSPECIFIED = 0; EVENT_KIND_STARTED = 1; EVENT_KIND_STDOUT = 2; EVENT_KIND_STDERR = 3;
+  EVENT_KIND_TRUNCATED = 4; EVENT_KIND_WARNING = 5;
+}
+enum CancelOutcome {
+  CANCEL_OUTCOME_UNSPECIFIED = 0; CANCEL_OUTCOME_TERMINATED = 1; CANCEL_OUTCOME_ALREADY_EXITED = 2;
+  CANCEL_OUTCOME_NOT_FOUND = 3; CANCEL_OUTCOME_FAILED_TO_STOP = 4;
+}
+
+message Param { string name = 1; string value = 2; }   // repeated thay cho map để encode tất định
+
+message EnrollRequest {
+  string enrollment_token = 1; string host_id = 2; string hostname = 3; WorkerContext context = 4;
+  string worker_version = 5; string os = 6; string arch = 7;
+}
+message EnrollResponse { string enrollment_id = 1; string poll_secret = 2; }
+message PollEnrollmentRequest { string enrollment_id = 1; string poll_secret = 2; }
+message PollEnrollmentResponse { EnrollmentStatus status = 1; string worker_id = 2; string credential = 3; string reason = 4; }
+
+message WorkerMessage {
+  uint32 protocol_major = 1; string message_id = 2; uint64 sequence = 3; int64 sent_at_unix_ms = 4;
+  oneof payload {
+    Hello hello = 10; Heartbeat heartbeat = 11; CapabilitySnapshot capabilities = 12;
+    JobAccepted job_accepted = 13; JobRejected job_rejected = 14; ExecutionEvent event = 15;
+    JobResult result = 16; ReconcileResponse reconcile = 17; CancelAck cancel_ack = 18;
+  }
+}
+message ControlMessage {
+  uint32 protocol_major = 1; string message_id = 2; uint64 sequence = 3; int64 sent_at_unix_ms = 4;
+  oneof payload { HelloAck hello_ack = 10; JobDispatch dispatch = 11; CancelJob cancel = 12; ReconcileRequest reconcile = 13; }
+}
+
+message Hello {
+  repeated uint32 supported_majors = 1; string worker_version = 2; WorkerContext context = 3;
+  string hostname = 4; string os = 5; string arch = 6; uint32 pid = 7;
+}
+message HelloAck { bool accepted = 1; uint32 negotiated_major = 2; string worker_id = 3; string reason = 4; }
+message Heartbeat { uint32 running_jobs = 1; uint64 rss_bytes = 2; }
+
+message ParamSpec { string name = 1; string kind = 2; bool required = 3; }   // kind: int|string|bool|path
+message ActionCapability { string action_id = 1; uint32 version = 2; RiskClass risk = 3; repeated ParamSpec params = 4; }
+message CapabilitySnapshot { repeated ActionCapability actions = 1; repeated Param facts = 2; }
+
+message JobDispatch {
+  string job_id = 1; string idempotency_key = 2; string action_id = 3; uint32 action_version = 4;
+  repeated Param params = 5; uint32 timeout_seconds = 6; int64 expires_at_unix_ms = 7;
+  uint64 max_output_bytes = 8; string policy_decision_id = 9; string correlation_id = 10;
+}
+message JobAccepted { string job_id = 1; bool duplicate = 2; JobState current_state = 3; }
+message JobRejected { string job_id = 1; RejectReason reason = 2; string detail = 3; }
+message ExecutionEvent { string job_id = 1; uint64 seq = 2; EventKind kind = 3; int64 at_unix_ms = 4; bytes data = 5; uint32 pid = 6; }
+message JobResult {
+  string job_id = 1; JobState state = 2; optional int32 exit_code = 3; int64 started_at_unix_ms = 4;
+  int64 ended_at_unix_ms = 5; uint64 last_seq = 6; uint64 stdout_bytes = 7; uint64 stderr_bytes = 8;
+  bool truncated = 9; bool output_incomplete = 10; string detail = 11;
+}
+message CancelJob { string job_id = 1; string reason = 2; }
+message CancelAck { string job_id = 1; CancelOutcome outcome = 2; string detail = 3; }
+message JobCursor { string job_id = 1; uint64 last_seq = 2; }
+message ReconcileRequest { repeated JobCursor jobs = 1; }
+message JobStatus { string job_id = 1; bool known = 2; JobState state = 3; uint64 last_seq = 4; }
+message ReconcileResponse { repeated JobStatus jobs = 1; }

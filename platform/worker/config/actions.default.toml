@@ -1,0 +1,96 @@
+# Allowlist cục bộ của Worker: lớp thẩm quyền thứ hai (sau policy của Control Plane).
+# Placeholder cấp file: {data_dir}, {exe_dir}, {dotnet}. Placeholder trong args/cwd là tên param
+# và phải chiếm trọn một phần tử (không nội suy chuỗi).
+
+roots = ["{data_dir}\\work"]
+env_allow = ["PATH", "SYSTEMROOT", "TEMP", "TMP", "USERPROFILE"]
+
+[[action]]
+id = "probe.identity"
+version = 1
+risk = "read"
+exe = "{exe_dir}\\toolbox-probe.exe"
+args = ["identity"]
+max_timeout_seconds = 30
+max_output_bytes = 1048576
+
+[[action]]
+id = "system.hostname"
+version = 1
+risk = "read"
+exe = "C:\\Windows\\System32\\hostname.exe"
+args = []
+max_timeout_seconds = 30
+max_output_bytes = 65536
+
+[[action]]
+id = "dotnet.version"
+version = 1
+risk = "read"
+exe = "{dotnet}"
+args = ["--version"]
+max_timeout_seconds = 60
+max_output_bytes = 65536
+
+[[action]]
+id = "probe.exit"
+version = 1
+risk = "build_test"
+exe = "{exe_dir}\\toolbox-probe.exe"
+args = ["exit", "--code", "{code}"]
+max_timeout_seconds = 30
+max_output_bytes = 1048576
+  [[action.param]]
+  name = "code"
+  kind = "int"
+  min = 0
+  max = 255
+  required = true
+
+[[action]]
+id = "probe.spam"
+version = 1
+risk = "build_test"
+exe = "{exe_dir}\\toolbox-probe.exe"
+args = ["spam", "--bytes", "{bytes}"]
+max_timeout_seconds = 120
+max_output_bytes = 1048576
+  [[action.param]]
+  name = "bytes"
+  kind = "int"
+  min = 1
+  max = 50000000
+  required = true
+
+[[action]]
+id = "probe.sleep"
+version = 1
+risk = "process_control"
+exe = "{exe_dir}\\toolbox-probe.exe"
+args = ["sleep", "--seconds", "{seconds}", "{child}"]
+max_timeout_seconds = 600
+max_output_bytes = 1048576
+  [[action.param]]
+  name = "seconds"
+  kind = "int"
+  min = 1
+  max = 600
+  required = true
+  [[action.param]]
+  name = "child"
+  kind = "bool"
+  flag = "--child"
+
+[[action]]
+id = "probe.mark"
+version = 1
+risk = "modify"
+exe = "{exe_dir}\\toolbox-probe.exe"
+args = ["mark", "--dir", "{dir}"]
+cwd = "{dir}"
+max_timeout_seconds = 30
+max_output_bytes = 1048576
+  [[action.param]]
+  name = "dir"
+  kind = "path"
+  required = true

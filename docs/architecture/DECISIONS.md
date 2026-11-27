@@ -1,0 +1,50 @@
+# Decision Register
+
+## Confirmed direction
+
+| ID | Decision | Status | Notes |
+|---|---|---|---|
+| D-001 | Canvas is Hybrid Workspace + Workflow | Confirmed | Two canonical models, one UI may project both |
+| D-002 | Remote execution is in scope | Confirmed | Local execution remains supported |
+| D-003 | Product scope is general-purpose | Confirmed | Developer, device, industrial are examples, not product boundary |
+| D-004 | Control Plane supports Desktop-hosted and Server-hosted profiles | Confirmed | Shared domain/application code |
+| D-005 | Worker supports Background Service and Interactive contexts | Confirmed | Distinct identities/contexts |
+| D-006 | Core technology is hybrid .NET + Rust | Accepted | .NET Control Plane, Rust Worker proposed allocation |
+
+## Proposed decisions requiring review
+
+| ID | Proposal | Why | Open concern |
+|---|---|---|---|
+| P-001 | Start as a modular monolith Control Plane | Simpler transactions and deployment | Module boundaries must remain testable |
+| P-002 | Initial monorepo  (Accepted for G1) | Contract changes span C# and Rust | Repository size and CI complexity |
+| P-003 | gRPC bidirectional streaming + Protobuf  (Accepted for G1) | Worker command/event stream | Local Desktop transport details |
+| P-004 | JSON Schema + YAML representation for blueprints | Validation and human editing | Expression/reference semantics |
+| P-005 | SQLite for Desktop profile  (Accepted for G1) | Local-first deployment | Concurrency and backup |
+| P-006 | PostgreSQL candidate for Server profile | Multi-user server persistence | Operational preference not confirmed |
+| P-007 | Windows-first Worker  (Accepted for G1) | Current primary environment | Linux support timing |
+| P-008 | CLI before MCP; Canvas last | Validate API and execution before UI complexity | CLI UX requirements |
+| P-009 | Process execution as first adapter  (Accepted for G1) | Smallest end-to-end proof | Safe allowlist/action model |
+
+## Unresolved questions
+
+1. What is the expected first deployment audience: one developer, a small team, or an organization?
+2. Does Server-hosted need multi-tenant isolation in the first release?
+3. Which authentication provider is required for users: local accounts, Windows/OS identity, OIDC, or a combination?
+4. What is the preferred server database and artifact storage?
+5. Should Desktop Control Plane expose remote access at all, or only connect outward to a Server Control Plane?
+6. What is the minimum supported Windows version and Linux distribution?
+7. Which UI shell is preferred, and is a native desktop shell required for MVP?
+8. What is the first real remote-execution scenario and its allowlisted actions?
+9. What resource limits should apply to Worker idle memory, concurrent jobs, output size, and artifacts?
+10. What audit retention and tamper-resistance level is required?
+11. How should secrets be resolved: Control Plane provider, Worker-local provider, or both by provider type?
+12. Is a user-facing approval workflow required in the first remote-execution demo?
+
+## Decision rule
+
+Do not block the first process-execution slice on every long-term question. Resolve only the decisions that affect its security, protocol, packaging, or acceptance. Record the rest as explicit assumptions with an owner and revisit milestone.
+
+## G1 assumptions (2026-11-27)
+
+- P-002, P-003, P-005, P-007, P-009 are **Accepted for G1** only (see ADR-005, ADR-006).
+- There is no Machine B in G1: a remote Worker is simulated by a separate process with its own identity, data dir and socket connection. A-07 is local-equivalent; two-machine G1 remains open.

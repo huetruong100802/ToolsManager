@@ -3,3 +3,5 @@ obj/
 .vs/
 *.user
 TestResults/
+platform/worker/target/
+platform/artifacts/

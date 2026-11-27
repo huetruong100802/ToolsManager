@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ToolBox.Cli/ToolBox.Cli.csproj" />
+    <Project Path="src/ToolBox.Contracts/ToolBox.Contracts.csproj" />
+    <Project Path="src/ToolBox.ControlPlane/ToolBox.ControlPlane.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ToolBox.Contracts.Tests/ToolBox.Contracts.Tests.csproj" />
+    <Project Path="tests/ToolBox.ControlPlane.Tests/ToolBox.ControlPlane.Tests.csproj" />
+  </Folder>
+</Solution>
