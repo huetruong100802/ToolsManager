@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ToolBox Control Plane</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header>
+    <h1>ToolBox Control Plane</h1>
+    <span id="cp-status" class="chip">connecting…</span>
+    <span id="principal" class="chip muted">no key</span>
+    <button id="change-key" type="button" class="ghost">Change key</button>
+  </header>
+
+  <nav id="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="workers" aria-selected="true">Workers</button>
+    <button type="button" role="tab" data-tab="enrollments" aria-selected="false">Enrollments</button>
+    <button type="button" role="tab" data-tab="executions" aria-selected="false">Executions</button>
+    <button type="button" role="tab" data-tab="audit" aria-selected="false">Audit</button>
+  </nav>
+
+  <main>
+    <p id="notice" class="notice" hidden></p>
+    <section id="tab-workers" class="tab"></section>
+    <section id="tab-enrollments" class="tab" hidden></section>
+    <section id="tab-executions" class="tab" hidden></section>
+    <section id="tab-audit" class="tab" hidden></section>
+  </main>
+
+  <aside id="panel" hidden aria-label="Execution detail"></aside>
+  <script src="app.js"></script>
+</body>
+</html>
