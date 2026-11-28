@@ -1,6 +1,6 @@
 # Plan G3: Workflow Engine cho ToolBox Platform (ROADMAP P4)
 
-> **Trạng thái:** Đã duyệt 2026-11-28. P1–P4 xong, P5 viết xong nhưng E2E chưa chạy (xem `## Điều chỉnh`), P6 chờ.
+> **Trạng thái:** Đã duyệt 2026-11-28. Xong 2026-11-29: `verify.ps1` PASS, E2E 18/18.
 > **Nguồn yêu cầu:** `docs/architecture/ROADMAP.md` §P4, `WORKFLOW_MODEL.md`, `EXECUTION_MODEL.md`, ADR-004, `ACCEPTANCE_G1.md` (A-13, A-14).
 > **Ngày lập:** 2026-11-28. **Branch dự kiến:** `feature/platform-g3` (tạo từ `main` trước P1).
 > **Nền:** G1 đã xong (`verify.ps1` PASS, E1–E11). G3 xây **trên** execution G1, không viết lại.
@@ -214,8 +214,8 @@ Duyệt bước dùng endpoint có sẵn `POST /executions/{id}/approve` (chỉ 
 - [x] P2 Domain + persistence: WorkflowDefinition, WorkflowValidator, schema v2 + migration, WorkflowStore, RunStore, unit test — deps: P1 — touches: platform/src/ToolBox.ControlPlane/Workflows, platform/src/ToolBox.ControlPlane/Persistence, platform/src/ToolBox.ControlPlane/ToolBox.ControlPlane.csproj, platform/tests/ToolBox.ControlPlane.Tests — kind: code — risk: medium — exit: `dotnet test platform/tests/ToolBox.ControlPlane.Tests --filter "FullyQualifiedName~Workflow"`
 - [x] P3 Engine: WorkerSelector, WorkflowCoordinator, nối vào ExecutionDispatcher, DI, integration test 2 FakeWorker — deps: P2 — touches: platform/src/ToolBox.ControlPlane/Workflows, platform/src/ToolBox.ControlPlane/Execution/ExecutionDispatcher.cs, platform/src/ToolBox.ControlPlane/ControlPlaneServiceCollectionExtensions.cs, platform/tests/ToolBox.ControlPlane.Tests — kind: code — risk: high — exit: `dotnet test platform/ToolBox.Platform.slnx`
 - [x] P4 API + client: WorkflowEndpoints, Program.cs, `tbx wf`/`tbx runs`, tab Runs — deps: P3 — touches: platform/src/ToolBox.ControlPlane/Api, platform/src/ToolBox.ControlPlane/Program.cs, platform/src/ToolBox.ControlPlane/wwwroot, platform/src/ToolBox.Cli — kind: code — risk: medium — exit: `dotnet build platform/ToolBox.Platform.slnx`
-- [ ] P5 E2E E12–E18 + fixture workflow + tài liệu (platform/README.md, ACCEPTANCE_G1.md → thêm mục G3, README gốc, CLAUDE.md) — deps: P4 — touches: platform/scripts/e2e.ps1, platform/contracts/workflows, platform/README.md, docs/architecture/ACCEPTANCE_G1.md, README.md, CLAUDE.md — kind: code — risk: medium — exit: parse 3 script không lỗi
-- [ ] P6 Verify toàn bộ (E1–E18) và evidence — deps: P5 — kind: verify — exit: `pwsh -NoProfile -File platform/scripts/verify.ps1`
+- [x] P5 E2E E12–E18 + fixture workflow + tài liệu (platform/README.md, ACCEPTANCE_G1.md → thêm mục G3, README gốc, CLAUDE.md) — deps: P4 — touches: platform/scripts/e2e.ps1, platform/contracts/workflows, platform/README.md, docs/architecture/ACCEPTANCE_G1.md, README.md, CLAUDE.md — kind: code — risk: medium — exit: parse 3 script không lỗi
+- [x] P6 Verify toàn bộ (E1–E18) và evidence — deps: P5 — kind: verify — exit: `pwsh -NoProfile -File platform/scripts/verify.ps1`
 
 Ước lượng: P1 15′, P2 60′, P3 90′, P4 60′, P5 60′, P6 30–60′. Tổng **5–6 giờ**, chạy tuần tự (P2 → P4 phụ thuộc nhau). Nếu trễ thì cắt theo thứ tự: tab Runs trên dashboard → `tbx runs list` → E18. **Không cắt** D9 (idempotency), E12, E16 hay test âm tính của validator.
 
@@ -228,7 +228,8 @@ Duyệt bước dùng endpoint có sẵn `POST /executions/{id}/approve` (chỉ 
 - P3: run đang `Cancelling` luôn kết thúc `Cancelled` (hoặc `NeedsAttention`), kể cả khi các bước còn lại kịp Succeeded; từng bước vẫn ghi đúng kết quả thật.
 - P4: `tbx wf publish` gặp 409 (workflow đã có) thì tự publish thành version mới.
 - P5: E2E G3 dừng Worker interactive của G1 và enroll một cặp Worker mới (sau E10 Worker background cũ đã bị revoke), để mỗi context đúng một Worker online. E18 dùng chính Worker bị revoke ở E10.
-- P5: **E2E E12–E18 đã viết nhưng chưa chạy**: máy hiện tại (2026-11-28) không có PowerShell 7, Rust toolchain, Windows SDK hay `toolbox-worker.exe` đã build. Kết quả kiểm: `dotnet test platform/ToolBox.Platform.slnx` 238/238 PASS (17 contract + 221 Control Plane, trong đó 15 integration workflow với 2 Worker giả). ACCEPTANCE ghi A-13, A-14 là "Chờ E2E".
+- P5: lần đầu máy này chưa có PowerShell 7, Rust, Windows SDK. Đã cài mức user qua winget: PowerShell 7, rustup + `stable-x86_64-pc-windows-gnu`, WinLibs (như ghi chú G1); `cargo.ps1 -Probe` OK.
+- P6: lần verify đầu E2E 15/18. Ba lỗi đều ở script E2E, không ở engine: (1) `Wait-Step` có tham số `$Cond` trùng tên với `Wait-Until` nên đệ quy vô hạn (E15, E16); (2) PowerShell 7 trả body `application/problem+json` dạng byte[] nên `ConvertFrom-Json` im lặng thất bại (E14). Sửa bằng `ConvertFrom-Body`, áp cho cả `Invoke-Api` của G1 (trước đó các kiểm tra G1 đọc body lỗi 4xx có thể qua mà không thật sự đọc được body); (3) trong `Invoke-ApiRaw`, biến `$json` trùng tên (không phân biệt hoa thường) với tham số `[string]$Json`. Lần sau: `verify.ps1` PASS, dotnet 238/238, cargo test xanh, E2E 18/18. Evidence: `platform/artifacts/20261129-002943/evidence.md` (không commit).
 
 ## 9. Giới hạn đã biết sau G3 (sẽ ghi vào platform/README.md)
 - "Hai Worker" là hai context trên cùng một máy (A-14 local-equivalent); Machine B + TLS vẫn mở.

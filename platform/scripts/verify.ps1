@@ -9,7 +9,7 @@ $steps = @(
     @{ Name = 'dotnet test';  Run = { & dotnet test (Join-Path $platformRoot 'ToolBox.Platform.slnx') --nologo } },
     @{ Name = 'cargo test';   Run = { & pwsh -NoProfile -File $cargo test --workspace } },
     @{ Name = 'cargo build';  Run = { & pwsh -NoProfile -File $cargo build --workspace } },
-    @{ Name = 'e2e (E1-E11)'; Run = { & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'e2e.ps1') } }
+    @{ Name = 'e2e (E1-E18)'; Run = { & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'e2e.ps1') } }
 )
 $sw = [Diagnostics.Stopwatch]::StartNew()
 foreach ($s in $steps) {

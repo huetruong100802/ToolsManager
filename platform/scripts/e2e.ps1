@@ -65,6 +65,13 @@ function Wait-Until([scriptblock]$Cond, [double]$Seconds, [string]$What, [int]$P
 
 function Assert-That($Cond, [string]$Msg) { if (-not $Cond) { throw $Msg } }
 
+# PowerShell 7 trả body application/problem+json dưới dạng byte[], không phải chuỗi: giải mã UTF-8 trước khi parse.
+function ConvertFrom-Body($Response) {
+    $text = if ($Response.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($Response.Content) } else { [string]$Response.Content }
+    if (-not $text) { return $null }
+    try { $text | ConvertFrom-Json -Depth 20 } catch { $null }
+}
+
 function Invoke-Api([string]$Method, [string]$Path, $Body = $null, [string]$Key = $script:UserKey) {
     $h = @{}
     if ($Key) { $h['X-Api-Key'] = $Key }
@@ -72,7 +79,7 @@ function Invoke-Api([string]$Method, [string]$Path, $Body = $null, [string]$Key 
     if ($null -ne $Body) { $args2.Body = ($Body | ConvertTo-Json -Depth 6 -Compress); $args2.ContentType = 'application/json' }
     $r = Invoke-WebRequest @args2
     $json = $null
-    if ($r.Content) { try { $json = $r.Content | ConvertFrom-Json -Depth 20 } catch { } }
+    $json = ConvertFrom-Body $r
     [pscustomobject]@{ Status = [int]$r.StatusCode; Json = $json }
 }
 
@@ -140,12 +147,11 @@ function Get-Pid-Of($Exec) { [int]$Exec.pid }
 # ---- G3: workflow ----
 $tbx = Join-Path $platformRoot 'src\ToolBox.Cli\bin\Debug\net10.0\tbx.exe'
 
-function Invoke-ApiRaw([string]$Method, [string]$Path, [string]$Json, [string]$Key = $script:UserKey) {
-    $r = Invoke-WebRequest -Uri "$api/api/v1$Path" -Method $Method -Headers @{ 'X-Api-Key' = $Key } -Body $Json `
+# Biến PowerShell không phân biệt hoa thường: đừng đặt tên biến cục bộ là $json ở đây, nó sẽ ghi vào tham số [string]$Body.
+function Invoke-ApiRaw([string]$Method, [string]$Path, [string]$Body, [string]$Key = $script:UserKey) {
+    $r = Invoke-WebRequest -Uri "$api/api/v1$Path" -Method $Method -Headers @{ 'X-Api-Key' = $Key } -Body $Body `
         -ContentType 'application/json' -SkipHttpErrorCheck -TimeoutSec 20
-    $json = $null
-    if ($r.Content) { try { $json = $r.Content | ConvertFrom-Json -Depth 20 } catch { } }
-    [pscustomobject]@{ Status = [int]$r.StatusCode; Json = $json }
+    [pscustomobject]@{ Status = [int]$r.StatusCode; Json = (ConvertFrom-Body $r) }
 }
 
 function New-Wf([string]$Id, [string]$Steps, [string]$Inputs = '{}') {
@@ -177,8 +183,9 @@ function Wait-Run([string]$Id, [double]$Seconds = 60) {
     Wait-Until { $r = Get-Run $Id; if ($runTerminal -contains $r.state) { $r } } $Seconds "run $Id to finish"
 }
 
-function Wait-Step([string]$RunId, [string]$StepId, [scriptblock]$Cond, [double]$Seconds, [string]$What) {
-    Wait-Until { $s = Get-Step (Get-Run $RunId) $StepId; if ($s -and (& $Cond $s)) { $s } } $Seconds "step $StepId $What"
+# Tên tham số khác $Cond của Wait-Until: scriptblock chạy trong scope của Wait-Until nên trùng tên sẽ đệ quy vô hạn.
+function Wait-Step([string]$RunId, [string]$StepId, [scriptblock]$StepCond, [double]$Seconds, [string]$What) {
+    Wait-Until { $s = Get-Step (Get-Run $RunId) $StepId; if ($s -and (& $StepCond $s)) { $s } } $Seconds "step $StepId $What"
 }
 
 function Get-ParentPid([int]$ProcId) { [int](Get-CimInstance Win32_Process -Filter "ProcessId = $ProcId").ParentProcessId }
