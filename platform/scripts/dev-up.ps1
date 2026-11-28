@@ -1,4 +1,4 @@
-# Dựng môi trường dev cục bộ: build, chạy Control Plane (DevTools bật), enroll và approve một Worker interactive.
+# Dựng môi trường dev cục bộ: build, chạy Control Plane (DevTools bật), enroll và approve hai Worker (interactive, background).
 # Dùng: pwsh -NoProfile -File platform/scripts/dev-up.ps1 [-DataDir <dir>] [-SkipBuild]
 #       pwsh -NoProfile -File platform/scripts/dev-up.ps1 -Stop     # dừng các process đã dựng
 param(
@@ -11,7 +11,6 @@ $ErrorActionPreference = 'Stop'
 $platformRoot = Split-Path -Parent $PSScriptRoot
 $httpUrl = 'http://127.0.0.1:7820'; $grpcUrl = 'http://127.0.0.1:7821'
 $cpDir = Join-Path $DataDir 'control-plane'
-$wd = Join-Path $DataDir 'worker-interactive'
 $pidFile = Join-Path $DataDir 'dev-up.pids'
 New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 
@@ -61,24 +60,29 @@ try {
     }
     $h = @{ 'X-Api-Key' = $keys['local-user'] }
 
-    if (-not (Test-Path (Join-Path $wd 'identity.json'))) {
-        $tok = (Invoke-RestMethod "$httpUrl/api/v1/enrollment-tokens" -Method Post -Headers $h -ContentType 'application/json' -Body '{"ttlMinutes":15,"maxUses":1}').token
-        $en = Start-Process $workerExe -ArgumentList @('enroll', '--server', $grpcUrl, '--token', $tok, '--context', 'interactive', '--data-dir', $wd, '--wait-seconds', '60') `
-            -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $DataDir 'enroll.out.log') -RedirectStandardError (Join-Path $DataDir 'enroll.err.log')
-        $null = $en.Handle
-        $pending = $null
-        $deadline = (Get-Date).AddSeconds(30)
-        while (-not $pending -and (Get-Date) -lt $deadline) {
-            $pending = Invoke-RestMethod "$httpUrl/api/v1/enrollments?status=pending" -Headers $h | Select-Object -First 1
-            if (-not $pending) { Start-Sleep -Milliseconds 300 }
+    # Hai Worker (interactive và background) để chạy được workflow mẫu diamond-demo (bước b cần context background).
+    foreach ($ctx in 'interactive', 'background') {
+        $wd = Join-Path $DataDir "worker-$ctx"
+        if (-not (Test-Path (Join-Path $wd 'identity.json'))) {
+            $before = @(Invoke-RestMethod "$httpUrl/api/v1/enrollments?status=pending" -Headers $h | ForEach-Object { $_.id })
+            $tok = (Invoke-RestMethod "$httpUrl/api/v1/enrollment-tokens" -Method Post -Headers $h -ContentType 'application/json' -Body '{"ttlMinutes":15,"maxUses":1}').token
+            $en = Start-Process $workerExe -ArgumentList @('enroll', '--server', $grpcUrl, '--token', $tok, '--context', $ctx, '--data-dir', $wd, '--wait-seconds', '60') `
+                -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $DataDir "enroll-$ctx.out.log") -RedirectStandardError (Join-Path $DataDir "enroll-$ctx.err.log")
+            $null = $en.Handle
+            $pending = $null
+            $deadline = (Get-Date).AddSeconds(30)
+            while (-not $pending -and (Get-Date) -lt $deadline) {
+                $pending = Invoke-RestMethod "$httpUrl/api/v1/enrollments?status=pending" -Headers $h | Where-Object { $_.id -notin $before } | Select-Object -First 1
+                if (-not $pending) { Start-Sleep -Milliseconds 300 }
+            }
+            if (-not $pending) { throw "Không thấy enrollment pending ($ctx)" }
+            Invoke-RestMethod "$httpUrl/api/v1/enrollments/$($pending.id)/approve" -Method Post -Headers $h | Out-Null
+            if (-not $en.WaitForExit(30000) -or $en.ExitCode -ne 0) { throw "Worker $ctx enroll thất bại; xem enroll-$ctx.err.log" }
         }
-        if (-not $pending) { throw 'Không thấy enrollment pending' }
-        Invoke-RestMethod "$httpUrl/api/v1/enrollments/$($pending.id)/approve" -Method Post -Headers $h | Out-Null
-        if (-not $en.WaitForExit(30000) -or $en.ExitCode -ne 0) { throw 'Worker enroll thất bại; xem enroll.err.log' }
+        $w = Start-Process $workerExe -ArgumentList @('run', '--data-dir', $wd) -PassThru -WindowStyle Hidden `
+            -RedirectStandardOutput (Join-Path $DataDir "worker-$ctx.out.log") -RedirectStandardError (Join-Path $DataDir "worker-$ctx.err.log")
+        $pids += $w.Id
     }
-    $w = Start-Process $workerExe -ArgumentList @('run', '--data-dir', $wd) -PassThru -WindowStyle Hidden `
-        -RedirectStandardOutput (Join-Path $DataDir 'worker.out.log') -RedirectStandardError (Join-Path $DataDir 'worker.err.log')
-    $pids += $w.Id
 }
 catch {
     foreach ($p in $pids) { & taskkill.exe /PID $p /T /F 2>&1 | Out-Null }
