@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Persistence\Schema.sql" LogicalName="ToolBox.ControlPlane.Schema.sql" />
+    <EmbeddedResource Include="Persistence\Migrations\002_workflows.sql" LogicalName="ToolBox.ControlPlane.Migrations.002_workflows.sql" />
     <Content Update="Catalog\actions.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

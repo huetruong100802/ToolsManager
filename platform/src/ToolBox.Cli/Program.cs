@@ -61,7 +61,12 @@ static class Tbx
           tbx run <workerId> <action>@<ver> [k=v ...] [--timeout s] [--key idem] [--wait]
           tbx exec list [--limit 20] | exec show|events|approve|deny|cancel <id>
           tbx audit [--limit 50]
+          tbx wf validate|publish <file.json>
+          tbx wf list | wf show <id> [--version n]
+          tbx wf run <id> [k=v ...] [--version n] [--key idem] [--wait]
+          tbx runs list [--state s] [--workflow id] [--limit 20] | runs show|cancel <runId>
         All commands accept --json (raw output). HTTP errors exit with code 2.
+        wf run --wait exits 0 when the run Succeeded, 1 when Failed or Cancelled, 5 when it Needs attention.
         """;
 
     public static async Task<int> RunAsync(string[] args)
@@ -132,6 +137,8 @@ static class Tbx
                 return Table(o, await GetAsync(http, "api/v1/actions"), "actionId", "version", "risk", "requiresApproval");
             case "run": return await RunAction(http, o);
             case "exec": return await Exec(http, o);
+            case "wf": return await Workflow(http, o);
+            case "runs": return await Runs(http, o);
             case "audit":
                 return Table(o, await GetAsync(http, $"api/v1/audit?limit={o.Int("limit", 50)}"), "id", "at", "principal", "kind", "action", "target");
             default:
@@ -239,14 +246,177 @@ static class Tbx
         }
     }
 
+    // ---------------------------------------------------------------- workflows (G3)
+
+    private static readonly string[] RunTerminal = { "Succeeded", "Failed", "Cancelled", "NeedsAttention" };
+
+    private static async Task<int> Workflow(HttpClient http, Opts o)
+    {
+        const string usage = "usage: tbx wf validate|publish <file.json> | wf list | wf show <id> [--version n] | wf run <id> [k=v ...] [--wait]";
+        if (o.Pos.Count == 0) throw new CliException(usage);
+        switch (o.Pos[0])
+        {
+            case "list":
+                var list = await GetAsync(http, "api/v1/workflows");
+                if (o.Has("json")) return Json(list);
+                foreach (var w in list!.AsArray().Select(x => x!.AsObject())) w["lastRunState"] = w["lastRun"]?["state"]?.DeepClone();
+                return Table(o, list, "id", "name", "latestVersion", "lastRunState", "createdBy");
+            case "show":
+                Need(o, 2, "tbx wf show <id> [--version n]");
+                return Json(await GetAsync(http, o.Named.ContainsKey("version")
+                    ? $"api/v1/workflows/{Id(o.Pos[1])}/versions/{o.Int("version", 1)}"
+                    : $"api/v1/workflows/{Id(o.Pos[1])}"));
+            case "validate":
+            {
+                Need(o, 2, "tbx wf validate <file.json>");
+                var r = (await SendAsync(http, HttpMethod.Post, "api/v1/workflows/validate", raw: ReadFile(o.Pos[1])))!;
+                if (o.Has("json")) { Json(r); return r["ok"]!.GetValue<bool>() ? 0 : 1; }
+                var errors = r["errors"]!.AsArray();
+                if (errors.Count == 0) { Console.WriteLine("ok"); return 0; }
+                Console.WriteLine($"invalid: {errors.Count} problem(s)" + Problems(errors));
+                return 1;
+            }
+            case "publish":
+            {
+                Need(o, 2, "tbx wf publish <file.json>");
+                var json = ReadFile(o.Pos[1]);
+                JsonNode? r;
+                try
+                {
+                    r = await SendAsync(http, HttpMethod.Post, "api/v1/workflows", raw: json);
+                }
+                catch (CliException ex) when (ex.Message.StartsWith("HTTP 409", StringComparison.Ordinal)
+                                              && JsonNode.Parse(json)?["metadata"]?["id"]?.GetValue<string>() is { } id)
+                {
+                    // Workflow đã có: publish thành version mới.
+                    r = await SendAsync(http, HttpMethod.Post, $"api/v1/workflows/{Id(id)}/versions", raw: json);
+                }
+                return Show(o, r, n => $"{n["workflowId"]} v{n["version"]}  sha256 {n["sha256"]!.GetValue<string>()[..12]}");
+            }
+            case "run":
+            {
+                Need(o, 2, "tbx wf run <id> [k=v ...] [--version n] [--key idem] [--wait]");
+                var inputs = new Dictionary<string, string>();
+                foreach (var kv in o.Pos.Skip(2))
+                {
+                    var eq = kv.IndexOf('=');
+                    if (eq <= 0) throw new CliException($"input '{kv}' must be k=v.");
+                    inputs[kv[..eq]] = kv[(eq + 1)..];
+                }
+                var created = (await SendAsync(http, HttpMethod.Post, "api/v1/runs", new
+                {
+                    workflowId = o.Pos[1], version = o.Named.ContainsKey("version") ? o.Int("version", 1) : (int?)null,
+                    inputs, idempotencyKey = o.Str("key"),
+                }))!;
+                if (!o.Has("wait")) return Show(o, created, n => $"{n["id"]}  {n["workflowId"]} v{n["workflowVersion"]}  {n["state"]}");
+                Console.WriteLine($"run {created["id"]}  {created["workflowId"]} v{created["workflowVersion"]}");
+                return await WaitRunAsync(http, created["id"]!.GetValue<string>());
+            }
+            default:
+                throw new CliException(usage);
+        }
+    }
+
+    private static async Task<int> Runs(HttpClient http, Opts o)
+    {
+        if (o.Pos.Count == 0) throw new CliException("usage: tbx runs list|show|cancel [<runId>]");
+        if (o.Pos[0] == "list")
+        {
+            var q = $"api/v1/runs?limit={o.Int("limit", 20)}" +
+                    (o.Str("state") is { } s ? $"&state={Uri.EscapeDataString(s)}" : "") +
+                    (o.Str("workflow") is { } w ? $"&workflowId={Uri.EscapeDataString(w)}" : "");
+            return Table(o, await GetAsync(http, q), "id", "createdAt", "workflowId", "workflowVersion", "state", "stepsDone", "stepCount");
+        }
+        Need(o, 2, $"tbx runs {o.Pos[0]} <runId>");
+        var id = Id(o.Pos[1]);
+        switch (o.Pos[0])
+        {
+            case "show":
+                var run = (await GetAsync(http, $"api/v1/runs/{id}"))!;
+                if (o.Has("json")) return Json(run);
+                Console.WriteLine($"run {run["id"]}  {run["workflowId"]} v{run["workflowVersion"]}  {run["state"]}  by {run["requestedBy"]}");
+                if (run["stateReason"] is { } why) Console.WriteLine($"  {why}");
+                Console.WriteLine();
+                var steps = new JsonArray(run["steps"]!.AsArray().Select(x =>
+                {
+                    var s = x!.AsObject();
+                    var e = s["execution"] as JsonObject;
+                    return (JsonNode)new JsonObject
+                    {
+                        ["step"] = s["id"]!.DeepClone(), ["action"] = s["action"]?.DeepClone(), ["state"] = s["state"]!.DeepClone(),
+                        ["try"] = $"{s["attempt"]}/{s["maxAttempts"]}", ["worker"] = e?["workerId"]?.DeepClone(),
+                        ["execution"] = e?["id"]?.DeepClone(), ["execState"] = e?["state"]?.DeepClone(), ["exitCode"] = e?["exitCode"]?.DeepClone(),
+                    };
+                }).ToArray());
+                return Table(o, steps, "step", "action", "state", "try", "worker", "execState", "exitCode", "execution");
+            case "cancel":
+                return Show(o, await SendAsync(http, HttpMethod.Post, $"api/v1/runs/{id}/cancel"), n => $"{n["id"]}: {n["state"]}");
+            default:
+                throw new CliException("usage: tbx runs list|show|cancel [<runId>]");
+        }
+    }
+
+    /// <summary>In mỗi lần một bước đổi trạng thái; exit 0 Succeeded, 1 Failed/Cancelled, 5 NeedsAttention.</summary>
+    private static async Task<int> WaitRunAsync(HttpClient http, string runId)
+    {
+        var seen = new Dictionary<string, string>();
+        while (true)
+        {
+            var run = (await GetAsync(http, $"api/v1/runs/{Id(runId)}"))!;
+            foreach (var s in run["steps"]!.AsArray().Select(x => x!.AsObject()))
+            {
+                var e = s["execution"] as JsonObject;
+                var state = s["state"]!.GetValue<string>();
+                var detail = state switch
+                {
+                    "Submitted" => e?["state"]?.GetValue<string>() ?? "Submitted",
+                    _ => state,
+                };
+                var key = s["id"]!.GetValue<string>();
+                if (seen.TryGetValue(key, out var prev) && prev == detail) continue;
+                if (!seen.ContainsKey(key) && detail == "Waiting") { seen[key] = detail; continue; }
+                seen[key] = detail;
+                var extra = detail switch
+                {
+                    "AwaitingApproval" => $"  approve: tbx exec approve {e?["id"]}",
+                    "Succeeded" or "Failed" when e?["exitCode"] is JsonValue c => $"  exit {c}",
+                    "Skipped" or "NeedsAttention" or "Cancelled" => $"  {s["stateReason"]}",
+                    "Failed" => $"  {s["stateReason"]}",
+                    _ => "",
+                };
+                Console.WriteLine($"{DateTime.Now:HH:mm:ss}  {key,-12} {detail,-18} {e?["workerId"]?.GetValue<string>() ?? ""}{extra}");
+            }
+            var runState = run["state"]!.GetValue<string>();
+            if (RunTerminal.Contains(runState))
+            {
+                Console.WriteLine($"run {runState}" + (run["stateReason"] is { } r ? $": {r}" : ""));
+                return runState switch { "Succeeded" => 0, "NeedsAttention" => 5, _ => 1 };
+            }
+            await Task.Delay(500);
+        }
+    }
+
+    private static string ReadFile(string path)
+    {
+        try { return File.ReadAllText(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new CliException($"cannot read {path}: {ex.Message}"); }
+    }
+
+    /// <summary>Danh sách lỗi validate (mảng {path, code, message}) thành các dòng thụt lề.</summary>
+    private static string Problems(JsonNode? errors) =>
+        errors is JsonArray a && a.Count > 0
+            ? Environment.NewLine + string.Join(Environment.NewLine, a.Select(e => $"  {e?["path"],-28} {e?["message"]}"))
+            : "";
+
     // ---------------------------------------------------------------- http
 
     private static Task<JsonNode?> GetAsync(HttpClient http, string path) => SendAsync(http, HttpMethod.Get, path);
 
-    private static async Task<JsonNode?> SendAsync(HttpClient http, HttpMethod method, string path, object? body = null)
+    private static async Task<JsonNode?> SendAsync(HttpClient http, HttpMethod method, string path, object? body = null, string? raw = null)
     {
         using var req = new HttpRequestMessage(method, path);
-        if (body is not null) req.Content = JsonContent.Create(body);
+        if (raw is not null) req.Content = new StringContent(raw, Encoding.UTF8, "application/json");
+        else if (body is not null) req.Content = JsonContent.Create(body);
         using var resp = await http.SendAsync(req);
         var text = await resp.Content.ReadAsStringAsync();
         if (resp.IsSuccessStatusCode) return string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text);
@@ -255,7 +425,7 @@ static class Tbx
         try
         {
             if (JsonNode.Parse(text) is JsonObject p)
-                detail = $"{p["title"]}: {p["detail"]}" + (p["executionId"] is { } x ? $" (executionId {x})" : "");
+                detail = $"{p["title"]}: {p["detail"]}" + (p["executionId"] is { } x ? $" (executionId {x})" : "") + Problems(p["errors"]);
         }
         catch (JsonException) { }
         throw new CliException($"HTTP {(int)resp.StatusCode} {detail}".TrimEnd());

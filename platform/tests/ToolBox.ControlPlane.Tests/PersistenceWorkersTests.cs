@@ -24,12 +24,12 @@ public class PersistenceWorkersTests : IDisposable
     }
 
     [Fact]
-    public void Schema_has_six_tables_and_version_1()
+    public void Schema_has_g1_tables_and_current_version()
     {
         using var c = _env.Db.Open();
         foreach (var t in new[] { "workers", "enrollment_tokens", "enrollments", "executions", "execution_events", "audit", "schema_version" })
             Assert.Equal("1", Scalar(c, $"SELECT count(*) FROM sqlite_master WHERE type='table' AND name='{t}'"));
-        Assert.Equal("1", Scalar(c, "SELECT version FROM schema_version"));
+        Assert.Equal(SqliteDatabase.SchemaVersion.ToString(), Scalar(c, "SELECT version FROM schema_version"));
     }
 
     private static string Scalar(Microsoft.Data.Sqlite.SqliteConnection c, string sql)

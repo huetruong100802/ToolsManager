@@ -1,11 +1,12 @@
-# ACCEPTANCE G1: trạng thái A-01…A-20 cho bản preview cục bộ
+# ACCEPTANCE G1 + G3: trạng thái A-01…A-20 cho bản preview cục bộ
 
 Đối chiếu `MVP_ACCEPTANCE.md` với những gì G1 (một máy, Control Plane + Worker Rust, loopback) đã làm. Kịch bản E1–E11 nằm ở `platform/scripts/e2e.ps1`; chạy tất cả bằng `platform/scripts/verify.ps1`. Mỗi lần chạy e2e ghi `platform/artifacts/<ts>/evidence.md` (thư mục này không commit).
 
 Quy ước trạng thái:
 - **Đạt:** có kiểm chứng tự động trong phạm vi G1.
 - **Local-equivalent:** chứng minh bằng mô phỏng trên một máy; chưa đủ cho tiêu chí gốc.
-- **Chưa làm:** ngoài phạm vi G1.
+- **Chờ E2E:** đã có unit và integration test, kịch bản E2E đã viết nhưng chưa chạy được trên máy hiện tại.
+- **Chưa làm:** ngoài phạm vi G1 và G3.
 
 | ID | Tiêu chí | Trạng thái | Kịch bản chứng minh | Ghi chú |
 |---|---|---|---|---|
@@ -21,8 +22,8 @@ Quy ước trạng thái:
 | A-10 | Dispatch trùng là idempotent | Đạt | E7 (redispatch khi Running, đúng 1 file `.mark`); test Rust dedupe | |
 | A-11 | Reconcile sau mất kết nối | Đạt | E8 (restart Control Plane, kết quả Succeeded, tick không trùng), E9 (kill Worker → ReconciliationRequired → ManualReview, không chạy lại) | Không bao giờ tự chạy lại job khi trạng thái chưa chắc |
 | A-12 | Workspace graph hợp lệ | Chưa làm | | Ngoài phạm vi G1 |
-| A-13 | Workflow DAG hợp lệ | Chưa làm | | Ngoài phạm vi G1 |
-| A-14 | Workflow qua nhiều Worker | Chưa làm | | Ngoài phạm vi G1 |
+| A-13 | Workflow DAG hợp lệ | Chờ E2E | Unit test `WorkflowValidatorTests` (trùng id, thiếu phụ thuộc, tự phụ thuộc, chu trình 2 và 3 nút, action/param sai, tham chiếu input sai dạng); integration test 400 kèm đủ lỗi, không lưu gì. E2E E14 đã viết | G3 (ADR-007). E2E chưa chạy: máy hiện tại chưa có pwsh 7 và Rust |
+| A-14 | Workflow qua nhiều Worker | Chờ E2E (sẽ là local-equivalent) | Integration test 2 Worker giả: diamond đúng thứ tự, b/c chồng thời gian trên 2 Worker khác nhau, restart Control Plane giữa run không tạo execution trùng, Worker mất job thì NeedsAttention và không chạy lại. E2E E12, E16 đã viết (process thật, kiểm parent PID) | "Hai Worker" là hai context trên cùng một máy; Machine B vẫn mở |
 | A-15 | Policy chặn thao tác trái phép | Đạt | E10 (401 không key, agent Modify bị Denied, `probe.identity@2` bị 409, Expired); unit test 5 nhánh `PolicyEngine` | Policy `g1-1`; Worker còn một lớp allowlist riêng |
 | A-16 | Agent không tự duyệt | Đạt | E10 (agent approve → 403); integration test | |
 | A-17 | Không lộ giá trị bí mật | Chưa làm | | Có quy tắc: không log credential, API key, poll secret (chỉ 8 ký tự đầu của hash). Chưa có bước quét log/artifact tự động |
@@ -48,5 +49,5 @@ Quy ước trạng thái:
 ## Việc còn mở sau G1
 1. Machine B thật + TLS/mTLS (A-02, A-07 đầy đủ).
 2. Worker background thành Windows Service.
-3. A-12…A-14 (workspace graph, workflow DAG, đa Worker).
+3. A-12 (workspace graph). A-13, A-14 đã có ở G3 (plan-platform-g3), chờ E2E E12–E18 trên máy có pwsh 7 + Rust.
 4. Quét bí mật tự động (A-17), MCP (A-18), UI integration test (A-19), benchmark khi đang chạy job (A-20).

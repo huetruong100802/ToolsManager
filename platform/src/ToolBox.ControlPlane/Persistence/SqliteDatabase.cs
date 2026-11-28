@@ -9,7 +9,7 @@ namespace ToolBox.ControlPlane.Persistence;
 /// </summary>
 public sealed class SqliteDatabase
 {
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
     public const int MaxListLimit = 200;
 
     private readonly string _connectionString;
@@ -38,26 +38,60 @@ public sealed class SqliteDatabase
     public static int ClampLimit(int limit, int fallback = 50) =>
         limit <= 0 ? Math.Min(fallback, MaxListLimit) : Math.Min(limit, MaxListLimit);
 
+    /// <summary>Migration theo thứ tự: chỉ số i chuyển schema từ v(i+1) lên v(i+2). Chỉ thêm, không sửa bảng cũ.</summary>
+    private static readonly string[] Migrations = { "ToolBox.ControlPlane.Migrations.002_workflows.sql" };
+
     private void Initialize()
     {
         using var c = Open();
+        bool exists;
         using (var probe = c.CreateCommand())
         {
             probe.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='schema_version'";
-            if (Convert.ToInt64(probe.ExecuteScalar()) > 0) return;
+            exists = Convert.ToInt64(probe.ExecuteScalar()) > 0;
         }
+        if (!exists) Apply(c, ReadResource("ToolBox.ControlPlane.Schema.sql"), version: 1);
+
+        for (var target = 2; target <= SchemaVersion; target++)
+        {
+            long current;
+            using (var v = c.CreateCommand())
+            {
+                v.CommandText = "SELECT version FROM schema_version";
+                current = Convert.ToInt64(v.ExecuteScalar());
+            }
+            if (current > SchemaVersion)
+                throw new InvalidOperationException(
+                    $"Database schema v{current} is newer than this Control Plane (v{SchemaVersion}). Use a newer build.");
+            if (current >= target) continue;
+            Apply(c, ReadResource(Migrations[target - 2]), target);
+        }
+    }
+
+    /// <summary>Chạy một script và đặt schema_version trong cùng transaction.</summary>
+    private static void Apply(SqliteConnection c, string sql, int version)
+    {
         using var tx = c.BeginTransaction();
-        using var cmd = c.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = ReadSchema();
-        cmd.ExecuteNonQuery();
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = sql;
+            cmd.ExecuteNonQuery();
+        }
+        using (var set = c.CreateCommand())
+        {
+            set.Transaction = tx;
+            set.CommandText = "UPDATE schema_version SET version=@v";
+            set.Parameters.AddWithValue("@v", version);
+            set.ExecuteNonQuery();
+        }
         tx.Commit();
     }
 
-    private static string ReadSchema()
+    private static string ReadResource(string name)
     {
-        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("ToolBox.ControlPlane.Schema.sql")
-                      ?? throw new InvalidOperationException("Embedded Schema.sql not found.");
+        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)
+                      ?? throw new InvalidOperationException($"Embedded resource {name} not found.");
         using var r = new StreamReader(s);
         return r.ReadToEnd();
     }

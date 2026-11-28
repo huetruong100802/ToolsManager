@@ -117,6 +117,8 @@ This milestone validates the riskiest architecture: remote connectivity, identit
 
 ## P4: Workflow Engine
 
+> **G3 slice (2026-11-28):** first cut described in `docs/plan-platform-g3.md` and ADR-007. Out of that slice: output mapping, conditions, loops, YAML, triggers, canvas.
+
 ### Work
 - Workflow CRUD/versioning/publication.
 - DAG validation and cycle detection.

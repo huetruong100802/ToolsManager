@@ -40,6 +40,7 @@ api.MapSystemEndpoints();
 api.MapEnrollmentEndpoints();
 api.MapWorkerEndpoints();
 api.MapExecutionEndpoints(app.Services.GetRequiredService<ControlPlaneOptions>());
+api.MapWorkflowEndpoints();
 
 app.MapGrpcService<WorkerGatewayService>();
 

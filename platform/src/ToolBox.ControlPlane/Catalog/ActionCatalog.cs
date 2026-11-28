@@ -82,29 +82,39 @@ public static class ParamValidator
                 if (def.Required) return ParamValidation.Fail($"missing required param '{def.Name}'");
                 continue;
             }
-            switch (def.Kind)
-            {
-                case "int":
-                    if (!long.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
-                        return ParamValidation.Fail($"param '{def.Name}' must be int");
-                    break;
-                case "bool":
-                    if (v != "true" && v != "false")
-                        return ParamValidation.Fail($"param '{def.Name}' must be bool (true|false)");
-                    break;
-                case "path":
-                    if (string.IsNullOrWhiteSpace(v) || v.Contains('\0'))
-                        return ParamValidation.Fail($"param '{def.Name}' must be a non-empty path");
-                    break;
-                case "string":
-                    if (v.Contains('\0')) return ParamValidation.Fail($"param '{def.Name}' contains NUL");
-                    break;
-                default:
-                    return ParamValidation.Fail($"param '{def.Name}' has unknown kind '{def.Kind}'");
-            }
+            var one = ValidateValue(def.Name, def.Kind, v);
+            if (!one.Ok) return one;
         }
         return ParamValidation.Valid;
     }
+
+    /// <summary>Kiểm một giá trị theo kind (int, bool, path, string). Dùng chung cho request lẻ và workflow input.</summary>
+    public static ParamValidation ValidateValue(string name, string kind, string v)
+    {
+        switch (kind)
+        {
+            case "int":
+                if (!long.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                    return ParamValidation.Fail($"param '{name}' must be int");
+                break;
+            case "bool":
+                if (v != "true" && v != "false")
+                    return ParamValidation.Fail($"param '{name}' must be bool (true|false)");
+                break;
+            case "path":
+                if (string.IsNullOrWhiteSpace(v) || v.Contains('\0'))
+                    return ParamValidation.Fail($"param '{name}' must be a non-empty path");
+                break;
+            case "string":
+                if (v.Contains('\0')) return ParamValidation.Fail($"param '{name}' contains NUL");
+                break;
+            default:
+                return ParamValidation.Fail($"param '{name}' has unknown kind '{kind}'");
+        }
+        return ParamValidation.Valid;
+    }
+
+    public static readonly IReadOnlySet<string> Kinds = new HashSet<string>(StringComparer.Ordinal) { "int", "bool", "path", "string" };
 
     /// <summary>JSON chuẩn hoá (khoá sắp xếp) để lưu và tính fingerprint tất định.</summary>
     public static string CanonicalJson(IReadOnlyDictionary<string, string> values) =>
