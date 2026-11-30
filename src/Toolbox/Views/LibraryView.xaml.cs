@@ -905,44 +905,116 @@ namespace Toolbox.Views
 
         private const int ErrorCancelled = 1223;
 
-        /// <summary>Tool mất file (đã di chuyển, đổi tên): chọn lại file hoặc thư mục, giữ nguyên mọi thông tin khác của tool.</summary>
-        private void OnRelocate(object sender, RoutedEventArgs e)
+        private bool _relocating;
+
+        /// <summary>
+        /// Tool mất file (đã di chuyển, đổi tên): Toolbox tìm lại trước (quanh đường dẫn cũ, Program Files, Downloads...).
+        /// Thấy đúng file cũ (khớp fingerprint) thì tự trỏ lại; chỉ thấy file cùng tên thì hỏi; không thấy thì cho chọn tay.
+        /// Mọi thông tin khác của tool giữ nguyên.
+        /// </summary>
+        private async void OnRelocate(object sender, RoutedEventArgs e)
         {
+            if (_relocating)
+                return;
             var tool = ItemOf(sender).Tool;
-            var old = tool.ResolvedPath;
+            RelocateResult found;
+            _relocating = true;
+            StatusText.Text = $"Đang tìm lại file của \"{tool.Name}\"…";
+            try
+            {
+                found = await Task.Run(() => Relocator.Find(tool, Relocator.DefaultRoots(tool.ResolvedPath), Relocator.DefaultBudget, System.Threading.CancellationToken.None));
+            }
+            finally
+            {
+                _relocating = false;
+            }
+
+            if (found.Exact != null)
+            {
+                ApplyRelocation(tool, found.Exact.Path, tool.Fingerprint, $"Đã tìm lại \"{tool.Name}\" ở {found.Exact.Path} (đúng file cũ).");
+                return;
+            }
+
+            var best = found.Candidates.FirstOrDefault();
+            if (best != null)
+            {
+                var answer = Dialogs.Choose(Host, RelocateQuestion(tool, best, found));
+                if (answer == null)
+                {
+                    UpdateFooter();
+                    return;
+                }
+                if (answer == true)
+                {
+                    var path = best.Path;
+                    var fingerprint = await Task.Run(() => Library.FingerprintAfterEdit(new ToolEntry { Path = path }, null, null));
+                    ApplyRelocation(tool, path, fingerprint, $"Đã trỏ \"{tool.Name}\" tới {path}.");
+                    return;
+                }
+            }
+
             var dialog = new OpenFileDialog
             {
                 Title = $"Chọn lại file của \"{tool.Name}\"",
-                FileName = Path.GetFileName(old),
+                FileName = Path.GetFileName(tool.ResolvedPath),
                 CheckFileExists = true,
             };
-            // Mở sẵn thư mục gần nhất còn tồn tại quanh đường dẫn cũ, thường file chỉ bị dời đi một hai cấp.
-            for (var dir = Path.GetDirectoryName(old); !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+            // Mở sẵn chỗ có file cùng tên, hoặc thư mục gần nhất còn tồn tại quanh đường dẫn cũ (thường file chỉ bị dời đi một hai cấp).
+            var start = best == null ? Path.GetDirectoryName(tool.ResolvedPath) : Path.GetDirectoryName(best.Path);
+            for (var dir = start; !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
                 if (Directory.Exists(dir))
                 {
                     dialog.InitialDirectory = dir;
                     break;
                 }
             if (dialog.ShowDialog(Host) != true)
+            {
+                UpdateFooter();
                 return;
+            }
+            var chosen = dialog.FileName;
+            var chosenFingerprint = await Task.Run(() => Library.FingerprintAfterEdit(new ToolEntry { Path = chosen }, null, null));
+            ApplyRelocation(tool, chosen, chosenFingerprint, $"Đã trỏ \"{tool.Name}\" tới {chosen}.");
+        }
 
-            var copy = tool.Clone();
-            copy.Path = dialog.FileName;
-            copy.Store = StoreMode.Link; // đường dẫn mới do người dùng chỉ, không còn là bản chép trong thư viện
+        /// <summary>Câu hỏi khi chỉ thấy file cùng tên: nói rõ file nào, bản nào, và vì sao phải hỏi.</summary>
+        internal static string RelocateQuestion(ToolEntry tool, RelocateCandidate best, RelocateResult found)
+        {
+            var text = new StringBuilder();
+            text.AppendLine($"Không thấy đúng file cũ của \"{tool.Name}\", nhưng có file cùng tên:");
+            text.AppendLine();
+            text.AppendLine(best.Path);
+            var product = string.Join(" ", new[] { best.ProductName, best.FileVersion }.Where(s => !string.IsNullOrEmpty(s)));
+            text.AppendLine((product.Length > 0 ? product + "  ·  " : "") + Format.Size(best.Size) + "  ·  sửa " + best.LastWriteTime.ToString("dd/MM/yyyy"));
+            text.AppendLine();
+            text.AppendLine(string.IsNullOrEmpty(tool.Fingerprint)
+                ? "Tool này đăng ký từ trước khi Toolbox ghi dấu file, nên chỉ so được theo tên."
+                : "File này khác nội dung với file đã đăng ký (có thể là bản khác).");
+            if (found.Candidates.Count > 1)
+                text.AppendLine($"Còn {found.Candidates.Count - 1} file cùng tên khác.");
+            if (found.Incomplete)
+                text.AppendLine("Đã dừng tìm vì quá thời gian, có thể còn chỗ chưa tìm tới.");
+            text.AppendLine();
+            text.Append("Có: dùng file này.  Không: tự chọn file khác.  Huỷ: để nguyên.");
+            return text.ToString();
+        }
+
+        private void ApplyRelocation(ToolEntry tool, string path, string fingerprint, string done)
+        {
             try
             {
-                _store.Update(copy);
+                Relocator.Apply(_store, tool, path, fingerprint);
+                Reload();
+                Dialogs.Success(done);
             }
             catch (KeyNotFoundException)
             {
-                Dialogs.Error(Host, $"Tool \"{copy.Name}\" vừa bị xoá khỏi danh sách ở nơi khác.");
+                Dialogs.Error(Host, $"Tool \"{tool.Name}\" vừa bị xoá khỏi danh sách ở nơi khác.");
                 Reload();
-                return;
             }
-            if (Save())
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Reload();
-                Dialogs.Success($"Đã trỏ \"{copy.Name}\" tới {copy.Path}.");
+                Dialogs.Error(Host, "Không lưu được danh sách: " + ex.Message);
             }
         }
 
