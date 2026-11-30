@@ -103,3 +103,14 @@ Sau W1–W4, phần giao diện theo artifact "Workflow theo chặng" được l
 | U2 | `StackRunner.StartTo`, `StepStatus.Skipped`, "Chạy tới bước này" kèm xem trước khi rê chuột, MCP `run to` | Xong; test chạy tiến trình thật và qua MCP |
 
 Chưa làm (cần ADR riêng): sửa trực tiếp trên sơ đồ (nối dây, panel thay form), đổi profile theo bước và preset, quy tắc "Khi… thì…" kèm agent, timeline nhiều giờ, lần chạy sống qua lúc đóng app. Dây nối hai bước cách xa nhau có thể đi sau nút ở cột giữa. Người dùng chưa tự bấm thử sơ đồ.
+
+## Giai đoạn U3–U6 (ADR-011, 2026-11-30)
+
+| Giai đoạn | Nội dung | Trạng thái |
+|---|---|---|
+| U3 | Sửa trên sơ đồ (`StackGraphEditor`, panel sửa, Lưu/Huỷ), `StackDef.Clone` | Xong; test logic, đã bấm bằng UI Automation (đổi phụ thuộc, thêm bước, lưu, đọc lại file) |
+| U4 | `StackDef.Presets`, `StartWith`/`StartPreset`, chọn profile theo bước, chọn và xoá preset, MCP `run preset` và `save presets`, chia sẻ gói | Xong; test chạy tiến trình thật và MCP; đã bấm chạy preset và đổi profile bằng UI Automation |
+| U5 | `StackStep.Retry`/`RetryDelaySec`, `WithRetry` trong bộ chạy, ô trên panel sửa | Xong; test chạy thật (lỗi lần đầu rồi thành công, hết lượt, không khai báo, người dùng dừng) |
+| U6 | `StackTimeline`, nút Dòng thời gian, `StepProgress.StartedAt/FinishedAt` | Xong; test tính toán và ghi giờ, đã xem bằng UI Automation |
+
+Chưa làm: quy tắc theo sự kiện khác, bước agent, lần chạy sống qua lúc đóng app (cần ADR giám sát riêng). Người dùng chưa tự bấm thử.

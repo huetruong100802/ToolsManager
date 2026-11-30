@@ -83,6 +83,7 @@ namespace Toolbox.Core.Workspaces
                 return;
             foreach (var step in stack.Steps)
                 step.Needs = (step.Needs ?? new List<string>()).Where(n => !string.Equals(n?.Trim(), id, StringComparison.OrdinalIgnoreCase)).ToList();
+            StackPlan.PrunePresets(stack);
         }
 
         /// <summary>

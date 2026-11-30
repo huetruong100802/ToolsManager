@@ -78,6 +78,8 @@ namespace Toolbox
             _group = step.Group;
             _exportsText = string.Join(", ", step.Exports ?? new List<string>());
             StepId = step.Id;
+            Retry = step.Retry;
+            RetryDelaySec = step.RetryDelaySec;
             NeedsIds.AddRange(step.Needs ?? new List<string>());
             _logText = step.WaitLog ?? "";
             _timeoutText = step.TimeoutSec > 0 ? step.TimeoutSec.ToString() : "";
@@ -97,6 +99,11 @@ namespace Toolbox
 
         /// <summary>Id của bước trong workflow (lưu vào <see cref="StackStep.Id"/>); người dùng không thấy, form tự cấp khi bật chạy theo phụ thuộc.</summary>
         public string StepId { get; set; }
+
+        /// <summary>Thử lại khi lỗi (ADR-011 D3): form không có ô riêng, chỉ giữ nguyên để sửa bằng form không làm mất; sửa ở sơ đồ.</summary>
+        public int Retry { get; set; }
+
+        public int RetryDelaySec { get; set; }
 
         /// <summary>Id các bước mà bước này chờ. Nguồn thật; <see cref="NeedsText"/> chỉ là cách hiện bằng số bước.</summary>
         public List<string> NeedsIds { get; } = new List<string>();
@@ -367,6 +374,8 @@ namespace Toolbox
                 Id = string.IsNullOrEmpty(StepId) ? null : StepId,
                 Needs = _graphMode ? new List<string>(NeedsIds) : new List<string>(),
                 Exports = exports,
+                Retry = Retry,
+                RetryDelaySec = RetryDelaySec,
             };
         }
 

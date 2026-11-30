@@ -26,3 +26,5 @@ ADR-009 làm xong động cơ (log, hạn chờ, `needs`, `exports`, `onFail`) n
 - `StepStatus` thêm `Skipped` (cuối enum). Mã chỉ đọc trạng thái này (thẻ workflow, MCP) phải xử lý.
 - Dữ liệu lưu trữ không đổi: file cũ và mới đọc lẫn nhau, bản trộn ba bên không cần sửa.
 - Chưa ai bấm tay sơ đồ khi dựng ADR này; README ghi rõ phần kiểm bằng UI Automation và phần chưa kiểm.
+
+**Cập nhật:** ADR-011 làm tiếp sửa trên sơ đồ, preset và đổi profile theo bước, thử lại bước lỗi và dòng thời gian. Quy tắc theo sự kiện khác, bước agent và lần chạy sống qua lúc đóng app vẫn chưa làm.

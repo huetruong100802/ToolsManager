@@ -1515,15 +1515,17 @@ namespace Toolbox.Views
                 ShowLogRequested?.Invoke(task);
         }
 
-        private void StartStack(StackRow row, int fromIndex = 0, IReadOnlyCollection<int> to = null)
+        private void StartStack(StackRow row, int fromIndex = 0, IReadOnlyCollection<int> to = null, IDictionary<int, string> uses = null)
         {
-            if (!row.CanRun && fromIndex == 0 && to == null || row.Run?.IsActive == true)
+            var hasUses = uses != null && uses.Count > 0;
+            if (!row.CanRun && fromIndex == 0 && to == null && !hasUses || row.Run?.IsActive == true)
                 return;
             Used("workflow", row.Stack.Id);
             StackRun run;
             try
             {
-                run = to == null ? _runner.Start(_workspace, row.Stack, fromIndex) : _runner.StartTo(_workspace, row.Stack, to);
+                run = hasUses ? _runner.StartWith(_workspace, row.Stack, to, uses)
+                    : to == null ? _runner.Start(_workspace, row.Stack, fromIndex) : _runner.StartTo(_workspace, row.Stack, to);
             }
             catch (ArgumentException ex)
             {
@@ -1546,17 +1548,11 @@ namespace Toolbox.Views
             var window = new StackGraphWindow(Host, workspace, row.Stack,
                 () => _workspace == workspace ? workspace.Stacks.FirstOrDefault(s => s.Id == stackId) : null,
                 () => _runs.TryGetValue(workspace.Id + "|" + stackId, out var run) ? run : null,
-                () =>
+                (targets, uses) =>
                 {
                     var current = _stacks.FirstOrDefault(r => r.Stack.Id == stackId);
                     if (_workspace == workspace && current != null)
-                        StartStack(current);
-                },
-                targets =>
-                {
-                    var current = _stacks.FirstOrDefault(r => r.Stack.Id == stackId);
-                    if (_workspace == workspace && current != null)
-                        StartStack(current, 0, targets);
+                        StartStack(current, 0, targets, uses);
                 },
                 () =>
                 {

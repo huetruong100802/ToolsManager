@@ -65,6 +65,7 @@ namespace Toolbox.Mcp
                 {
                     ["id"] = Property("string", "Id bộ chạy (lấy từ list_setup)."),
                     ["to"] = ArrayProperty(RunToDoc),
+                    ["preset"] = Property("string", RunPresetDoc),
                 }, "id"),
             },
             new Dictionary<string, object>
@@ -161,10 +162,12 @@ namespace Toolbox.Mcp
                     + "(giá trị không chứa & | < > ^ \" %; không dùng cho secret). Bước hỏng thì từ chối cả bộ.",
                 Props(("label", "string", "Tên bộ chạy."), ("steps", "array", "Các bước, mỗi bước là object như mô tả ở trên."),
                     ("graph", "boolean", "Chạy theo phụ thuộc (needs)."),
+                    ("presets", "array", PresetsDoc),
                     ("onFail", "string", "keep (mặc định, giữ các tác vụ đã bật để xem log) hoặc stop (khi workflow lỗi thì dừng các tác vụ do lần chạy này bật).")), "label", "steps"),
             Tool("update_stack", "Sửa tên hoặc các bước của bộ chạy. Truyền steps thì thay toàn bộ các bước.",
                 Props(("id", "string", "Id bộ chạy."), ("label", "string", "Tên mới."), ("steps", "array", "Các bước mới (thay toàn bộ)."),
                     ("graph", "boolean", "Bật hoặc tắt chạy theo phụ thuộc; bỏ trống là giữ nguyên."),
+                    ("presets", "array", PresetsDoc + " Bỏ trống: giữ nguyên; mảng rỗng: xoá hết preset."),
                     ("onFail", "string", "keep hoặc stop; bỏ trống là giữ nguyên.")), "id"),
             Tool("delete_stack", "Xoá bộ chạy.",
                 Props(("id", "string", "Id bộ chạy.")), "id"),
@@ -189,7 +192,7 @@ namespace Toolbox.Mcp
                     {
                         ["type"] = "array",
                         // Bước của bộ chạy là object; còn lại là danh sách chuỗi (files).
-                        ["items"] = new Dictionary<string, object> { ["type"] = p.Key == "steps" ? "object" : "string" },
+                        ["items"] = new Dictionary<string, object> { ["type"] = p.Key == "steps" || p.Key == "presets" ? "object" : "string" },
                         ["description"] = p.Description,
                     }
                     : Property(p.Type, p.Description);
@@ -247,6 +250,7 @@ namespace Toolbox.Mcp
                     ["label"] = s.Label,
                     ["graph"] = StackPlan.IsGraph(s),
                     ["onFail"] = s.OnFail ?? OnFailKind.Keep,
+                    ["presets"] = PresetsView(s),
                     ["steps"] = StackResolver.ResolveAll(workspace, s).Select(r => (object)new Dictionary<string, object>
                     {
                         ["index"] = r.Index + 1,
@@ -257,6 +261,8 @@ namespace Toolbox.Mcp
                         ["id"] = r.Step.Id ?? "",
                         ["needs"] = (r.Step.Needs ?? new List<string>()).ToArray(),
                         ["exports"] = (r.Step.Exports ?? new List<string>()).ToArray(),
+                        ["retry"] = r.Step.Retry,
+                        ["retryDelay"] = r.Step.RetryDelaySec,
                         ["group"] = r.Group,
                         ["problem"] = r.Problem ?? "",
                     }).ToArray(),
@@ -385,13 +391,63 @@ namespace Toolbox.Mcp
             if (stack == null)
                 return ToolResult($"Không có bộ chạy \"{id}\". Dùng list_setup để xem id.", isError: true);
             List<int> to = null;
-            if (arguments.TryGetValue("to", out var rawTo) && rawTo != null)
+            Dictionary<int, string> uses = null;
+            var presetName = GetString(arguments, "preset");
+            var hasTo = arguments.TryGetValue("to", out var rawTo) && rawTo != null;
+            if (!string.IsNullOrWhiteSpace(presetName))
+            {
+                if (hasTo)
+                    return ToolResult("Chỉ truyền preset hoặc to, không truyền cả hai.", isError: true);
+                var invalid = StackPlan.Validate(stack);
+                if (invalid != null)
+                    return ToolResult(invalid, isError: true);
+                var preset = StackPlan.FindPreset(stack, presetName);
+                if (preset == null)
+                    return ToolResult($"Bộ chạy không có preset \"{presetName}\" (có: {string.Join(", ", stack.Presets.Select(p => p.Name))}).", isError: true);
+                to = StackPlan.PresetTargets(stack, preset);
+                uses = StackPlan.PresetUses(stack, preset);
+            }
+            else if (hasTo)
             {
                 to = ParseRunTo(stack, rawTo, out var problem);
                 if (problem != null)
                     return ToolResult(problem, isError: true);
             }
-            return LaunchStack(workspace, stack, to);
+            return LaunchStack(workspace, stack, to, uses);
+        }
+
+        private const string RunPresetDoc = "Chạy theo preset đã đặt tên của bộ chạy (xem presets ở list_setup): chạy tới các bước của preset và đổi profile theo preset. Không dùng cùng to.";
+
+        private const string PresetsDoc = "Bộ chạy: các cách chạy đặt tên, mỗi cái là object {name, to, use}. to: mảng id bước cần chạy tới (rỗng = cả bộ chạy). use: mảng {step, profile} đổi bước (id) sang chạy profile (id) khác, giữ nguyên phụ thuộc và điều kiện chờ của bước. Chạy bằng run preset=<name>.";
+
+        private static object[] PresetsView(StackDef stack) => (stack.Presets ?? new List<StackPreset>()).Select(p => (object)new Dictionary<string, object>
+        {
+            ["name"] = p.Name,
+            ["to"] = (p.To ?? new List<string>()).ToArray(),
+            ["use"] = (p.Use ?? new List<StackUse>()).Select(u => (object)new Dictionary<string, object> { ["step"] = u.Step, ["profile"] = u.Profile }).ToArray(),
+        }).ToArray();
+
+        /// <summary>Danh sách preset; null nếu không truyền. Phần tử sai kiểu thì báo lỗi đầu vào.</summary>
+        private static List<StackPreset> ParsePresets(Dictionary<string, object> a)
+        {
+            if (!a.TryGetValue("presets", out var raw) || !(raw is IEnumerable items) || raw is string)
+                return null;
+            var presets = new List<StackPreset>();
+            foreach (var item in items)
+            {
+                if (!(item is Dictionary<string, object> d))
+                    throw new ArgumentException("Mỗi preset phải là object, ví dụ {\"name\":\"Chỉ web\",\"to\":[\"web\"],\"use\":[{\"step\":\"api\",\"profile\":\"api-staging\"}]}.");
+                var preset = new StackPreset { Name = GetString(d, "name"), To = (GetStrings(d, "to") ?? new List<string>()).ToList() };
+                if (d.TryGetValue("use", out var rawUse) && rawUse is IEnumerable uses && !(rawUse is string))
+                    foreach (var u in uses)
+                    {
+                        if (!(u is Dictionary<string, object> ud))
+                            throw new ArgumentException("Mỗi phần tử của use phải là object {\"step\":\"<id bước>\",\"profile\":\"<id profile>\"}.");
+                        preset.Use.Add(new StackUse { Step = GetString(ud, "step"), Profile = GetString(ud, "profile") });
+                    }
+                presets.Add(preset);
+            }
+            return presets;
         }
 
         private const string RunToDoc = "Chỉ chạy tới các bước này (id bước hoặc số thứ tự bắt đầu từ 1) cùng các bước chúng cần; bước còn lại không chạy (skipped). Bỏ trống: chạy cả bộ chạy.";
@@ -667,12 +723,12 @@ namespace Toolbox.Mcp
                     return Write(ws => WorkspaceEditor.DeleteCustom(ws, GetString(a, "id")), () => $"Đã xoá lệnh riêng {GetString(a, "id")}.");
                 case "create_stack":
                 {
-                    var stack = new StackDef { Label = GetString(a, "label"), Steps = ParseSteps(a) ?? new List<StackStep>(), Graph = BoolArg(a, "graph") ?? false, OnFail = NormalizedOnFail(GetString(a, "onFail")) };
+                    var stack = new StackDef { Label = GetString(a, "label"), Steps = ParseSteps(a) ?? new List<StackStep>(), Graph = BoolArg(a, "graph") ?? false, OnFail = NormalizedOnFail(GetString(a, "onFail")), Presets = ParsePresets(a) ?? new List<StackPreset>() };
                     return Write(ws => WorkspaceEditor.CreateStack(ws, stack),
                         () => $"Đã tạo bộ chạy \"{stack.Label}\" (id {stack.Id}).");
                 }
                 case "update_stack":
-                    return Write(ws => WorkspaceEditor.UpdateStack(ws, GetString(a, "id"), GetString(a, "label"), ParseSteps(a), BoolArg(a, "graph"), GetString(a, "onFail")),
+                    return Write(ws => WorkspaceEditor.UpdateStack(ws, GetString(a, "id"), GetString(a, "label"), ParseSteps(a), BoolArg(a, "graph"), GetString(a, "onFail"), ParsePresets(a)),
                         () => $"Đã cập nhật bộ chạy {GetString(a, "id")}.");
                 case "delete_stack":
                     return Write(ws => WorkspaceEditor.DeleteStack(ws, GetString(a, "id")), () => $"Đã xoá bộ chạy {GetString(a, "id")}.");
@@ -734,6 +790,8 @@ namespace Toolbox.Mcp
                     Id = GetString(d, "id"),
                     Needs = (GetStrings(d, "needs") ?? new List<string>()).ToList(),
                     Exports = (GetStrings(d, "exports") ?? new List<string>()).ToList(),
+                    Retry = IntArg(d, "retry"),
+                    RetryDelaySec = IntArg(d, "retryDelay"),
                 });
             }
             return steps;
@@ -793,7 +851,7 @@ namespace Toolbox.Mcp
             return ToolResult(_json.Serialize(view), isError: !report.Ok || !installOk);
         }
 
-        private object LaunchStack(Workspace workspace, StackDef stack, List<int> to = null)
+        private object LaunchStack(Workspace workspace, StackDef stack, List<int> to = null, Dictionary<int, string> uses = null)
         {
             var refused = BlockedGroupMessage(workspace, stack);
             if (refused != null)
@@ -802,7 +860,7 @@ namespace Toolbox.Mcp
             try
             {
                 using (LibraryScope())
-                    id = Session.StartStack(workspace, stack, to);
+                    id = Session.StartStack(workspace, stack, to, uses);
             }
             catch (Exception ex) when (ex is InvalidOperationException || ex is ArgumentException || ex is Win32Exception)
             {

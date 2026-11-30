@@ -1,0 +1,24 @@
+# ADR-011: Sửa trên sơ đồ, preset và đổi profile, thử lại bước lỗi, dòng thời gian
+
+- **Trạng thái:** Accepted. Người dùng yêu cầu làm tiếp phần UI/UX theo artifact "Workflow theo chặng" (2026-11-30: "implement phần đó cho tôi"); agent chốt phạm vi theo uỷ quyền đó. Muốn xem lại thì đưa về Proposed.
+- **Ngày:** 2026-11-30
+- **Phạm vi:** app WPF Toolbox. Tiếp nối ADR-010 (sơ đồ xem và chạy một phần). D7 của ADR-009 (không giám sát sau khi chạy xong) **vẫn giữ nguyên**.
+- **Nguồn:** artifact https://claude.ai/artifact/S238GjDStHsZZiUN1n7jmQ; phản hồi của người dùng: nhiều khi chỉ quan tâm một nhánh BE hoặc FE, nhiều khi cùng FE đó nhưng BE muốn đổi sang profile khác, thời gian chạy có thể nhiều giờ.
+
+## Quyết định
+
+| # | Câu hỏi | Quyết định | Lý do | Xem lại khi |
+|---|---|---|---|---|
+| D1 | Sửa trên sơ đồ | Cửa sổ Sơ đồ chạy có **Sửa sơ đồ**: đổi điều kiện chờ, dòng log, hạn chờ, biến xuất, thử lại; tick các bước mà bước đang chọn phải chờ; dời lên xuống; xoá; thêm bước từ profile hoặc lệnh riêng. **Lưu** ghi vào workflow, **Huỷ sửa** bỏ mọi thay đổi. Mọi phép sửa ở `StackGraphEditor` (thuần, có test) và giữ luật `needs` chỉ trỏ về trước; dời sai chỗ thì từ chối kèm lý do. Sửa workflow theo đợt cũ thì đổi sang `needs` tương đương (hành vi không đổi) và lưu ở chế độ graph. Chưa có kéo dây và kéo thả nút | Tick danh sách "chờ bước nào" dùng được bằng bàn phím, không cần xử lý hit-test dây; luật "chỉ trỏ về trước" biến thành phép dời có kiểm | Người dùng thấy tick danh sách vẫn khó và muốn kéo dây |
+| D2 | Preset và đổi profile | `StackDef.Presets`: mỗi preset có `name`, `to` (id các bước cần chạy tới, rỗng = cả workflow) và `use` (mỗi phần tử `{step, profile}`: bước chạy profile khác). Đổi profile giữ nguyên id, `needs`, điều kiện chờ, hạn chờ, biến xuất, thử lại của bước gốc; workflow đã lưu **không đổi**, chỉ bản chạy (`StackRunner.StartWith`, `StartPreset`). Trên sơ đồ: chọn profile khác cho một bước (lần chạy kế tiếp), chọn preset ở hộp chọn rồi **Chạy preset**, **Lưu preset…** từ bước đang chọn và các lần đổi profile hiện có. Preset trỏ bước bằng id nên lưu preset cấp id cho bước thiếu (không đổi cách chạy). Xoá một bước thì preset mất tham chiếu được dọn (`PrunePresets`); preset mất hết đích bị bỏ | Đúng yêu cầu "FE đó nhưng BE đổi profile": profile đã có sẵn tham số, cổng và nhóm biến; không cần chép thêm gì | Cần đổi cả phụ thuộc theo preset |
+| D3 | Thử lại bước lỗi | `StackStep.Retry` (0–5) và `RetryDelaySec` (0–3600). Bước lỗi thì dừng tác vụ do **chính bước đó** bật (không đụng tác vụ dùng lại), chờ, bật lại; bước báo "lần n lỗi … thử lại sau …" và lỗi cuối ghi "đã thử N lần". Người dùng dừng workflow thì không thử lại. Không khai báo: chạy đúng một lần như trước | Phần "Khi lỗi thì thử lại tối đa N lần" của quy tắc trong artifact, có giới hạn cứng nên không thành vòng lặp vô hạn | Cần điều kiện thử lại theo nội dung log |
+| D4 | Dòng thời gian | Nút **Dòng thời gian** trên cửa sổ sơ đồ: mỗi bước một hàng, thanh từ lúc bắt đầu đến lúc xong (đang chạy thì tới bây giờ), trục co giãn theo lần chạy nên vài giây hay nhiều giờ đều vừa (`StackTimeline`, thuần, có test). `StepProgress` thêm `StartedAt`, `FinishedAt`; `StackRun.StartedAtUtc` | Cho thấy bước nào ngốn thời gian ở lần chạy dài, mà không lưu thêm gì | Cần xem lịch sử nhiều lần chạy (phải lưu) |
+| D5 | MCP | Vẫn 12 công cụ. `save type=stack` nhận `presets` (mảng `{name, to, use}`; bỏ trống khi sửa là giữ nguyên, mảng rỗng là xoá) và mỗi bước nhận `retry`, `retryDelay`; `get type=stack` và `list_setup` trả lại. `run type=stack` nhận `preset` (tên), không dùng cùng `to` | Agent dựng và chạy được preset như người | — |
+| D6 | Chia sẻ | Gói `.toolbox` mang preset. Nhập gói giữ phần "chạy tới" và **bỏ phần đổi profile** (id profile ở máy nhận khác) kèm cảnh báo; gói xuất cảnh báo khi preset đổi sang profile không có trong gói | Không để preset trỏ id profile không tồn tại | Importer ánh xạ được id profile |
+| D7 | Không làm | **Quy tắc theo sự kiện khác** (khớp dòng log, quá giờ, định kỳ) với hành động chạy bước, dừng, báo; **bước agent** đọc log; **lần chạy sống qua lúc đóng app**. Ghi vào "Giới hạn đã biết" | Chúng cần một tiến trình giám sát sống lâu hơn lần chạy và lâu hơn app, kèm trạng thái cần lưu và khôi phục: trái D7 của ADR-009, cần ADR riêng. Cho agent đọc log rồi tự quyết còn cần chốt quyền (agent nào, được làm gì) trước khi viết | Có ADR giám sát riêng |
+
+## Hệ quả
+
+- Dữ liệu lưu thêm `presets` (workflow), `retry`, `retryDelay` (bước), đều không ghi khi rỗng nên file không dùng tính năng không đổi byte. Workflow lưu bằng form hoặc sơ đồ cũ giữ nguyên preset và thử lại (`StackDef.Clone`, `StepEditRow`).
+- Bản Toolbox cũ mở file có trường mới sẽ bỏ qua và ghi mất khi lưu lại (như ADR-009).
+- Người dùng chưa tự bấm thử; phần giao diện đã kiểm bằng UI Automation trên GUI thật (dữ liệu tạm).

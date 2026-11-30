@@ -42,6 +42,7 @@ namespace Toolbox.Tests
                 {
                     Step("a"), Step("b", "a"), Step("c", "a"), Step("d", "b", "c"),
                 },
+                Presets = { new StackPreset { Name = "Chỉ c", To = { "c" } } },
             });
             store.Save();
             _workspaceId = ws.Id;
@@ -119,6 +120,47 @@ namespace Toolbox.Tests
 
             Assert.Equal("succeeded", (string)status["state"]);
             Assert.True(Ran("a") && Ran("b") && Ran("c") && Ran("d"));
+        }
+
+        [Fact]
+        public void Run_Stack_Preset_ChayTheoPreset()
+        {
+            var status = RunAndWait("{\"type\":\"stack\",\"id\":\"st\",\"preset\":\"chỉ c\"}");
+
+            Assert.Equal("succeeded", (string)status["state"]);
+            Assert.True(Ran("a") && Ran("c"));
+            Assert.False(Ran("b"));
+            Assert.False(Ran("d"));
+        }
+
+        [Fact]
+        public void Run_Stack_PresetSaiHoacCungTo_BaoLoi()
+        {
+            var unknown = Call("run", "{\"type\":\"stack\",\"id\":\"st\",\"preset\":\"khong-co\"}");
+            var both = Call("run", "{\"type\":\"stack\",\"id\":\"st\",\"preset\":\"Chỉ c\",\"to\":[\"a\"]}");
+
+            Assert.True(IsError(unknown));
+            Assert.Contains("preset", Text(unknown));
+            Assert.True(IsError(both));
+            Assert.False(Ran("a"));
+        }
+
+        [Fact]
+        public void Save_Stack_Presets_DiVeVaGetTraLai()
+        {
+            var save = Call("save", "{\"type\":\"stack\",\"id\":\"st\",\"presets\":[{\"name\":\"Web\",\"to\":[\"d\"],\"use\":[{\"step\":\"a\",\"profile\":\"p9\"}]}]}");
+            Assert.False(IsError(save), Text(save));
+
+            var get = Call("get", "{\"type\":\"stack\",\"id\":\"st\"}");
+            var data = Json.Deserialize<Dictionary<string, object>>(Text(get));
+            var presets = ((ArrayList)data["presets"]).Cast<Dictionary<string, object>>().ToList();
+
+            Assert.Single(presets);
+            Assert.Equal("Web", (string)presets[0]["name"]);
+            Assert.Equal("d", (string)((ArrayList)presets[0]["to"])[0]);
+
+            var bad = Call("save", "{\"type\":\"stack\",\"id\":\"st\",\"presets\":[{\"name\":\"X\",\"to\":[\"khong-co\"]}]}");
+            Assert.True(IsError(bad));
         }
 
         [Theory]

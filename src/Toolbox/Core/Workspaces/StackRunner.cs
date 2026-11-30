@@ -156,6 +156,10 @@ namespace Toolbox.Core.Workspaces
                 index[id] = i;
             }
 
+            var presetProblem = ValidatePresets(stack, index);
+            if (presetProblem != null)
+                return presetProblem;
+
             if (!IsGraph(stack))
                 return Validate(steps);
 
@@ -176,6 +180,75 @@ namespace Toolbox.Core.Workspaces
             }
             return null;
         }
+
+        private static string ValidatePresets(StackDef stack, Dictionary<string, int> index)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var preset in stack.Presets ?? new List<StackPreset>())
+            {
+                var name = preset?.Name?.Trim();
+                if (string.IsNullOrEmpty(name))
+                    return "Có preset không có tên.";
+                if (name.Length > StackPreset.MaxNameLength)
+                    return $"Tên preset \"{name}\" dài quá {StackPreset.MaxNameLength} ký tự.";
+                if (!names.Add(name))
+                    return $"Trùng tên preset \"{name}\".";
+                foreach (var id in preset.To ?? new List<string>())
+                    if (string.IsNullOrWhiteSpace(id) || !index.ContainsKey(id.Trim()))
+                        return $"Preset \"{name}\": không có bước nào có id \"{id}\".";
+                var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var use in preset.Use ?? new List<StackUse>())
+                {
+                    var step = use?.Step?.Trim();
+                    if (string.IsNullOrEmpty(step) || !index.ContainsKey(step))
+                        return $"Preset \"{name}\": đổi profile cho bước \"{use?.Step}\" nhưng không có bước nào có id đó.";
+                    if (string.IsNullOrWhiteSpace(use.Profile))
+                        return $"Preset \"{name}\": bước \"{step}\" chưa chọn profile.";
+                    if (!used.Add(step))
+                        return $"Preset \"{name}\": bước \"{step}\" bị đổi profile hai lần.";
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Gỡ khỏi preset mọi tham chiếu tới bước không còn (id đã bị xoá). Preset mất hết đích hoặc không còn gì để làm thì bị bỏ.
+        /// Dùng khi sửa bước bằng giao diện, để xoá một bước không làm cả workflow thành không lưu được.
+        /// </summary>
+        public static void PrunePresets(StackDef stack)
+        {
+            var ids = new HashSet<string>((stack.Steps ?? new List<StackStep>()).Select(s => s.Id?.Trim()).Where(i => !string.IsNullOrEmpty(i)), StringComparer.OrdinalIgnoreCase);
+            var keep = new List<StackPreset>();
+            foreach (var preset in stack.Presets ?? new List<StackPreset>())
+            {
+                var hadTarget = preset.To != null && preset.To.Count > 0;
+                preset.To = (preset.To ?? new List<string>()).Where(i => ids.Contains(i?.Trim() ?? "")).ToList();
+                preset.Use = (preset.Use ?? new List<StackUse>()).Where(u => ids.Contains(u?.Step?.Trim() ?? "")).ToList();
+                if ((hadTarget && preset.To.Count == 0) || (preset.To.Count == 0 && preset.Use.Count == 0))
+                    continue;
+                keep.Add(preset);
+            }
+            stack.Presets = keep;
+        }
+
+        public static StackPreset FindPreset(StackDef stack, string name) =>
+            (stack.Presets ?? new List<StackPreset>()).FirstOrDefault(p => string.Equals(p.Name?.Trim(), name?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>Chỉ số các bước đích của preset (rỗng: chạy cả workflow). Chỉ gọi với workflow đã qua <see cref="Validate(StackDef)"/>.</summary>
+        public static List<int> PresetTargets(StackDef stack, StackPreset preset) =>
+            (preset.To ?? new List<string>()).Select(id => IndexOfId(stack, id)).Distinct().ToList();
+
+        /// <summary>Bước nào đổi sang profile nào (chỉ số → id profile) theo preset.</summary>
+        public static Dictionary<int, string> PresetUses(StackDef stack, StackPreset preset)
+        {
+            var map = new Dictionary<int, string>();
+            foreach (var use in preset.Use ?? new List<StackUse>())
+                map[IndexOfId(stack, use.Step)] = use.Profile.Trim();
+            return map;
+        }
+
+        private static int IndexOfId(StackDef stack, string id) =>
+            stack.Steps.FindIndex(s => string.Equals(s.Id?.Trim(), id?.Trim(), StringComparison.OrdinalIgnoreCase));
 
         /// <summary>
         /// Chỉ số các bước mỗi bước phải chờ, theo <see cref="StackStep.Needs"/> (chế độ đồ thị). Chỉ gọi với workflow đã qua
@@ -273,6 +346,10 @@ namespace Toolbox.Core.Workspaces
                 return "Bước chờ dòng log nhưng chưa khai báo chuỗi cần chờ (waitLog).";
             if (step.TimeoutSec < 0 || step.TimeoutSec > StackStep.MaxTimeoutSec)
                 return $"Hạn chờ phải từ 0 đến {StackStep.MaxTimeoutSec} giây (đang là {step.TimeoutSec}).";
+            if (step.Retry < 0 || step.Retry > StackStep.MaxRetry)
+                return $"Số lần thử lại phải từ 0 đến {StackStep.MaxRetry} (đang là {step.Retry}).";
+            if (step.RetryDelaySec < 0 || step.RetryDelaySec > StackStep.MaxRetryDelaySec)
+                return $"Thời gian chờ giữa các lần thử lại phải từ 0 đến {StackStep.MaxRetryDelaySec} giây (đang là {step.RetryDelaySec}).";
             foreach (var name in step.Exports ?? new List<string>())
             {
                 var problem = StepExports.CheckName(name);
@@ -745,6 +822,9 @@ namespace Toolbox.Core.Workspaces
         /// <summary>Bước này dùng lại tác vụ cùng khoá đang chạy thay vì bật mới.</summary>
         public bool Reused { get; internal set; }
 
+        /// <summary>Lần chạy này đổi profile của bước (preset hoặc chọn lúc chạy), nên bước không chạy lệnh gốc trong workflow.</summary>
+        public bool Overridden { get; internal set; }
+
         /// <summary>Tên các biến bước này đã xuất (không kèm giá trị); rỗng nếu không khai báo.</summary>
         public IReadOnlyList<string> Exported { get; internal set; } = new string[0];
 
@@ -753,6 +833,12 @@ namespace Toolbox.Core.Workspaces
 
         /// <summary>Lúc bước chuyển sang trạng thái hiện tại (UTC); giao diện dùng để hiện "đã chờ 45 giây".</summary>
         public DateTime Since { get; internal set; } = DateTime.UtcNow;
+
+        /// <summary>Lúc bước bắt đầu chạy lần đầu (UTC); null nếu chưa chạy trong lần chạy này. Thử lại không đổi giá trị này.</summary>
+        public DateTime? StartedAt { get; internal set; }
+
+        /// <summary>Lúc bước xong hoặc lỗi (UTC); null khi chưa kết thúc.</summary>
+        public DateTime? FinishedAt { get; internal set; }
     }
 
     /// <summary>Một lần chạy bộ chạy: tiến độ từng bước và kết quả. Đọc được từ mọi luồng; <see cref="Changed"/> bắn từ luồng nền.</summary>
@@ -777,6 +863,9 @@ namespace Toolbox.Core.Workspaces
 
         public string WorkspaceId { get; }
         public string StackId { get; }
+
+        /// <summary>Lúc bắt đầu lần chạy (UTC); mốc 0 của dòng thời gian.</summary>
+        public DateTime StartedAtUtc { get; } = DateTime.UtcNow;
 
         /// <summary>Workflow lúc bắt đầu chạy (sửa workflow giữa chừng không đổi lần chạy này).</summary>
         internal StackDef Def { get; }
@@ -869,8 +958,17 @@ namespace Toolbox.Core.Workspaces
         {
             lock (_lock)
             {
+                var now = DateTime.UtcNow;
                 if (Steps[index].Status != status)
-                    Steps[index].Since = DateTime.UtcNow;
+                    Steps[index].Since = now;
+                if (status == StepStatus.Running && Steps[index].StartedAt == null)
+                    Steps[index].StartedAt = now;
+                if (status == StepStatus.Done || status == StepStatus.Failed)
+                {
+                    Steps[index].FinishedAt = now;
+                    if (Steps[index].StartedAt == null)
+                        Steps[index].StartedAt = now;
+                }
                 Steps[index].Status = status;
                 Steps[index].Detail = detail;
             }
@@ -928,7 +1026,7 @@ namespace Toolbox.Core.Workspaces
         /// Chạy từ bước <paramref name="fromIndex"/> (chỉ số 0): các bước trước đó coi như đã xong (không chạy, không kiểm lại cổng).
         /// Bước rơi vào giữa một nhóm song song thì lùi về đầu nhóm.
         /// </summary>
-        public StackRun Start(Workspace ws, StackDef stack, int fromIndex) => StartCore(ws, stack, fromIndex, null);
+        public StackRun Start(Workspace ws, StackDef stack, int fromIndex) => StartCore(ws, stack, fromIndex, null, null);
 
         /// <summary>
         /// Chạy tới các bước <paramref name="targets"/> (chỉ số 0): chỉ các bước đó và mọi bước chúng cần chạy, bước còn lại ở trạng thái
@@ -941,12 +1039,66 @@ namespace Toolbox.Core.Workspaces
             var list = targets.ToList();
             if (list.Count == 0)
                 throw new ArgumentException("Chưa chọn bước nào để chạy tới.");
-            return StartCore(ws, stack, 0, list);
+            return StartCore(ws, stack, 0, list, null);
         }
 
-        private StackRun StartCore(Workspace ws, StackDef stack, int fromIndex, List<int> targets)
+        /// <summary>
+        /// Chạy với đổi profile (ADR-011 D2): bước <c>uses[i]</c> chạy profile đó (cùng id, phụ thuộc, điều kiện chờ, hạn chờ, biến xuất của bước gốc);
+        /// <paramref name="targets"/> null hoặc rỗng là chạy cả workflow. Profile không có thì ném <see cref="ArgumentException"/>; workflow đã lưu không đổi.
+        /// </summary>
+        public StackRun StartWith(Workspace ws, StackDef stack, IEnumerable<int> targets, IDictionary<int, string> uses)
         {
+            var list = targets?.ToList();
+            return StartCore(ws, stack, 0, list == null || list.Count == 0 ? null : list, uses);
+        }
+
+        /// <summary>Chạy theo preset đã đặt tên của workflow.</summary>
+        public StackRun StartPreset(Workspace ws, StackDef stack, string name)
+        {
+            var problem = StackPlan.Validate(stack);
+            if (problem != null)
+                throw new ArgumentException(problem);
+            var preset = StackPlan.FindPreset(stack, name);
+            if (preset == null)
+                throw new ArgumentException($"Workflow không có preset \"{name}\".");
+            return StartWith(ws, stack, StackPlan.PresetTargets(stack, preset), StackPlan.PresetUses(stack, preset));
+        }
+
+        private static StackDef WithUses(Workspace ws, StackDef stack, IDictionary<int, string> uses)
+        {
+            var copy = stack.Clone();
+            foreach (var pair in uses)
+            {
+                if (pair.Key < 0 || pair.Key >= copy.Steps.Count)
+                    throw new ArgumentException($"Không có bước {pair.Key + 1} để đổi profile.");
+                var profile = ws.Profiles.Find(p => string.Equals(p.Id, pair.Value, StringComparison.OrdinalIgnoreCase));
+                if (profile == null)
+                    throw new ArgumentException($"Bước {pair.Key + 1}: không có profile \"{pair.Value}\" trong workspace.");
+                var old = copy.Steps[pair.Key];
+                var step = StackGraphEditor.StepFor(profile);
+                step.Id = old.Id;
+                step.Needs = old.Needs;
+                step.Group = old.Group;
+                step.Wait = old.Wait;
+                step.Port = old.Port;
+                step.WaitLog = old.WaitLog;
+                step.TimeoutSec = old.TimeoutSec;
+                step.Exports = old.Exports;
+                step.Retry = old.Retry;
+                step.RetryDelaySec = old.RetryDelaySec;
+                copy.Steps[pair.Key] = step;
+            }
+            return copy;
+        }
+
+        private StackRun StartCore(Workspace ws, StackDef stack, int fromIndex, List<int> targets, IDictionary<int, string> uses = null)
+        {
+            if (uses != null && uses.Count > 0)
+                stack = WithUses(ws, stack, uses);
             var run = new StackRun(_host, ws.Id, stack, StackResolver.ResolveAll(ws, stack));
+            if (uses != null)
+                foreach (var key in uses.Keys)
+                    run.Steps[key].Overridden = true;
             if (targets != null && StackPlan.Validate(stack) == null)
             {
                 run.Only = StackPlan.RunTo(stack, targets);
@@ -1073,7 +1225,7 @@ namespace Toolbox.Core.Workspaces
                         continue;
                     }
                     var step = run.Steps[current];
-                    var failure = RunStep(run, step);
+                    var failure = WithRetry(run, step, () => RunStep(run, step));
                     if (failure != null)
                     {
                         run.Set(current, StepStatus.Failed, failure);
@@ -1229,7 +1381,7 @@ namespace Toolbox.Core.Workspaces
             return false;
         }
 
-        private string RunStepGuarded(StackRun run, StepProgress step)
+        private string RunStepGuarded(StackRun run, StepProgress step) => WithRetry(run, step, () =>
         {
             try
             {
@@ -1239,6 +1391,46 @@ namespace Toolbox.Core.Workspaces
             {
                 return "không chạy được lệnh: " + ex.Message;
             }
+        });
+
+        /// <summary>
+        /// Thử lại bước lỗi (ADR-011 D3): tối đa <see cref="StackStep.Retry"/> lần, mỗi lần dừng tác vụ do chính bước này bật rồi chờ
+        /// <see cref="StackStep.RetryDelaySec"/> giây. Người dùng dừng workflow thì ném <see cref="OperationCanceledException"/>, không thử lại.
+        /// Bước không khai báo retry chạy đúng một lần như trước.
+        /// </summary>
+        private string WithRetry(StackRun run, StepProgress step, Func<string> attempt)
+        {
+            var step0 = step.Resolved.Step;
+            var retries = Math.Max(0, step0.Retry);
+            var failure = attempt();
+            for (var n = 1; failure != null && n <= retries; n++)
+            {
+                run.Token.ThrowIfCancellationRequested();
+                var delay = Math.Max(0, step0.RetryDelaySec);
+                run.Set(step.Resolved.Index, StepStatus.Running, $"lần {n} lỗi: {failure}; thử lại sau {delay} giây (còn {retries - n + 1} lần)");
+                StopOwnTask(step);
+                if (run.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(delay)))
+                    throw new OperationCanceledException(run.Token);
+                step.Reused = false;
+                step.TaskId = null;
+                step.Exported = new string[0];
+                failure = attempt();
+            }
+            return failure != null && retries > 0 ? failure + $" (đã thử {retries + 1} lần)" : failure;
+        }
+
+        /// <summary>Dừng tác vụ do chính bước này bật ở lần thử trước (không đụng tác vụ dùng lại) để lần thử lại bật mới.</summary>
+        private void StopOwnTask(StepProgress step)
+        {
+            if (step.Reused || string.IsNullOrEmpty(step.TaskId))
+                return;
+            var id = step.TaskId;
+            if (_host.Find(id)?.IsRunning != true)
+                return;
+            _host.Stop(id);
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (_host.Find(id)?.IsRunning == true && DateTime.UtcNow < until)
+                Thread.Sleep(50);
         }
 
         /// <summary>Chạy một bước; trả lý do lỗi hoặc null nếu bước hoàn tất (đã qua điều kiện chờ).</summary>

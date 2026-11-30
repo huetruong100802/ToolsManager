@@ -105,14 +105,20 @@ namespace Toolbox.Views
             return StackPlan.Validate(steps);
         }
 
-        public StackDef Build() => new StackDef
+        public StackDef Build()
         {
-            Id = _source?.Id,
-            Label = LabelBox.Text.Trim(),
-            Steps = FlatSteps(),
-            // Sơ đồ không có ô này: giữ nguyên để sửa bằng sơ đồ không làm mất.
-            OnFail = _source?.OnFail,
-        };
+            var stack = new StackDef
+            {
+                Id = _source?.Id,
+                Label = LabelBox.Text.Trim(),
+                Steps = FlatSteps(),
+                // Sơ đồ không có ô này: giữ nguyên để sửa bằng sơ đồ không làm mất.
+                OnFail = _source?.OnFail,
+                Presets = _source?.Clone().Presets ?? new List<StackPreset>(),
+            };
+            StackPlan.PrunePresets(stack);
+            return stack;
+        }
 
         /// <summary>Mở sơ đồ trong cửa sổ; trả về workflow đã sửa, hoặc null nếu huỷ.</summary>
         public static StackDef ShowDialog(Window owner, Workspace workspace, StackDef stack)

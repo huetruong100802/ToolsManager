@@ -42,8 +42,12 @@ namespace Toolbox.Views
         private bool _editing;
         private readonly Func<StackDef> _current;
         private readonly Func<StackRun> _getRun;
-        private readonly Action _start;
-        private readonly Action<List<int>> _startTo;
+        private readonly Action<List<int>, IDictionary<int, string>> _start;   // (đích hoặc null = cả workflow, đổi profile)
+        private readonly Dictionary<int, string> _overrides = new Dictionary<int, string>();   // đổi profile cho lần chạy kế tiếp
+        private ComboBox _presetBox;
+        private Button _savePresetButton, _deletePresetButton;
+        private ComboBox _profileBox;
+        private TextBox _retryBox, _retryDelayBox;
         private readonly Action _stop;
         private readonly Action<string> _openLog;
         private IReadOnlyList<ResolvedStep> _resolved;
@@ -53,6 +57,10 @@ namespace Toolbox.Views
         private readonly List<Edge> _edges = new List<Edge>();
         private readonly DispatcherTimer _timer;
 
+        private readonly Canvas _timeline = new Canvas { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        private ScrollViewer _scroll;
+        private Button _viewButton;
+        private bool _timelineMode;
         private readonly Canvas _canvas = new Canvas { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
         private readonly StackPanel _panel = new StackPanel();
         private readonly TextBlock _message = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
@@ -64,7 +72,7 @@ namespace Toolbox.Views
         private int _hover = -1;
 
         public StackGraphWindow(Window owner, Workspace workspace, StackDef stack, Func<StackDef> current, Func<StackRun> getRun,
-            Action start, Action<List<int>> startTo, Action stop, Action<string> openLog, Func<StackDef, bool> save = null)
+            Action<List<int>, IDictionary<int, string>> start, Action stop, Action<string> openLog, Func<StackDef, bool> save = null)
         {
             _save = save;
             _workspace = workspace;
@@ -72,7 +80,6 @@ namespace Toolbox.Views
             _current = current;
             _getRun = getRun;
             _start = start;
-            _startTo = startTo;
             _stop = stop;
             _openLog = openLog;
             LoadShown(stack);
@@ -89,7 +96,7 @@ namespace Toolbox.Views
             AutomationProperties.SetName(this, "Sơ đồ chạy");
 
             _runButton = new Button { Content = "Chạy tất cả", MinWidth = 96, Style = Sty("PrimaryButton") };
-            _runButton.Click += (s, e) => { _start(); Tick(); };
+            _runButton.Click += (s, e) => RunAll();
             _stopButton = new Button { Content = "Dừng", MinWidth = 80, Style = Sty("DangerButton"), Visibility = Visibility.Collapsed };
             _stopButton.Click += (s, e) => { _stop(); Tick(); };
             AutomationProperties.SetName(_runButton, "Chạy tất cả các bước");
@@ -99,6 +106,12 @@ namespace Toolbox.Views
             _addButton = HeaderButton("+ Thêm bước", "SoftButton", "Thêm bước", ShowAddMenu);
             _cancelEditButton = HeaderButton("Huỷ sửa", "SoftButton", "Huỷ sửa", CancelEdit);
             _saveButton = HeaderButton("Lưu", "PrimaryButton", "Lưu workflow", SaveEdit);
+            _viewButton = HeaderButton("Dòng thời gian", "SoftButton", "Đổi giữa sơ đồ và dòng thời gian", ToggleTimeline, Visibility.Visible);
+            _presetBox = new ComboBox { MinWidth = 150, Margin = new Thickness(0, 0, 8, 0), Visibility = Visibility.Collapsed };
+            AutomationProperties.SetName(_presetBox, "Chọn cách chạy");
+            _presetBox.SelectionChanged += (s, e) => { if (IsLoaded) Tick(); };
+            _savePresetButton = HeaderButton("Lưu preset…", "SoftButton", "Lưu thành preset", SavePreset);
+            _deletePresetButton = HeaderButton("Xoá preset", "SoftButton", "Xoá preset", DeletePreset);
             Content = BuildLayout();
             BuildGraph();
             ShowPanel(-1);
@@ -122,7 +135,7 @@ namespace Toolbox.Views
             title.Children.Add(new TextBlock { Text = _stack.Label, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Res("Ink"), TextTrimming = TextTrimming.CharacterEllipsis });
             title.Children.Add(_subtitle);
 
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _addButton, _cancelEditButton, _saveButton, _editButton, _runButton, _stopButton } };
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _addButton, _cancelEditButton, _saveButton, _viewButton, _presetBox, _deletePresetButton, _savePresetButton, _editButton, _runButton, _stopButton } };
             var header = new DockPanel { Margin = new Thickness(20, 14, 20, 6) };
             DockPanel.SetDock(buttons, Dock.Right);
             header.Children.Add(buttons);
@@ -136,7 +149,7 @@ namespace Toolbox.Views
                 Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _panel },
             };
 
-            var scroll = new ScrollViewer
+            var scroll = _scroll = new ScrollViewer
             {
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Content = _canvas, Padding = new Thickness(0),
@@ -298,6 +311,18 @@ namespace Toolbox.Views
             _editButton.Visibility = _save == null || _editing ? Visibility.Collapsed : Visibility.Visible;
             _editButton.IsEnabled = !stale && !(run != null && run.IsActive);
             _addButton.Visibility = _cancelEditButton.Visibility = _saveButton.Visibility = _editing ? Visibility.Visible : Visibility.Collapsed;
+            if (!_editing)
+                RefreshPresetBox();
+            _viewButton.Visibility = _editing ? Visibility.Collapsed : Visibility.Visible;
+            _viewButton.Content = _timelineMode ? "Sơ đồ" : "Dòng thời gian";
+            if (_timelineMode && !_editing)
+                BuildTimeline();
+            var hasPresets = !_editing && (_stack.Presets?.Count ?? 0) > 0;
+            _presetBox.Visibility = hasPresets && !canStop ? Visibility.Visible : Visibility.Collapsed;
+            _deletePresetButton.Visibility = hasPresets && SelectedPreset != null && !canStop ? Visibility.Visible : Visibility.Collapsed;
+            _savePresetButton.Visibility = _save == null || _editing || canStop ? Visibility.Collapsed : Visibility.Visible;
+            _savePresetButton.IsEnabled = !stale && _problem == null;
+            _runButton.Content = SelectedPreset != null ? "Chạy preset" : "Chạy tất cả";
 
             _message.Text = _editing ? "Đang sửa sơ đồ" + (_problem != null ? " (chưa hợp lệ: " + _problem + ")" : ". Lưu để ghi vào workflow.")
                 : _problem != null ? "Workflow chưa hợp lệ: " + _problem
@@ -334,6 +359,10 @@ namespace Toolbox.Views
             node.Glyph.SetResourceReference(TextBlock.ForegroundProperty, status == StepStatus.Pending || status == StepStatus.Skipped ? "Faint" : BorderKey(status));
 
             var sub = r.IsBroken ? "Hỏng: " + r.Problem : !string.IsNullOrEmpty(progress?.Detail) ? progress.Detail : StackStepRow.WaitTextFor(r);
+            if (!_editing && progress == null && _overrides.TryGetValue(node.Index, out var overrideId))
+                sub = "↔ " + (_workspace.Profiles.Find(p => p.Id == overrideId)?.Label ?? overrideId);
+            else if (progress != null && progress.Overridden)
+                sub = "↔ " + progress.Resolved.Label + (string.IsNullOrEmpty(progress.Detail) ? "" : " · " + progress.Detail);
             node.Sub.Text = sub;
             node.Sub.SetResourceReference(TextBlock.ForegroundProperty, r.IsBroken || status == StepStatus.Failed ? "Danger" : "Muted");
             node.Sub.ToolTip = sub;
@@ -391,7 +420,7 @@ namespace Toolbox.Views
         {
             if (!CanRunTo(index, out _))
                 return;
-            _startTo(new List<int> { index });
+            _start(new List<int> { index }, new Dictionary<int, string>(_overrides));
             Tick();
         }
 
@@ -416,12 +445,210 @@ namespace Toolbox.Views
         }
 
 
+
+        // ---- preset và đổi profile (ADR-011 D2) ----
+
+        private string _presetSig = "";
+
+        private StackPreset SelectedPreset => (_presetBox?.SelectedItem as ComboBoxItem)?.Tag as StackPreset;
+
+        /// <summary>Dựng lại danh sách preset khi tên đổi (sau khi lưu, xoá hoặc workflow đổi); giữ preset đang chọn nếu còn.</summary>
+        private void RefreshPresetBox(string select = null)
+        {
+            var presets = _stack.Presets ?? new List<StackPreset>();
+            var sig = string.Join("|", presets.Select(p => p.Name));
+            if (sig == _presetSig && select == null)
+                return;
+            _presetSig = sig;
+            var keep = select ?? SelectedPreset?.Name;
+            _presetBox.Items.Clear();
+            _presetBox.Items.Add(new ComboBoxItem { Content = "Cả workflow", Tag = null });
+            foreach (var preset in presets)
+                _presetBox.Items.Add(new ComboBoxItem { Content = "Preset · " + preset.Name, Tag = preset });
+            var at = keep == null ? 0 : _presetBox.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => (i.Tag as StackPreset)?.Name == keep);
+            _presetBox.SelectedIndex = at < 0 ? 0 : at;
+        }
+
+        private void RunAll()
+        {
+            var preset = SelectedPreset;
+            if (preset != null)
+            {
+                if (_problem != null)
+                    return;
+                _start(StackPlan.PresetTargets(_stack, preset), StackPlan.PresetUses(_stack, preset));
+            }
+            else
+                _start(null, new Dictionary<int, string>(_overrides));
+            Tick();
+        }
+
+        private void SavePreset()
+        {
+            var run = _getRun();
+            if (_save == null || _editing || _current() != _stack || (run != null && run.IsActive))
+                return;
+            if (_selected < 0 && _overrides.Count == 0)
+            {
+                Dialogs.Error(this, "Chọn một bước (chạy tới bước đó) hoặc đổi profile của một bước trước, rồi mới lưu thành preset.");
+                return;
+            }
+            var summary = (_selected >= 0 ? $"Chạy tới bước {_selected + 1}. " : "Chạy cả workflow. ")
+                + (_overrides.Count > 0 ? $"Đổi profile {_overrides.Count} bước." : "");
+            var prompt = new PromptWindow("Lưu cách chạy", "Tên preset *", "", summary.Trim()) { Owner = this };
+            if (prompt.ShowDialog() != true)
+                return;
+            var copy = _stack.Clone();
+            StackGraphEditor.EnsureIds(copy);   // preset trỏ bước bằng id; thêm id không đổi cách chạy
+            var preset = new StackPreset { Name = prompt.Value };
+            if (_selected >= 0)
+                preset.To.Add(copy.Steps[_selected].Id);
+            foreach (var pair in _overrides)
+                preset.Use.Add(new StackUse { Step = copy.Steps[pair.Key].Id, Profile = pair.Value });
+            copy.Presets.RemoveAll(p => string.Equals(p.Name?.Trim(), preset.Name, StringComparison.OrdinalIgnoreCase));
+            copy.Presets.Add(preset);
+            var problem = StackPlan.Validate(copy);
+            if (problem != null)
+            {
+                Dialogs.Error(this, problem);
+                return;
+            }
+            if (!_save(copy))
+            {
+                Dialogs.Error(this, "Không lưu được preset (workflow có thể đã bị xoá hoặc đổi ở nơi khác).");
+                return;
+            }
+            _stack = _current() ?? _stack;
+            _overrides.Clear();
+            LoadShown(_stack);
+            BuildGraph();
+            RefreshPresetBox(preset.Name);
+            ShowPanel(_selected);
+            Tick();
+        }
+
+        private void DeletePreset()
+        {
+            var preset = SelectedPreset;
+            if (preset == null || _save == null || _editing || _current() != _stack)
+                return;
+            if (!Dialogs.Confirm(this, $"Xoá preset \"{preset.Name}\"?"))
+                return;
+            var copy = _stack.Clone();
+            copy.Presets.RemoveAll(p => string.Equals(p.Name?.Trim(), preset.Name?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (!_save(copy))
+                return;
+            _stack = _current() ?? _stack;
+            LoadShown(_stack);
+            BuildGraph();
+            RefreshPresetBox();
+            Tick();
+        }
+
+        private void AddProfilePicker(int index)
+        {
+            _panel.Children.Add(Label("CHẠY BẰNG PROFILE KHÁC (LẦN CHẠY KẾ TIẾP)"));
+            if (_workspace.Profiles.Count == 0)
+            {
+                _panel.Children.Add(Info("Workspace chưa có profile để đổi sang.", true));
+                _profileBox = null;
+                return;
+            }
+            _profileBox = new ComboBox();
+            AutomationProperties.SetName(_profileBox, "Chạy bước này bằng profile");
+            _profileBox.Items.Add(new ComboBoxItem { Content = "Lệnh gốc của workflow", Tag = null });
+            foreach (var profile in _workspace.Profiles)
+                _profileBox.Items.Add(new ComboBoxItem { Content = profile.Label, Tag = profile.Id });
+            _overrides.TryGetValue(index, out var current);
+            var at = current == null ? 0 : _profileBox.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => (string)i.Tag == current);
+            _profileBox.SelectedIndex = at < 0 ? 0 : at;
+            _profileBox.SelectionChanged += (s, e) =>
+            {
+                var id = (_profileBox.SelectedItem as ComboBoxItem)?.Tag as string;
+                if (id == null)
+                    _overrides.Remove(index);
+                else
+                    _overrides[index] = id;
+                Tick();
+            };
+            _panel.Children.Add(_profileBox);
+        }
+
         // ---- sửa trên sơ đồ (ADR-011 D1) ----
 
         private Button _editButton, _addButton, _cancelEditButton, _saveButton;
         private int _editIndex = -1;
         private TextBox _logBox, _timeoutBox, _exportsBox;
         private StackDef _work;
+
+        private void ToggleTimeline()
+        {
+            _timelineMode = !_timelineMode;
+            _scroll.Content = _timelineMode ? (UIElement)_timeline : _canvas;
+            Tick();
+        }
+
+        /// <summary>Dòng thời gian (ADR-011 D5): mỗi bước một hàng, thanh từ lúc bắt đầu tới lúc xong (hoặc tới bây giờ), trục co giãn theo lần chạy.</summary>
+        private void BuildTimeline()
+        {
+            const double labelW = 210, barW = 720, rowH = 30, top = 34;
+            _timeline.Children.Clear();
+            var run = _getRun();
+            var count = _resolved.Count;
+            _timeline.Width = labelW + barW + 60;
+            _timeline.Height = top + count * rowH + 30;
+            if (run == null || !run.Steps.Any(s => s.StartedAt.HasValue))
+            {
+                var empty = new TextBlock { Text = "Chưa có lần chạy nào. Bấm Chạy để thấy từng bước bắt đầu và kết thúc lúc nào.", Margin = new Thickness(28, 24, 0, 0) };
+                empty.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                _timeline.Children.Add(empty);
+                return;
+            }
+            var now = DateTime.UtcNow;
+            var bars = StackTimeline.Compute(run.Steps.Select(s => s.StartedAt).ToList(), run.Steps.Select(s => s.FinishedAt).ToList(), run.StartedAtUtc, now, out var span);
+
+            var tick = StackTimeline.TickStep(span);
+            for (var t = TimeSpan.Zero; t <= span; t += tick)
+            {
+                var x = labelW + barW * (t.TotalSeconds / span.TotalSeconds);
+                var line = new Line { X1 = x, X2 = x, Y1 = top - 6, Y2 = top + count * rowH, StrokeThickness = 1, IsHitTestVisible = false };
+                line.SetResourceReference(Shape.StrokeProperty, "Line");
+                _timeline.Children.Add(line);
+                var label = new TextBlock { Text = t == TimeSpan.Zero ? "0" : Core.Text.Duration(t), FontSize = 11 };
+                label.SetResourceReference(TextBlock.ForegroundProperty, "Faint");
+                Canvas.SetLeft(label, x - 4);
+                Canvas.SetTop(label, 8);
+                _timeline.Children.Add(label);
+            }
+
+            for (var i = 0; i < Math.Min(count, run.Steps.Count); i++)
+            {
+                var y = top + i * rowH;
+                var name = new TextBlock { Text = $"{i + 1}. {run.Steps[i].Resolved.Label}", Width = labelW - 12, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12.5 };
+                name.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+                Canvas.SetLeft(name, 24);
+                Canvas.SetTop(name, y + 6);
+                _timeline.Children.Add(name);
+                if (!bars[i].Drawn)
+                    continue;
+                var status = run.Steps[i].Status;
+                var rect = new Border
+                {
+                    Height = rowH - 10, CornerRadius = new CornerRadius(5), Opacity = status == StepStatus.Running ? 0.85 : 1,
+                    Width = Math.Max(4, barW * (bars[i].To - bars[i].From)),
+                    ToolTip = $"{run.Steps[i].Resolved.Label}: {Core.Text.Duration((run.Steps[i].FinishedAt ?? now) - run.Steps[i].StartedAt.Value)}" + (string.IsNullOrEmpty(run.Steps[i].Detail) ? "" : " · " + run.Steps[i].Detail),
+                };
+                rect.SetResourceReference(Border.BackgroundProperty, BorderKey(status) == "Line" ? "Faint" : BorderKey(status));
+                Canvas.SetLeft(rect, labelW + barW * bars[i].From);
+                Canvas.SetTop(rect, y + 5);
+                _timeline.Children.Add(rect);
+            }
+            var total = new TextBlock { Text = "Tổng " + Core.Text.Duration(span) + (run.IsActive ? " (đang chạy)" : ""), FontSize = 12 };
+            total.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            Canvas.SetLeft(total, 24);
+            Canvas.SetTop(total, top + count * rowH + 6);
+            _timeline.Children.Add(total);
+        }
 
         private void LoadShown(StackDef def)
         {
@@ -454,6 +681,7 @@ namespace Toolbox.Views
                 return;
             }
             _editing = true;
+            _overrides.Clear();
             Rebuild(-1);
         }
 
@@ -523,6 +751,11 @@ namespace Toolbox.Views
                 step.WaitLog = string.IsNullOrWhiteSpace(_logBox.Text) ? null : _logBox.Text.Trim();
             step.TimeoutSec = string.IsNullOrWhiteSpace(_timeoutBox.Text) ? 0 : int.TryParse(_timeoutBox.Text.Trim(), out var seconds) ? seconds : -1;
             step.Exports = StackGraphEditor.ParseNames(_exportsBox.Text);
+            if (_retryBox != null)
+            {
+                step.Retry = string.IsNullOrWhiteSpace(_retryBox.Text) ? 0 : int.TryParse(_retryBox.Text.Trim(), out var tries) ? tries : -1;
+                step.RetryDelaySec = string.IsNullOrWhiteSpace(_retryDelayBox.Text) ? 0 : int.TryParse(_retryDelayBox.Text.Trim(), out var wait) ? wait : -1;
+            }
         }
 
         private void ShowAddMenu()
@@ -559,7 +792,7 @@ namespace Toolbox.Views
         private void ShowEditPanel(int index)
         {
             _panel.Children.Clear();
-            _logBox = _timeoutBox = _exportsBox = null;
+            _logBox = _timeoutBox = _exportsBox = _retryBox = _retryDelayBox = null;
             _editIndex = index >= 0 && index < _work.Steps.Count ? index : -1;
             if (_editIndex < 0)
             {
@@ -604,6 +837,15 @@ namespace Toolbox.Views
             _exportsBox = new TextBox { Text = string.Join(", ", step.Exports ?? new List<string>()) };
             AutomationProperties.SetName(_exportsBox, "Xuất biến");
             _panel.Children.Add(_exportsBox);
+
+            _panel.Children.Add(Label("THỬ LẠI KHI LỖI (SỐ LẦN, 0–5)"));
+            _retryBox = new TextBox { Text = step.Retry > 0 ? step.Retry.ToString() : "" };
+            AutomationProperties.SetName(_retryBox, "Số lần thử lại");
+            _panel.Children.Add(_retryBox);
+            _panel.Children.Add(Label("CHỜ GIỮA CÁC LẦN THỬ (GIÂY)"));
+            _retryDelayBox = new TextBox { Text = step.RetryDelaySec > 0 ? step.RetryDelaySec.ToString() : "" };
+            AutomationProperties.SetName(_retryDelayBox, "Chờ giữa các lần thử");
+            _panel.Children.Add(_retryDelayBox);
 
             _panel.Children.Add(Label("CHỜ CÁC BƯỚC"));
             if (_editIndex == 0)
@@ -726,12 +968,14 @@ namespace Toolbox.Views
                 _panel.Children.Add(Label("XUẤT BIẾN"));
                 _panel.Children.Add(Info(string.Join(", ", step.Exports)));
             }
-            if (r.Spec != null && !string.IsNullOrEmpty(r.Spec.CommandLine))
+            var shownSpec = ProgressOf(index)?.Overridden == true ? ProgressOf(index).Resolved.Spec : r.Spec;   // lần chạy đã đổi profile: lệnh thật là của profile
+            if (shownSpec != null && !string.IsNullOrEmpty(shownSpec.CommandLine))
             {
                 _panel.Children.Add(Label("LỆNH"));
-                _panel.Children.Add(new TextBlock { Text = r.Spec.CommandLine, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 12, Foreground = Res("Muted") });
+                _panel.Children.Add(new TextBlock { Text = shownSpec.CommandLine, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 12, Foreground = Res("Muted") });
             }
 
+            AddProfilePicker(index);
             _runToButton = new Button { Content = "Chạy tới bước này", Style = Sty("PrimaryButton"), Margin = new Thickness(0, 16, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
             AutomationProperties.SetName(_runToButton, "Chạy tới bước này");
             _runToButton.Click += (s, e) => RunTo(index);
@@ -771,6 +1015,8 @@ namespace Toolbox.Views
                 }
                 if (_logButton != null)
                     _logButton.IsEnabled = TaskIdOf(_selected) != null;
+                if (_profileBox != null)
+                    _profileBox.IsEnabled = _getRun()?.IsActive != true;
             }
 
             var closure = ClosureOf(focus);

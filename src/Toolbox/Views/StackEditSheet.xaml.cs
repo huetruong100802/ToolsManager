@@ -212,7 +212,10 @@ namespace Toolbox.Views
 
             var result = new StackDef { Id = _existing?.Id, Label = LabelBox.Text.Trim(), Steps = steps, Graph = _graph,
                 OnFail = OnFailBox.SelectedIndex == 1 ? OnFailKind.Stop : null,
+                // Form không sửa preset: giữ nguyên, bỏ tham chiếu tới bước đã xoá.
+                Presets = _existing?.Clone().Presets ?? new List<StackPreset>(),
             };
+            StackPlan.PrunePresets(result);
             var planProblem = StackPlan.Validate(result);
             if (planProblem != null)
             {

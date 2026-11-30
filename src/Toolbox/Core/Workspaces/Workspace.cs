@@ -274,6 +274,21 @@ namespace Toolbox.Core.Workspaces
             set => Exports = value ?? new List<string>();
         }
 
+        /// <summary>
+        /// Số lần thử lại khi bước lỗi (ADR-011 D3), 0 = không thử lại; tối đa <see cref="MaxRetry"/>. Mỗi lần thử lại dừng tác vụ do chính bước này bật
+        /// rồi bật lại sau <see cref="RetryDelaySec"/> giây. Người dùng dừng workflow thì không thử lại.
+        /// </summary>
+        [DataMember(Name = "retry", Order = 12, EmitDefaultValue = false)]
+        public int Retry { get; set; }
+
+        public const int MaxRetry = 5;
+
+        /// <summary>Chờ bao nhiêu giây trước mỗi lần thử lại (0–3600).</summary>
+        [DataMember(Name = "retryDelay", Order = 13, EmitDefaultValue = false)]
+        public int RetryDelaySec { get; set; }
+
+        public const int MaxRetryDelaySec = 3600;
+
         [OnDeserialized]
         private void OnDeserialized(StreamingContext context)
         {
@@ -286,6 +301,7 @@ namespace Toolbox.Core.Workspaces
         {
             Kind = Kind, ActionId = ActionId, VariantId = VariantId, ProfileId = ProfileId,
             Wait = Wait, Port = Port, Group = Group, WaitLog = WaitLog, TimeoutSec = TimeoutSec,
+            Retry = Retry, RetryDelaySec = RetryDelaySec,
             Id = Id, Needs = Needs == null ? new List<string>() : new List<string>(Needs),
             Exports = Exports == null ? new List<string>() : new List<string>(Exports),
         };
@@ -330,11 +346,26 @@ namespace Toolbox.Core.Workspaces
         [DataMember(Name = "onFail", Order = 4, EmitDefaultValue = false)]
         public string OnFail { get; set; }
 
+        /// <summary>
+        /// Các cách chạy đã đặt tên (ADR-011 D2): chạy tới những bước nào và đổi profile của bước nào. Rỗng: workflow chỉ có cách chạy mặc định.
+        /// </summary>
+        [IgnoreDataMember]
+        public List<StackPreset> Presets { get; set; } = new List<StackPreset>();
+
+        /// <summary>Dạng ghi/đọc JSON của <see cref="Presets"/>: null khi rỗng để file của người không dùng preset không đổi.</summary>
+        [DataMember(Name = "presets", Order = 5, EmitDefaultValue = false)]
+        private List<StackPreset> PresetsJson
+        {
+            get => Presets == null || Presets.Count == 0 ? null : Presets;
+            set => Presets = value ?? new List<StackPreset>();
+        }
+
         /// <summary>Bản sao mọi trường được lưu của workflow (các bước qua <see cref="StackStep.Clone"/>); nơi chép workflow nên dùng hàm này.</summary>
         public StackDef Clone() => new StackDef
         {
             Id = Id, Label = Label, Graph = Graph, OnFail = OnFail,
             Steps = (Steps ?? new List<StackStep>()).Select(s => s.Clone()).ToList(),
+            Presets = (Presets ?? new List<StackPreset>()).Select(p => p.Clone()).ToList(),
         };
 
         [OnDeserialized]
@@ -342,7 +373,67 @@ namespace Toolbox.Core.Workspaces
         {
             if (Steps == null)
                 Steps = new List<StackStep>();
+            if (Presets == null)
+                Presets = new List<StackPreset>();
         }
+    }
+
+    /// <summary>Đổi profile của một bước trong một preset: bước <see cref="Step"/> chạy profile <see cref="Profile"/> thay cho lệnh gốc.</summary>
+    [DataContract]
+    public class StackUse
+    {
+        [DataMember(Name = "step", Order = 0)]
+        public string Step { get; set; }
+
+        [DataMember(Name = "profile", Order = 1)]
+        public string Profile { get; set; }
+    }
+
+    /// <summary>
+    /// Một cách chạy đặt tên của workflow (ADR-011 D2): chỉ chạy tới các bước <see cref="To"/> (cùng các bước chúng cần; rỗng = cả workflow)
+    /// và/hoặc đổi profile của vài bước (<see cref="Use"/>). Ví dụ "Chỉ web" hay "Web với API staging".
+    /// </summary>
+    [DataContract]
+    public class StackPreset
+    {
+        public const int MaxNameLength = 40;
+
+        [DataMember(Name = "name", Order = 0)]
+        public string Name { get; set; }
+
+        [IgnoreDataMember]
+        public List<string> To { get; set; } = new List<string>();
+
+        [DataMember(Name = "to", Order = 1, EmitDefaultValue = false)]
+        private List<string> ToJson
+        {
+            get => To == null || To.Count == 0 ? null : To;
+            set => To = value ?? new List<string>();
+        }
+
+        [IgnoreDataMember]
+        public List<StackUse> Use { get; set; } = new List<StackUse>();
+
+        [DataMember(Name = "use", Order = 2, EmitDefaultValue = false)]
+        private List<StackUse> UseJson
+        {
+            get => Use == null || Use.Count == 0 ? null : Use;
+            set => Use = value ?? new List<StackUse>();
+        }
+
+        [OnDeserialized]
+        private void OnDeserialized(StreamingContext context)
+        {
+            if (To == null) To = new List<string>();
+            if (Use == null) Use = new List<StackUse>();
+        }
+
+        public StackPreset Clone() => new StackPreset
+        {
+            Name = Name,
+            To = To == null ? new List<string>() : new List<string>(To),
+            Use = (Use ?? new List<StackUse>()).Select(u => new StackUse { Step = u.Step, Profile = u.Profile }).ToList(),
+        };
     }
 
     /// <summary>Một repo/thư mục làm việc cùng các tool, lệnh, profile và bộ chạy của nó.</summary>
