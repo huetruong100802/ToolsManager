@@ -4,9 +4,10 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Interop;
+using Toolbox.Core;
 using Toolbox.Core.Workspaces;
 
-namespace Toolbox.Core
+namespace Toolbox.Ui
 {
     /// <summary>
     /// Thông báo Windows khi tác vụ chạy lâu kết thúc hoặc lỗi lúc cửa sổ không ở trước: nháy taskbar và hiện thông báo của hệ thống,

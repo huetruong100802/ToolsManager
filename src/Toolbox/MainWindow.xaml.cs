@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using Toolbox.Core;
+using Toolbox.Ui;
 using Toolbox.Core.Agents;
 using Toolbox.Core.Workspaces;
 

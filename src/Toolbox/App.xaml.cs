@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Windows;
 using Toolbox.Core;
+using Toolbox.Ui;
 using Toolbox.Core.Workspaces;
 using Toolbox.Mcp;
 

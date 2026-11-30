@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Windows.Input;
 using Toolbox.Core;
+using Toolbox.Ui;
 using Toolbox.Views;
 using Xunit;
 
