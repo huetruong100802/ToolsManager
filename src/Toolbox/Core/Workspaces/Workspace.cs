@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.Serialization;
 
 namespace Toolbox.Core.Workspaces
@@ -328,6 +329,13 @@ namespace Toolbox.Core.Workspaces
         /// </summary>
         [DataMember(Name = "onFail", Order = 4, EmitDefaultValue = false)]
         public string OnFail { get; set; }
+
+        /// <summary>Bản sao mọi trường được lưu của workflow (các bước qua <see cref="StackStep.Clone"/>); nơi chép workflow nên dùng hàm này.</summary>
+        public StackDef Clone() => new StackDef
+        {
+            Id = Id, Label = Label, Graph = Graph, OnFail = OnFail,
+            Steps = (Steps ?? new List<StackStep>()).Select(s => s.Clone()).ToList(),
+        };
 
         [OnDeserialized]
         private void OnDeserialized(StreamingContext context)

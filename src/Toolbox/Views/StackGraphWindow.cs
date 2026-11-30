@@ -36,16 +36,19 @@ namespace Toolbox.Views
         }
 
         private readonly Workspace _workspace;
-        private readonly StackDef _stack;
+        private StackDef _stack;          // bản đã lưu (so với `_current()` để biết workflow bị sửa ở nơi khác)
+        private StackDef _shown;          // bản đang vẽ: bản đã lưu, hoặc bản đang sửa
+        private readonly Func<StackDef, bool> _save;
+        private bool _editing;
         private readonly Func<StackDef> _current;
         private readonly Func<StackRun> _getRun;
         private readonly Action _start;
         private readonly Action<List<int>> _startTo;
         private readonly Action _stop;
         private readonly Action<string> _openLog;
-        private readonly IReadOnlyList<ResolvedStep> _resolved;
-        private readonly string _problem;
-        private readonly List<int>[] _needs;
+        private IReadOnlyList<ResolvedStep> _resolved;
+        private string _problem;
+        private List<int>[] _needs;
         private readonly List<Node> _nodes = new List<Node>();
         private readonly List<Edge> _edges = new List<Edge>();
         private readonly DispatcherTimer _timer;
@@ -53,6 +56,7 @@ namespace Toolbox.Views
         private readonly Canvas _canvas = new Canvas { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
         private readonly StackPanel _panel = new StackPanel();
         private readonly TextBlock _message = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        private readonly TextBlock _subtitle = new TextBlock { FontSize = 12, Foreground = Brushes.Gray };
         private readonly TextBlock _banner = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 6, 0, 0) };
         private readonly Button _runButton;
         private readonly Button _stopButton;
@@ -60,8 +64,9 @@ namespace Toolbox.Views
         private int _hover = -1;
 
         public StackGraphWindow(Window owner, Workspace workspace, StackDef stack, Func<StackDef> current, Func<StackRun> getRun,
-            Action start, Action<List<int>> startTo, Action stop, Action<string> openLog)
+            Action start, Action<List<int>> startTo, Action stop, Action<string> openLog, Func<StackDef, bool> save = null)
         {
+            _save = save;
             _workspace = workspace;
             _stack = stack;
             _current = current;
@@ -70,9 +75,7 @@ namespace Toolbox.Views
             _startTo = startTo;
             _stop = stop;
             _openLog = openLog;
-            _resolved = StackResolver.ResolveAll(workspace, stack);
-            _problem = StackPlan.Validate(stack);
-            _needs = _problem == null ? StackPlan.NeedsOf(stack) : stack.Steps.Select(s => new List<int>()).ToArray();
+            LoadShown(stack);
 
             Title = "Sơ đồ chạy · " + stack.Label;
             Owner = owner;
@@ -92,6 +95,10 @@ namespace Toolbox.Views
             AutomationProperties.SetName(_runButton, "Chạy tất cả các bước");
             AutomationProperties.SetName(_stopButton, "Dừng workflow");
 
+            _editButton = HeaderButton("Sửa sơ đồ", "SoftButton", "Sửa sơ đồ", StartEdit, _save == null ? Visibility.Collapsed : Visibility.Visible);
+            _addButton = HeaderButton("+ Thêm bước", "SoftButton", "Thêm bước", ShowAddMenu);
+            _cancelEditButton = HeaderButton("Huỷ sửa", "SoftButton", "Huỷ sửa", CancelEdit);
+            _saveButton = HeaderButton("Lưu", "PrimaryButton", "Lưu workflow", SaveEdit);
             Content = BuildLayout();
             BuildGraph();
             ShowPanel(-1);
@@ -113,10 +120,9 @@ namespace Toolbox.Views
         {
             var title = new StackPanel { Margin = new Thickness(0, 0, 16, 0) };
             title.Children.Add(new TextBlock { Text = _stack.Label, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Res("Ink"), TextTrimming = TextTrimming.CharacterEllipsis });
-            var mode = StackPlan.IsGraph(_stack) ? " · theo phụ thuộc" : "";
-            title.Children.Add(new TextBlock { Text = $"{_stack.Steps.Count} bước{mode}", FontSize = 12, Foreground = Res("Muted") });
+            title.Children.Add(_subtitle);
 
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _runButton, _stopButton } };
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _addButton, _cancelEditButton, _saveButton, _editButton, _runButton, _stopButton } };
             var header = new DockPanel { Margin = new Thickness(20, 14, 20, 6) };
             DockPanel.SetDock(buttons, Dock.Right);
             header.Children.Add(buttons);
@@ -155,7 +161,10 @@ namespace Toolbox.Views
 
         private void BuildGraph()
         {
-            var cells = StackGraphLayout.Compute(_stack);
+            _canvas.Children.Clear();
+            _nodes.Clear();
+            _edges.Clear();
+            var cells = StackGraphLayout.Compute(_shown);
             var columns = cells.Length == 0 ? 1 : cells.Max(c => c.Column) + 1;
             var lanes = cells.Length == 0 ? 1 : cells.Max(c => c.Lane) + 1;
             _canvas.Width = Pad * 2 + columns * NodeW + (columns - 1) * GapX;
@@ -245,7 +254,7 @@ namespace Toolbox.Views
 
         private StepProgress ProgressOf(int index)
         {
-            var run = _getRun();
+            var run = _editing ? null : _getRun();
             return run != null && index < run.Steps.Count ? run.Steps[index] : null;
         }
 
@@ -281,11 +290,17 @@ namespace Toolbox.Views
             var canStop = run != null && (run.IsActive || run.HasRunningTasks);
             var anyBroken = _resolved.Any(r => r.IsBroken);
 
-            _runButton.Visibility = canStop ? Visibility.Collapsed : Visibility.Visible;
+            _subtitle.Text = $"{_shown.Steps.Count} bước" + (StackPlan.IsGraph(_shown) ? " · theo phụ thuộc" : "");
+            _subtitle.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            _runButton.Visibility = canStop || _editing ? Visibility.Collapsed : Visibility.Visible;
             _runButton.IsEnabled = !stale && _problem == null && !anyBroken && _workspace.PathExists;
-            _stopButton.Visibility = canStop ? Visibility.Visible : Visibility.Collapsed;
+            _stopButton.Visibility = canStop && !_editing ? Visibility.Visible : Visibility.Collapsed;
+            _editButton.Visibility = _save == null || _editing ? Visibility.Collapsed : Visibility.Visible;
+            _editButton.IsEnabled = !stale && !(run != null && run.IsActive);
+            _addButton.Visibility = _cancelEditButton.Visibility = _saveButton.Visibility = _editing ? Visibility.Visible : Visibility.Collapsed;
 
-            _message.Text = _problem != null ? "Workflow chưa hợp lệ: " + _problem
+            _message.Text = _editing ? "Đang sửa sơ đồ" + (_problem != null ? " (chưa hợp lệ: " + _problem + ")" : ". Lưu để ghi vào workflow.")
+                : _problem != null ? "Workflow chưa hợp lệ: " + _problem
                 : run == null ? "Chưa chạy lần nào trong phiên này. Bấm một bước để xem chi tiết hoặc chạy tới bước đó."
                 : (run.IsActive ? "Đang chạy… " : "") + (run.Message ?? "");
             _message.SetResourceReference(TextBlock.ForegroundProperty,
@@ -331,6 +346,7 @@ namespace Toolbox.Views
         {
             if (_selected == index)
                 return;
+            CommitFields();
             _selected = index;
             ShowPanel(index);
             Tick();
@@ -346,13 +362,15 @@ namespace Toolbox.Views
 
         /// <summary>Phần chạy khi chạy tới bước <paramref name="index"/>; null khi workflow chưa hợp lệ.</summary>
         private SortedSet<int> ClosureOf(int index) =>
-            _problem != null || index < 0 || index >= _resolved.Count ? null : StackPlan.RunTo(_stack, new[] { index });
+            _problem != null || index < 0 || index >= _resolved.Count ? null : StackPlan.RunTo(_shown, new[] { index });
 
         private bool CanRunTo(int index, out string why)
         {
             why = null;
             var run = _getRun();
-            if (_current() != _stack)
+            if (_editing)
+                why = "Đang sửa: lưu hoặc huỷ trước khi chạy.";
+            else if (_current() != _stack)
                 why = "Workflow đã đổi, mở lại sơ đồ.";
             else if (_problem != null)
                 why = "Workflow chưa hợp lệ.";
@@ -397,6 +415,256 @@ namespace Toolbox.Views
                 edge.Line.Opacity = edge.Arrow.Opacity = preview != null ? (preview.Contains(edge.From) && preview.Contains(edge.To) ? 1 : 0.2) : 1;
         }
 
+
+        // ---- sửa trên sơ đồ (ADR-011 D1) ----
+
+        private Button _editButton, _addButton, _cancelEditButton, _saveButton;
+        private int _editIndex = -1;
+        private TextBox _logBox, _timeoutBox, _exportsBox;
+        private StackDef _work;
+
+        private void LoadShown(StackDef def)
+        {
+            _shown = def;
+            _resolved = StackResolver.ResolveAll(_workspace, def);
+            _problem = StackPlan.Validate(def);
+            _needs = _problem == null ? StackPlan.NeedsOf(def) : def.Steps.Select(s => new List<int>()).ToArray();
+        }
+
+        private Button HeaderButton(string text, string style, string automation, Action click, Visibility visibility = Visibility.Collapsed)
+        {
+            var button = new Button { Content = text, MinWidth = 88, Style = Sty(style), Margin = new Thickness(0, 0, 8, 0), Visibility = visibility };
+            AutomationProperties.SetName(button, automation);
+            button.Click += (s, e) => click();
+            return button;
+        }
+
+        private void StartEdit()
+        {
+            var run = _getRun();
+            if (_save == null || _editing || (run != null && run.IsActive) || _current() != _stack)
+                return;
+            try
+            {
+                _work = StackGraphEditor.ToGraph(_stack);
+            }
+            catch (ArgumentException ex)
+            {
+                Dialogs.Error(this, ex.Message);
+                return;
+            }
+            _editing = true;
+            Rebuild(-1);
+        }
+
+        private void CancelEdit()
+        {
+            if (!_editing)
+                return;
+            _editing = false;
+            _work = null;
+            LoadShown(_stack);
+            BuildGraph();
+            _selected = -1;
+            ShowPanel(-1);
+            Tick();
+        }
+
+        private void SaveEdit()
+        {
+            if (!_editing)
+                return;
+            CommitFields();
+            var problem = _work.Steps.Count == 0 ? "Workflow cần ít nhất một bước."
+                : StackPlan.Validate(_work);
+            if (problem == null)
+            {
+                var broken = StackResolver.ResolveAll(_workspace, _work).FirstOrDefault(r => r.IsBroken);
+                if (broken != null)
+                    problem = $"Bước {broken.Index + 1} \"{broken.Label}\": {broken.Problem}";
+            }
+            if (problem != null)
+            {
+                Dialogs.Error(this, problem);
+                return;
+            }
+            if (!_save(_work.Clone()))
+            {
+                Dialogs.Error(this, "Không lưu được workflow (có thể đã bị xoá hoặc đổi ở nơi khác).");
+                return;
+            }
+            _editing = false;
+            _work = null;
+            _stack = _current() ?? _stack;
+            LoadShown(_stack);
+            BuildGraph();
+            _selected = -1;
+            ShowPanel(-1);
+            Tick();
+        }
+
+        /// <summary>Dựng lại sơ đồ từ bản đang sửa và chọn bước <paramref name="select"/> (-1: không chọn).</summary>
+        private void Rebuild(int select)
+        {
+            LoadShown(_work);
+            BuildGraph();
+            _selected = select;
+            ShowPanel(select);
+            Tick();
+        }
+
+        /// <summary>Ghi các ô chữ của panel sửa (log, hạn chờ, biến xuất) vào bước đang chọn.</summary>
+        private void CommitFields()
+        {
+            if (!_editing || _work == null || _editIndex < 0 || _editIndex >= _work.Steps.Count || _timeoutBox == null)
+                return;
+            var step = _work.Steps[_editIndex];
+            if (_logBox != null)
+                step.WaitLog = string.IsNullOrWhiteSpace(_logBox.Text) ? null : _logBox.Text.Trim();
+            step.TimeoutSec = string.IsNullOrWhiteSpace(_timeoutBox.Text) ? 0 : int.TryParse(_timeoutBox.Text.Trim(), out var seconds) ? seconds : -1;
+            step.Exports = StackGraphEditor.ParseNames(_exportsBox.Text);
+        }
+
+        private void ShowAddMenu()
+        {
+            if (!_editing)
+                return;
+            CommitFields();
+            var menu = new ContextMenu { PlacementTarget = _addButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            foreach (var profile in _workspace.Profiles)
+            {
+                var captured = profile;
+                var item = new MenuItem { Header = "Profile · " + profile.Label };
+                item.Click += (s, e) => AddStep(StackGraphEditor.StepFor(captured));
+                menu.Items.Add(item);
+            }
+            foreach (var command in _workspace.Customs)
+            {
+                var captured = command;
+                var item = new MenuItem { Header = "Lệnh riêng · " + command.Label };
+                item.Click += (s, e) => AddStep(StackGraphEditor.StepFor(captured));
+                menu.Items.Add(item);
+            }
+            if (menu.Items.Count == 0)
+                menu.Items.Add(new MenuItem { Header = "Workspace chưa có profile hay lệnh riêng", IsEnabled = false });
+            menu.IsOpen = true;
+        }
+
+        private void AddStep(StackStep step)
+        {
+            StackGraphEditor.Add(_work, step);
+            Rebuild(_work.Steps.Count - 1);
+        }
+
+        private void ShowEditPanel(int index)
+        {
+            _panel.Children.Clear();
+            _logBox = _timeoutBox = _exportsBox = null;
+            _editIndex = index >= 0 && index < _work.Steps.Count ? index : -1;
+            if (_editIndex < 0)
+            {
+                _panel.Children.Add(new TextBlock { Text = "Đang sửa sơ đồ", FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Res("Ink") });
+                _panel.Children.Add(Info("Bấm một bước để đổi điều kiện chờ, hạn chờ, biến xuất và bước nó phải chờ. Dùng + Thêm bước để thêm. Lưu mới ghi vào workflow; Huỷ sửa bỏ mọi thay đổi.", true));
+                return;
+            }
+
+            var step = _work.Steps[_editIndex];
+            var label = _resolved[_editIndex].Label;
+            _panel.Children.Add(new TextBlock { Text = $"{_editIndex + 1}. {label}", FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Res("Ink"), TextWrapping = TextWrapping.Wrap });
+
+            _panel.Children.Add(Label("ĐIỀU KIỆN SANG BƯỚC SAU"));
+            var wait = new ComboBox { ItemsSource = StepEditRow.WaitChoices, DisplayMemberPath = "Text" };
+            AutomationProperties.SetName(wait, "Điều kiện sang bước sau");
+            wait.SelectedItem = StepEditRow.WaitChoices.FirstOrDefault(w => w.Kind == (step.Wait ?? WaitKind.None)) ?? StepEditRow.WaitChoices[0];
+            wait.SelectionChanged += (s, e) =>
+            {
+                if (!(wait.SelectedItem is WaitOption option))
+                    return;
+                var kind = option.Kind == WaitKind.None ? null : option.Kind;
+                if (step.Wait == kind)
+                    return;
+                CommitFields();
+                step.Wait = kind;
+                Rebuild(_editIndex);
+            };
+            _panel.Children.Add(wait);
+
+            if (step.Wait == WaitKind.Log)
+            {
+                _panel.Children.Add(Label("DÒNG LOG CHỨA"));
+                _logBox = new TextBox { Text = step.WaitLog ?? "" };
+                AutomationProperties.SetName(_logBox, "Dòng log chứa");
+                _panel.Children.Add(_logBox);
+            }
+            _panel.Children.Add(Label("HẠN CHỜ (GIÂY, 0 = MẶC ĐỊNH)"));
+            _timeoutBox = new TextBox { Text = step.TimeoutSec > 0 ? step.TimeoutSec.ToString() : "" };
+            AutomationProperties.SetName(_timeoutBox, "Hạn chờ giây");
+            _panel.Children.Add(_timeoutBox);
+            _panel.Children.Add(Label("XUẤT BIẾN (CÁCH NHAU BẰNG DẤU PHẨY)"));
+            _exportsBox = new TextBox { Text = string.Join(", ", step.Exports ?? new List<string>()) };
+            AutomationProperties.SetName(_exportsBox, "Xuất biến");
+            _panel.Children.Add(_exportsBox);
+
+            _panel.Children.Add(Label("CHỜ CÁC BƯỚC"));
+            if (_editIndex == 0)
+                _panel.Children.Add(Info("Bước đầu danh sách: không chờ ai. Muốn chờ bước khác, dời nó xuống.", true));
+            for (var i = 0; i < _editIndex; i++)
+            {
+                var other = _work.Steps[i];
+                var box = new CheckBox
+                {
+                    Content = $"{i + 1}. {_resolved[i].Label}", IsChecked = (step.Needs ?? new List<string>()).Any(n => string.Equals(n, other.Id, StringComparison.OrdinalIgnoreCase)),
+                    Margin = new Thickness(0, 2, 0, 2), Tag = other.Id,
+                };
+                AutomationProperties.SetName(box, $"Chờ bước {i + 1}");
+                box.Click += (s, e) => ApplyNeeds();
+                _panel.Children.Add(box);
+            }
+
+            var move = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0) };
+            move.Children.Add(MiniButton("▲ Lên", "Dời bước lên", () => MoveStep(-1)));
+            move.Children.Add(MiniButton("▼ Xuống", "Dời bước xuống", () => MoveStep(1)));
+            move.Children.Add(MiniButton("Xoá bước", "Xoá bước", RemoveStep));
+            _panel.Children.Add(move);
+        }
+
+        private Button MiniButton(string text, string name, Action click)
+        {
+            var button = new Button { Content = text, Style = Sty("SoftButton"), Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(10, 4, 10, 4) };
+            AutomationProperties.SetName(button, name);
+            button.Click += (s, e) => click();
+            return button;
+        }
+
+        private void ApplyNeeds()
+        {
+            CommitFields();
+            var ids = _panel.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToList();
+            var problem = StackGraphEditor.SetNeeds(_work, _editIndex, ids);
+            if (problem != null)
+                Dialogs.Error(this, problem);
+            Rebuild(_editIndex);
+        }
+
+        private void MoveStep(int delta)
+        {
+            CommitFields();
+            var problem = StackGraphEditor.Move(_work, _editIndex, delta);
+            if (problem != null)
+            {
+                Dialogs.Error(this, problem);
+                return;
+            }
+            Rebuild(_editIndex + delta);
+        }
+
+        private void RemoveStep()
+        {
+            CommitFields();
+            StackGraphEditor.Remove(_work, _editIndex);
+            Rebuild(-1);
+        }
+
         // ---- panel bên phải ----
 
         private readonly TextBlock _liveStatus = new TextBlock { TextWrapping = TextWrapping.Wrap };
@@ -416,6 +684,11 @@ namespace Toolbox.Views
 
         private void ShowPanel(int index)
         {
+            if (_editing)
+            {
+                ShowEditPanel(index);
+                return;
+            }
             _panel.Children.Clear();
             _runToButton = null;
             _logButton = null;
@@ -473,6 +746,8 @@ namespace Toolbox.Views
         /// <summary>Cập nhật phần đổi theo thời gian của panel (trạng thái, nút, dòng "sẽ chạy N bước") mà không dựng lại panel.</summary>
         private void ShowPanelLiveParts()
         {
+            if (_editing)
+                return;
             var focus = _selected >= 0 ? _selected : _hover;
             if (_selected >= 0 && _selected < _resolved.Count)
             {

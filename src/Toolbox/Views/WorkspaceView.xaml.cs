@@ -1568,6 +1568,22 @@ namespace Toolbox.Views
                     var task = _tasks.Find(taskId);
                     if (task != null)
                         ShowLogRequested?.Invoke(task);
+                },
+                edited =>
+                {
+                    // Sơ đồ sửa xong: thay workflow cùng id, bỏ kết quả lần chạy cũ (thuộc về các bước cũ).
+                    if (_workspace != workspace)
+                        return false;
+                    var index = workspace.Stacks.FindIndex(s => s.Id == stackId);
+                    if (index < 0)
+                        return false;
+                    edited.Id = stackId;
+                    if (!Mutate(() => workspace.Stacks[index] = edited))
+                        return false;
+                    _runs.Remove(RunKey(stackId));
+                    BuildStacks();
+                    Refresh();
+                    return true;
                 });
             window.Show();
         }
