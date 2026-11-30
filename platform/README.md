@@ -57,7 +57,7 @@ Luật chính (ADR-007): bước lỗi thì các bước phụ thuộc thành Sk
 
 ### Worker thủ công
 ```powershell
-toolbox-worker enroll --server http://127.0.0.1:7821 --token <t> --context interactive --data-dir <dir>
+toolbox-worker enroll --server http://127.0.0.1:7821 --token=<t> --context interactive --data-dir <dir>   # dùng --token=, vì token base64url có thể bắt đầu bằng "-"
 toolbox-worker run --data-dir <dir>
 toolbox-worker status --data-dir <dir>
 ```

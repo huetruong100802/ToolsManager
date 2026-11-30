@@ -121,7 +121,7 @@ function Start-Worker([string]$DataDir, [string]$Tag, [string[]]$Extra = @()) {
 function Enroll-Worker([string]$DataDir, [string]$Context, [bool]$Approve) {
     $tok = (Invoke-Api POST '/enrollment-tokens' @{ ttlMinutes = 15; maxUses = 3 }).Json.token
     $before = @((Invoke-Api GET '/enrollments?status=pending').Json | ForEach-Object { $_.id })
-    $w = Start-Proc $workerExe @('enroll', '--server', $grpc, '--token', $tok, '--context', $Context, '--data-dir', $DataDir, '--wait-seconds', '90') "enroll-$Context"
+    $w = Start-Proc $workerExe @('enroll', '--server', $grpc, "--token=$tok", '--context', $Context, '--data-dir', $DataDir, '--wait-seconds', '90') "enroll-$Context"
     $enr = Wait-Until { (Invoke-Api GET '/enrollments?status=pending').Json | Where-Object { $_.id -notin $before } | Select-Object -First 1 } 30 "pending enrollment ($Context)"
     $d = Invoke-Api POST "/enrollments/$($enr.id)/$(if ($Approve) { 'approve' } else { 'reject' })"
     Assert-That ($d.Status -eq 200) "decide enrollment -> $($d.Status)"
@@ -235,6 +235,11 @@ try {
         Assert-That ($a.id -ne $b.id) 'workerId trùng'
         Assert-That ($a.hostId -eq $b.hostId) "hostId khác nhau: $($a.hostId) / $($b.hostId)"
         Assert-That ($a.context -match 'interactive' -and $b.context -match 'background') "context sai: $($a.context) / $($b.context)"
+        # Dashboard phải được phục vụ cả khi chạy DLL của bản build (không publish), như dev-up.ps1 làm.
+        foreach ($u in '/', '/app.js') {
+            $s = (Invoke-WebRequest "$api$u" -SkipHttpErrorCheck -TimeoutSec 10).StatusCode
+            Assert-That ($s -eq 200) "dashboard $u -> HTTP $s"
+        }
         $all = (Invoke-Api GET '/workers').Json
         Assert-That (@($all).Count -eq 2) "kỳ vọng 2 worker, có $(@($all).Count)"
         $script:capCount = @($a.capabilities).Count

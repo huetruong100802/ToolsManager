@@ -66,7 +66,7 @@ try {
         if (-not (Test-Path (Join-Path $wd 'identity.json'))) {
             $before = @(Invoke-RestMethod "$httpUrl/api/v1/enrollments?status=pending" -Headers $h | ForEach-Object { $_.id })
             $tok = (Invoke-RestMethod "$httpUrl/api/v1/enrollment-tokens" -Method Post -Headers $h -ContentType 'application/json' -Body '{"ttlMinutes":15,"maxUses":1}').token
-            $en = Start-Process $workerExe -ArgumentList @('enroll', '--server', $grpcUrl, '--token', $tok, '--context', $ctx, '--data-dir', $wd, '--wait-seconds', '60') `
+            $en = Start-Process $workerExe -ArgumentList @('enroll', '--server', $grpcUrl, "--token=$tok", '--context', $ctx, '--data-dir', $wd, '--wait-seconds', '60') `
                 -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $DataDir "enroll-$ctx.out.log") -RedirectStandardError (Join-Path $DataDir "enroll-$ctx.err.log")
             $null = $en.Handle
             $pending = $null
