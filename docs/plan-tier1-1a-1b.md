@@ -225,3 +225,20 @@ Những chỗ làm khác kế hoạch:
 - **`Readiness.ForCommand` chỉ báo `missing_secret`** khi biến secret chưa có giá trị trên máy này. Không báo `missing_var` cho biến thường để trống, vì nhóm biến không có khái niệm "bắt buộc".
 - **Thêm `ToolEntry.IsSourceOnly`.** Tool chỉ là nguồn lệnh (`scripts`, `vscode-tasks`, `dotnet-launch`) không bị thư viện báo thiếu file.
 - **Chưa đưa quét ra luồng nền ở GUI.** `AddWorkspaceSheet` và `AddToolWindow` vẫn gọi `Detect` trên luồng giao diện. Hạn 300 ms giữ cho việc này không treo lâu.
+
+## Kết quả bước 1C (2026-11-30)
+
+`overview` đã thành bản đồ lệnh, cùng nhánh `feature/tier1-discovery`. Có 861 test, tất cả pass. Phần lõi nằm ở `Core/Workspaces/CommandMap.cs`, không phụ thuộc MCP; `McpServer.Generic.cs` chỉ lọc, cắt và nhóm.
+
+Những chỗ làm khác technote (mục 3.3):
+
+- **Phiên toàn máy có thêm `overview`.** Technote nói chỉ agent toàn máy được xem thư mục chưa đăng ký, nhưng trước đây phiên toàn máy không có `overview`. Phiên này giờ có 6 công cụ: 5 công cụ thư viện cũ cộng `overview` bắt buộc `path`, chỉ để xem. Bộ 12 công cụ của phiên workspace không đổi.
+- **Thư mục chưa đăng ký dùng id `detected:<kind>:<id>`**, không dùng `action:…`. Nếu dùng chung dạng `action:npm:dev`, agent gọi `run` sẽ chạy nhầm lệnh `dev` của binding `npm` ở gốc workspace. `run` từ chối rõ ràng mọi id `detected:…`. Phiên toàn máy vốn không có `run`.
+- **Agent của workspace được dùng `path` cho thư mục con** của workspace (monorepo): chỉ xem, gợi ý `attach kind cwd`. Thư mục ngoài workspace thì bị từ chối như technote.
+- **Thêm id `tool:<id>`** cho tool thư viện kiểu file (giả lập Modbus, VSPE…), chạy bằng `run type=tool`. Technote chỉ liệt kê `profile`, `stack`, `custom`, `action`. Thứ tự: profile, workflow, lệnh riêng, tool, action.
+- **Bỏ action gốc** (lệnh trần kèm `{args}`, ví dụ `dotnet {args}`) khỏi bản đồ. Nó không nói gì thêm và vẫn chạy được bằng `run type=action kind=…`.
+- **Thêm `suggestions`**: nguồn lệnh `WorkspaceDetector` tìm thấy trong repo mà workspace chưa gắn, để agent `attach`. Đây là gợi ý "có N nguồn lệnh chưa gắn" đã hẹn ở mục rủi ro của 1B.
+- **Thêm mã `not_registered`** cho mục của thư mục chưa đăng ký mà không có lý do nào khác. Có lý do thật (thiếu `make`, thiếu `docker`) thì báo lý do thật.
+- **Workflow không khớp nhóm nào thì xếp vào `run`**, vì workflow thường là "bật cả hệ thống".
+- **Mô tả của action cần tham số bắt buộc** có thêm "(cần vals: …)", để agent biết phải truyền `vals` mà không phải gọi thêm.
+- **`readinessSummary` gồm `ready`, `blocked` (số lệnh bị chặn) và `issues` (mã của `Readiness.Check`)**, thay vì tách "tool thiếu" và "biến thiếu".
