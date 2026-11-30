@@ -14,7 +14,12 @@ namespace Toolbox.Core.Workspaces
     public static class SourceReaders
     {
         private static readonly ConcurrentDictionary<string, Func<string, IReadOnlyList<SourceItem>>> Readers =
-            new ConcurrentDictionary<string, Func<string, IReadOnlyList<SourceItem>>>(StringComparer.OrdinalIgnoreCase);
+            new ConcurrentDictionary<string, Func<string, IReadOnlyList<SourceItem>>>(StringComparer.OrdinalIgnoreCase)
+            {
+                [BuiltinReaders.LaunchSettings] = BuiltinReaders.ReadLaunchSettings,
+                [BuiltinReaders.ComposeServices] = BuiltinReaders.ReadComposeServices,
+                [BuiltinReaders.VsCodeTasks] = BuiltinReaders.ReadVsCodeTasks,
+            };
 
         /// <summary>Tên các bộ đọc đang có, để báo lỗi catalog.</summary>
         public static IEnumerable<string> Names => Readers.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase);

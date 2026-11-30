@@ -55,6 +55,13 @@ namespace Toolbox.Core
         public bool IsCommand => !string.IsNullOrWhiteSpace(Command);
 
         /// <summary>
+        /// Tool chỉ là nguồn lệnh đọc từ repo (script, task VS Code, launchSettings): không có lệnh gốc hay file riêng, mỗi lệnh
+        /// tự đủ và chạy tại thư mục workspace. Không có gì trên đĩa để mất, nên thư viện không báo thiếu file.
+        /// </summary>
+        [IgnoreDataMember]
+        public bool IsSourceOnly => !IsCommand && string.IsNullOrWhiteSpace(Path) && SuffixSource != null;
+
+        /// <summary>
         /// Lệnh gốc để ghép hậu tố: <see cref="Command"/> nếu tool là lệnh, ngược lại file chạy đặt trong ngoặc kép;
         /// null nếu tool không có cả hai.
         /// </summary>

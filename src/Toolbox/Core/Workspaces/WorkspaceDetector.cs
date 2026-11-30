@@ -23,8 +23,12 @@ namespace Toolbox.Core.Workspaces
     {
         private static readonly HashSet<string> SkipFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "node_modules", ".git", "bin", "obj", ".vs", ".idea", "dist", "packages",
+            "node_modules", ".git", "bin", "obj", ".vs", ".idea", "dist", "packages", "target", ".venv", "venv", ".next", "out",
         };
+
+        /// <summary>Thư mục rác (build, phụ thuộc, công cụ) hoặc thư mục ẩn, không quét. Dùng chung với các bộ đọc nguồn lệnh.</summary>
+        internal static bool IsSkipped(string folderName) =>
+            string.IsNullOrEmpty(folderName) || SkipFolders.Contains(folderName) || folderName.StartsWith(".");
 
         /// <summary>Mỗi tool lấy đúng một lần: thư mục đầu tiên (gốc trước, rồi thư mục con theo tên) có file đánh dấu.</summary>
         public static IReadOnlyList<Detection> Detect(string folder)
@@ -103,7 +107,7 @@ namespace Toolbox.Core.Workspaces
             if (depth < 1)
                 yield break;
             foreach (var dir in Directory.GetDirectories(folder).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
-                if (!SkipFolders.Contains(Path.GetFileName(dir)))
+                if (!IsSkipped(Path.GetFileName(dir)))
                     yield return dir;
         }
 

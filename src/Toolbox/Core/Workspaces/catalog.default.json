@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "tools": [
     {
       "kind": "dotnet",
@@ -29,6 +29,48 @@
       "command": "npm",
       "detect": { "patterns": [ "package.json" ], "depth": 1, "requireActions": true },
       "actionsFrom": { "file": "package.json", "jsonPath": "scripts", "template": "npm run {id}" }
+    },
+    {
+      "kind": "make",
+      "name": "make",
+      "rule": "Makefile",
+      "command": "make",
+      "since": 5,
+      "detect": { "patterns": [ "Makefile", "makefile" ], "depth": 0, "requireActions": true },
+      "actionsFrom": { "file": "Makefile", "pattern": "^([A-Za-z0-9][A-Za-z0-9_.-]*)[ \\t]*:(?!=)", "template": "make {id}" }
+    },
+    {
+      "kind": "scripts",
+      "name": "Script trong repo",
+      "rule": "scripts/, tools/",
+      "since": 5,
+      "detect": { "patterns": [ "scripts", "tools" ], "depth": 0, "requireActions": true },
+      "actionsFrom": { "glob": [ "*.ps1", "*.cmd", "*.bat" ], "folders": [ "scripts", "tools" ] }
+    },
+    {
+      "kind": "dotnet-launch",
+      "name": ".NET launch profile",
+      "rule": "Properties/launchSettings.json",
+      "since": 5,
+      "detect": { "patterns": [ "*.sln", "*.slnx", "*.csproj" ], "depth": 1, "requireActions": true },
+      "actionsFrom": { "reader": "launchSettings" }
+    },
+    {
+      "kind": "compose",
+      "name": "Docker Compose",
+      "rule": "compose.yaml",
+      "command": "docker compose",
+      "since": 5,
+      "detect": { "patterns": [ "compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml" ], "depth": 0, "requireActions": true },
+      "actionsFrom": { "reader": "composeServices" }
+    },
+    {
+      "kind": "vscode-tasks",
+      "name": "VS Code task",
+      "rule": ".vscode/tasks.json",
+      "since": 5,
+      "detect": { "patterns": [ ".vscode/tasks.json" ], "depth": 0, "requireActions": true },
+      "actionsFrom": { "reader": "vscodeTasks" }
     }
   ]
 }

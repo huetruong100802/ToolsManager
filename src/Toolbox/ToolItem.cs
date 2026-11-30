@@ -162,7 +162,7 @@ namespace Toolbox
         public static (bool Exists, bool CanInstall) Probe(ToolEntry tool)
         {
             // Tool lệnh không có thư mục riêng thì chạy tại thư mục workspace: không có gì để mất.
-            if (tool.IsCommand && string.IsNullOrWhiteSpace(tool.Path))
+            if ((tool.IsCommand && string.IsNullOrWhiteSpace(tool.Path)) || tool.IsSourceOnly)
                 return (true, false);
             var exists = tool.PathExists;
             return (exists, !exists && tool.Pack == PackMode.Setup && File.Exists(tool.ResolvedSetup));
