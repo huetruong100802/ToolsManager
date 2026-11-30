@@ -123,4 +123,6 @@ Phần còn lại làm ở U7–U9 bên dưới.
 | U8 | `LogAnalysis` (lời nhắc coi log là dữ liệu), nút Nhờ agent phân tích log, xác nhận mỗi lần | Xong phần dựng lời nhắc và gọi hàm (test với hàm giả); chưa thử với `claude -p` thật, chưa bấm nút |
 | U9 | `Toolbox.exe --run-stack`, `DetachedRuns`, `HeadlessRunner`, `DetachedMirror`, nút Chạy nền, gắn lại khi mở app, dừng bằng file | Xong; test gồm bật Toolbox.exe thật; đã đóng app lúc đang chạy nền, mở lại thấy tiếp và dừng được bằng UI Automation |
 
-Chưa làm: lần chạy nền sống qua đăng xuất hoặc khởi động lại máy, nhiều lần chạy nền cùng workflow, lịch sử lần chạy nền đã xong, việc "chạy bước khác" từ quy tắc, tự dừng bước phụ thuộc khi bước gốc dừng. Người dùng chưa tự bấm thử.
+Bổ sung cùng đợt: sự kiện `exited` và việc `stopdeps` (tự dừng bước phụ thuộc khi dịch vụ gốc chết), `StepStatus.Stopped` (hết kẹt "đang chạy" sau khi dừng), sửa `AgentRunner.Resolve` chọn nhầm script sh của npm, đã gọi `claude -p` thật qua nút trên GUI.
+
+Chưa làm: lần chạy nền sống qua đăng xuất hoặc khởi động lại máy, nhiều lần chạy nền cùng workflow, lịch sử lần chạy nền đã xong, việc "chạy bước khác" từ quy tắc. Người dùng chưa tự bấm thử.

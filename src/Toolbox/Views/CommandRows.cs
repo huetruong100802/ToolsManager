@@ -648,7 +648,7 @@ namespace Toolbox.Views
             if (resolved.IsBroken)
                 status = StepStatus.Failed;
             Kind = status.ToString();
-            Glyph = status == StepStatus.Done ? "✓" : status == StepStatus.Failed ? "✗" : status == StepStatus.Running ? "▶" : status == StepStatus.Skipped ? "–" : "○";
+            Glyph = status == StepStatus.Done ? "✓" : status == StepStatus.Failed ? "✗" : status == StepStatus.Running ? "▶" : status == StepStatus.Skipped ? "–" : status == StepStatus.Stopped ? "■" : "○";
             IsBroken = resolved.IsBroken;
             Note = resolved.IsBroken ? "Hỏng: " + resolved.Problem : progress?.Detail;
             WaitText = WaitTextFor(resolved);

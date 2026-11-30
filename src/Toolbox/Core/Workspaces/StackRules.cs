@@ -84,7 +84,8 @@ namespace Toolbox.Core.Workspaces
         {
             while (true)
             {
-                var active = _run.IsActive;
+                // Còn tác vụ chạy (dịch vụ sau khi các bước đã xong) thì vẫn theo dõi: quy tắc "thoát" cần thấy lúc dịch vụ chết.
+                var active = _run.IsActive || (_run.HasRunningTasks && _fired.Count < _run.Def.Rules.Count * _run.Steps.Count);
                 try
                 {
                     Evaluate();
@@ -123,6 +124,11 @@ namespace Toolbox.Core.Workspaces
                             if (progress.Status == StepStatus.Running && progress.StartedAt.HasValue && (now - progress.StartedAt.Value).TotalSeconds >= rule.AfterSec)
                                 reason = $"bước đã chạy quá {rule.AfterSec} giây mà chưa xong";
                             break;
+                        case RuleOn.Exited:
+                            var started = progress.TaskId == null ? null : _host.Find(progress.TaskId);
+                            if (started != null && !started.IsRunning && !_run.Token.IsCancellationRequested)
+                                reason = "tác vụ đã thoát" + (started.ExitCode.HasValue ? " (mã " + started.ExitCode.Value + ")" : "");
+                            break;
                         case RuleOn.Log:
                             var task = progress.TaskId == null ? null : _host.Find(progress.TaskId);
                             var match = rule.Match?.Trim();
@@ -137,6 +143,24 @@ namespace Toolbox.Core.Workspaces
                     }
                 }
             }
+        }
+
+        /// <summary>Dừng tác vụ của mọi bước chờ (trực tiếp hay gián tiếp) bước <paramref name="index"/>; trả về các bước đã dừng.</summary>
+        private List<int> StopDependents(int index)
+        {
+            var needs = StackPlan.NeedsOf(_run.Def);
+            var stopped = new List<int>();
+            for (var j = 0; j < _run.Steps.Count; j++)
+            {
+                if (j == index || !StackPlan.Ancestors(needs, j).Contains(index))
+                    continue;
+                var task = _run.Steps[j].TaskId == null ? null : _host.Find(_run.Steps[j].TaskId);
+                if (task == null || !task.IsRunning)
+                    continue;
+                _host.Stop(task.Id);
+                stopped.Add(j);
+            }
+            return stopped;
         }
 
         private bool Watches(StackRule rule, int index)
@@ -154,6 +178,10 @@ namespace Toolbox.Core.Workspaces
                 case RuleDo.Stop:
                     _run.AddNote(head + " Đã dừng workflow.");
                     _run.Stop();
+                    break;
+                case RuleDo.StopDeps:
+                    var stoppedSteps = StopDependents(index);
+                    _run.AddNote(head + (stoppedSteps.Count == 0 ? " Không có bước phụ thuộc nào đang chạy." : " Đã dừng các bước phụ thuộc: " + string.Join(", ", stoppedSteps.Select(i => (i + 1).ToString())) + "."));
                     break;
                 case RuleDo.Agent:
                     _run.AddNote(head + " Đang nhờ agent phân tích log…");

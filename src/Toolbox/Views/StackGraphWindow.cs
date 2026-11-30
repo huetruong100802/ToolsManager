@@ -304,7 +304,7 @@ namespace Toolbox.Views
         }
 
         private static string GlyphOf(StepStatus s) =>
-            s == StepStatus.Done ? "✓" : s == StepStatus.Failed ? "✗" : s == StepStatus.Running ? "▶" : s == StepStatus.Skipped ? "–" : "○";
+            s == StepStatus.Done ? "✓" : s == StepStatus.Failed ? "✗" : s == StepStatus.Running ? "▶" : s == StepStatus.Skipped ? "–" : s == StepStatus.Stopped ? "■" : "○";
 
         private void Tick()
         {
@@ -321,8 +321,8 @@ namespace Toolbox.Views
             _rulesButton.Visibility = _save == null || _editing || canStop ? Visibility.Collapsed : Visibility.Visible;
             _rulesButton.IsEnabled = !stale;
             var noteCount = run?.Notes.Count ?? 0;
-            if (noteCount != _notesShown && _selected < 0 && !_editing)
-                ShowPanel(-1);
+            if (noteCount != _notesShown && !_editing)
+                ShowPanel(_selected);
             _runButton.IsEnabled = !stale && _problem == null && !anyBroken && _workspace.PathExists;
             _stopButton.Visibility = canStop && !_editing ? Visibility.Visible : Visibility.Collapsed;
             _editButton.Visibility = _save == null || _editing ? Visibility.Collapsed : Visibility.Visible;
@@ -373,7 +373,7 @@ namespace Toolbox.Views
             node.Box.BorderThickness = new Thickness(status == StepStatus.Running || status == StepStatus.Failed || node.Index == _selected ? 2 : 1);
             node.Box.SetResourceReference(Border.BackgroundProperty, status == StepStatus.Running ? "AccentSoft" : "Surface");
             node.Glyph.Text = GlyphOf(status);
-            node.Glyph.SetResourceReference(TextBlock.ForegroundProperty, status == StepStatus.Pending || status == StepStatus.Skipped ? "Faint" : BorderKey(status));
+            node.Glyph.SetResourceReference(TextBlock.ForegroundProperty, status == StepStatus.Pending || status == StepStatus.Skipped || status == StepStatus.Stopped ? "Faint" : BorderKey(status));
 
             var sub = r.IsBroken ? "Hỏng: " + r.Problem : !string.IsNullOrEmpty(progress?.Detail) ? progress.Detail : StackStepRow.WaitTextFor(r);
             if (!_editing && progress == null && _overrides.TryGetValue(node.Index, out var overrideId))
@@ -1019,18 +1019,7 @@ namespace Toolbox.Views
                 _panel.Children.Add(Label("CHÚ GIẢI"));
                 _panel.Children.Add(Info("○ chờ   ▶ đang chạy   ✓ xong   ✗ lỗi   – không thuộc phần chạy", true));
                 _panel.Children.Add(_previewText);
-                var notes = _getRun()?.Notes ?? new RunNote[0];
-                _notesShown = notes.Count;
-                if (notes.Count > 0)
-                {
-                    _panel.Children.Add(Label("GHI CHÚ CỦA LẦN CHẠY"));
-                    foreach (var note in notes.Skip(Math.Max(0, notes.Count - 12)))
-                        _panel.Children.Add(new TextBlock
-                        {
-                            Text = note.At.ToLocalTime().ToString("HH:mm:ss") + "  " + note.Text, TextWrapping = TextWrapping.Wrap,
-                            Foreground = Res("Ink"), FontSize = 12, Margin = new Thickness(0, 0, 0, 6),
-                        });
-                }
+                AddNotes();
                 return;
             }
 
@@ -1083,6 +1072,23 @@ namespace Toolbox.Views
                 _panel.Children.Add(_analyzeButton);
             }
             _panel.Children.Add(_previewText);
+            AddNotes();
+        }
+
+        /// <summary>Ghi chú của lần chạy (quy tắc đã kích hoạt, kết quả agent), 12 dòng cuối, ở cuối panel.</summary>
+        private void AddNotes()
+        {
+            var notes = _getRun()?.Notes ?? new RunNote[0];
+            _notesShown = notes.Count;
+            if (notes.Count == 0)
+                return;
+            _panel.Children.Add(Label("GHI CHÚ CỦA LẦN CHẠY"));
+            foreach (var note in notes.Skip(Math.Max(0, notes.Count - 12)))
+                _panel.Children.Add(new TextBlock
+                {
+                    Text = note.At.ToLocalTime().ToString("HH:mm:ss") + "  " + note.Text, TextWrapping = TextWrapping.Wrap,
+                    Foreground = Res("Ink"), FontSize = 12, Margin = new Thickness(0, 0, 0, 6),
+                });
         }
 
         /// <summary>Cập nhật phần đổi theo thời gian của panel (trạng thái, nút, dòng "sẽ chạy N bước") mà không dựng lại panel.</summary>
@@ -1097,6 +1103,7 @@ namespace Toolbox.Views
                 var progress = ProgressOf(_selected);
                 var text = status == StepStatus.Skipped ? "Không thuộc phần chạy"
                     : status == StepStatus.Failed ? "Lỗi"
+                    : status == StepStatus.Stopped ? "Đã dừng"
                     : status == StepStatus.Running ? "Đang chạy"
                     : status == StepStatus.Done ? "Xong" : "Chưa chạy";
                 if (!string.IsNullOrEmpty(progress?.Detail))

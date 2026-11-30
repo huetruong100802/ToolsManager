@@ -405,8 +405,10 @@ namespace Toolbox.Core.Workspaces
         public const string Slow = "slow";
         /// <summary>Output của bước có một dòng chứa <see cref="StackRule.Match"/>.</summary>
         public const string Log = "log";
+        /// <summary>Tác vụ của bước đã thoát (dịch vụ chết, lệnh chạy xong), trừ khi workflow đang bị dừng.</summary>
+        public const string Exited = "exited";
 
-        public static bool IsValid(string value) => value == Failed || value == Slow || value == Log;
+        public static bool IsValid(string value) => value == Failed || value == Slow || value == Log || value == Exited;
     }
 
     /// <summary>Việc quy tắc làm khi sự kiện xảy ra. Chỉ có ba việc này; không có việc nào chạy lệnh mới.</summary>
@@ -418,8 +420,10 @@ namespace Toolbox.Core.Workspaces
         public const string Note = "note";
         /// <summary>Gửi phần cuối log của bước cho agent phân tích; kết quả chỉ được ghi chú, không kích hoạt việc gì khác.</summary>
         public const string Agent = "agent";
+        /// <summary>Dừng các tác vụ của những bước phụ thuộc (trực tiếp hay gián tiếp) vào bước kích hoạt; workflow và các bước khác chạy tiếp.</summary>
+        public const string StopDeps = "stopdeps";
 
-        public static bool IsValid(string value) => value == Stop || value == Note || value == Agent;
+        public static bool IsValid(string value) => value == Stop || value == Note || value == Agent || value == StopDeps;
     }
 
     /// <summary>Một quy tắc "Khi <see cref="On"/> (bước <see cref="Step"/>) thì <see cref="Do"/>". Mỗi quy tắc chỉ chạy một lần cho mỗi bước trong một lần chạy.</summary>

@@ -187,6 +187,63 @@ namespace Toolbox.Tests
         }
 
         [Fact]
+        public void Run_DungBuocDaChayDoDo_StatusLaStoppedKhongPhaiRunning()
+        {
+            var ws = Ws(("lau", "ping -n 60 127.0.0.1 >nul"));
+            var def = new StackDef { Id = "s", Label = "x", Graph = true, Steps = { Step("lau") } };
+            var run = Runner().Start(ws, def);
+            Assert.True(Eventually(() => run.Steps[0].Status == StepStatus.Running));
+
+            run.Stop();
+
+            Assert.True(run.Completion.Wait(TimeSpan.FromSeconds(30)));
+            Assert.Equal(RunState.Cancelled, run.State);
+            Assert.Equal(StepStatus.Stopped, run.Steps[0].Status);
+            Assert.Equal(-1, run.FirstFailedIndex);
+        }
+
+        [Fact]
+        public void Run_QuyTacExited_StopDeps_DungBuocPhuThuocKhiDichVuChet()
+        {
+            // a là "dịch vụ" chết sau ~3 giây (không chờ gì); b chờ a và chạy lâu; c độc lập.
+            var ws = Ws(("a", "ping -n 3 127.0.0.1 >nul"), ("b", "ping -n 60 127.0.0.1 >nul"), ("c", "ping -n 60 127.0.0.1 >nul"));
+            var def = new StackDef
+            {
+                Id = "s", Label = "x", Graph = true,
+                Steps =
+                {
+                    new StackStep { Kind = TaskKey.Custom, ActionId = "a", Id = "a", Wait = WaitKind.None },
+                    new StackStep { Kind = TaskKey.Custom, ActionId = "b", Id = "b", Wait = WaitKind.None, Needs = { "a" } },
+                    new StackStep { Kind = TaskKey.Custom, ActionId = "c", Id = "c", Wait = WaitKind.None },
+                },
+                Rules = { new StackRule { Name = "A chết", Step = "a", On = RuleOn.Exited, Do = RuleDo.StopDeps } },
+            };
+
+            var run = Runner().Start(ws, def);
+            Assert.True(run.Completion.Wait(TimeSpan.FromSeconds(30)));
+            var b = _host.Find(run.Steps[1].TaskId);
+            var c = _host.Find(run.Steps[2].TaskId);
+
+            Assert.True(Eventually(() => !b.IsRunning), "bước phụ thuộc phải bị dừng khi a thoát");
+            Assert.True(Eventually(() => run.Notes.Any(n => n.Text.Contains("A chết") && n.Text.Contains("2"))));
+            Assert.True(c.IsRunning, "bước độc lập phải chạy tiếp");
+        }
+
+        [Fact]
+        public void Run_QuyTacExited_KhongNoKhiNguoiDungDungWorkflow()
+        {
+            var ws = Ws(("a", "ping -n 60 127.0.0.1 >nul"));
+            var def = Def(new StackRule { Name = "Thoát", On = RuleOn.Exited, Do = RuleDo.Note }, new StackStep { Kind = TaskKey.Custom, ActionId = "a", Id = "a", Wait = WaitKind.None });
+            var run = Runner().Start(ws, def);
+            Assert.True(run.Completion.Wait(TimeSpan.FromSeconds(30)));
+
+            run.Stop();
+            Thread.Sleep(1500);
+
+            Assert.DoesNotContain(run.Notes, n => n.Text.Contains("Thoát"));
+        }
+
+        [Fact]
         public void Run_QuyTacKhongChayChoBuocNgoaiPhanChay()
         {
             var ws = Ws(("a", "echo a"), ("b", "exit /b 1"));
@@ -212,6 +269,26 @@ namespace Toolbox.Tests
         }
 
         // ---- phân tích log ----
+
+        [Fact]
+        public void Resolve_UuTienDuoiChayDuocHonTenTran_NhuNpmCoCaScriptShVaCmd()
+        {
+            var bin = _dir.Combine("bin");
+            Directory.CreateDirectory(bin);
+            File.WriteAllText(Path.Combine(bin, "fakeagent"), "#!/bin/sh");
+            File.WriteAllText(Path.Combine(bin, "fakeagent.cmd"), "@echo off");
+            var old = Environment.GetEnvironmentVariable("PATH");
+            Environment.SetEnvironmentVariable("PATH", bin + Path.PathSeparator + old);
+            try
+            {
+                var resolved = AgentRunner.Resolve("fakeagent");
+                Assert.True(resolved != null && resolved.EndsWith("fakeagent.cmd", StringComparison.OrdinalIgnoreCase), "Resolve trả về: " + (resolved ?? "null") + "; PATHEXT=" + Environment.GetEnvironmentVariable("PATHEXT"));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("PATH", old);
+            }
+        }
 
         [Fact]
         public void BuildPrompt_ChiLayPhanCuoiVaGioiHanDoDai()

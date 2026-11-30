@@ -67,13 +67,16 @@ namespace Toolbox.Core.Agents
         {
             if (string.IsNullOrWhiteSpace(program))
                 return null;
-            var extensions = new List<string> { "" };
+            // Tên không có đuôi: thử các đuôi chạy được (PATHEXT) trước, tên trần để cuối cùng. Thứ tự ngược lại làm npm
+            // (thư mục có cả "claude" là script sh và "claude.cmd") chọn nhầm script sh, không chạy được trên Windows.
+            var extensions = new List<string>();
             if (string.IsNullOrEmpty(Path.GetExtension(program)))
             {
                 foreach (var ext in (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT").Split(';'))
                     if (ext.Length > 0)
                         extensions.Add(ext);
             }
+            extensions.Add("");
 
             if (program.IndexOfAny(new[] { '\\', '/' }) >= 0)
             {

@@ -20,10 +20,10 @@ namespace Toolbox.Views
             public Border Box;
         }
 
-        private static readonly string[] OnNames = { RuleOn.Failed, RuleOn.Slow, RuleOn.Log };
-        private static readonly string[] OnTexts = { "Bước lỗi", "Bước chạy quá (giây)", "Log có dòng chứa" };
-        private static readonly string[] DoNames = { RuleDo.Note, RuleDo.Stop, RuleDo.Agent };
-        private static readonly string[] DoTexts = { "Ghi chú", "Dừng workflow", "Nhờ agent phân tích log" };
+        private static readonly string[] OnNames = { RuleOn.Failed, RuleOn.Slow, RuleOn.Log, RuleOn.Exited };
+        private static readonly string[] OnTexts = { "Bước lỗi", "Bước chạy quá (giây)", "Log có dòng chứa", "Tác vụ của bước thoát" };
+        private static readonly string[] DoNames = { RuleDo.Note, RuleDo.Stop, RuleDo.StopDeps, RuleDo.Agent };
+        private static readonly string[] DoTexts = { "Ghi chú", "Dừng workflow", "Dừng các bước phụ thuộc", "Nhờ agent phân tích log" };
 
         private readonly List<(string Id, string Label)> _steps;
         private readonly Func<List<StackRule>, string> _commit;
@@ -152,7 +152,7 @@ namespace Toolbox.Views
             void SyncParam()
             {
                 var on = OnNames[Math.Max(0, row.On.SelectedIndex)];
-                row.Param.IsEnabled = on != RuleOn.Failed;
+                row.Param.IsEnabled = on == RuleOn.Log || on == RuleOn.Slow;
                 row.Param.ToolTip = on == RuleOn.Log ? "Chuỗi cần thấy trong một dòng log (không phân biệt hoa thường)" : on == RuleOn.Slow ? "Số giây (1–86400)" : "Không cần";
             }
             row.On.SelectionChanged += (s, e) => SyncParam();

@@ -332,6 +332,8 @@ namespace Toolbox.Core.Workspaces
                     stopped = true;
                     run.Stop();
                 }
+                // Quyết định kết thúc TRƯỚC khi chụp trạng thái: nếu lần chạy xong giữa hai bước này thì lần chụp sau cùng vẫn thấy kết quả cuối.
+                var finished = !run.IsActive && !run.HasRunningTasks;
                 Snapshot(status, run, host);
                 try
                 {
@@ -341,7 +343,7 @@ namespace Toolbox.Core.Workspaces
                 {
                     // Không ghi được nhịp này (file bị khoá lâu): workflow vẫn chạy, nhịp sau thử lại.
                 }
-                if (!run.IsActive && !run.HasRunningTasks)
+                if (finished)
                     break;
                 Thread.Sleep(poll);
             }

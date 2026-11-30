@@ -453,7 +453,7 @@ namespace Toolbox.Mcp
             return presets;
         }
 
-        private const string RulesDoc = "Bộ chạy: quy tắc 'Khi … thì …', mỗi cái là object {name, step, on, match, after, do}. on: failed (bước lỗi), slow (bước chạy quá after giây), log (output có dòng chứa match, không phân biệt hoa thường). step: id bước, bỏ trống = mọi bước. do: stop (dừng workflow) hoặc note (ghi chú vào kết quả chạy). Việc nhờ agent phân tích log (do=agent) chỉ người dùng đặt trong giao diện, agent MCP không đặt được. Tối đa 10 quy tắc, mỗi quy tắc chạy một lần cho mỗi bước.";
+        private const string RulesDoc = "Bộ chạy: quy tắc 'Khi … thì …', mỗi cái là object {name, step, on, match, after, do}. on: failed (bước lỗi), slow (bước chạy quá after giây), log (output có dòng chứa match, không phân biệt hoa thường), exited (tác vụ của bước đã thoát, trừ khi workflow bị dừng). step: id bước, bỏ trống = mọi bước. do: stop (dừng workflow), stopdeps (dừng tác vụ của các bước phụ thuộc vào bước đó, workflow chạy tiếp) hoặc note (ghi chú vào kết quả chạy). Việc nhờ agent phân tích log (do=agent) chỉ người dùng đặt trong giao diện, agent MCP không đặt được. Tối đa 10 quy tắc, mỗi quy tắc chạy một lần cho mỗi bước.";
 
         private static object[] RulesView(StackDef stack) => (stack.Rules ?? new List<StackRule>()).Select(r => (object)new Dictionary<string, object>
         {

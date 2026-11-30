@@ -200,9 +200,9 @@ namespace Toolbox.Core.Workspaces
                 if (!names.Add(name))
                     return $"Trùng tên quy tắc \"{name}\".";
                 if (!RuleOn.IsValid(rule.On))
-                    return $"Quy tắc \"{name}\": sự kiện \"{rule.On}\" không hợp lệ (chọn failed, slow hoặc log).";
+                    return $"Quy tắc \"{name}\": sự kiện \"{rule.On}\" không hợp lệ (chọn failed, slow, log hoặc exited).";
                 if (!RuleDo.IsValid(rule.Do))
-                    return $"Quy tắc \"{name}\": việc \"{rule.Do}\" không hợp lệ (chọn stop, note hoặc agent).";
+                    return $"Quy tắc \"{name}\": việc \"{rule.Do}\" không hợp lệ (chọn stop, note, stopdeps hoặc agent).";
                 var step = rule.Step?.Trim();
                 if (!string.IsNullOrEmpty(step) && !index.ContainsKey(step))
                     return $"Quy tắc \"{name}\": không có bước nào có id \"{step}\".";
@@ -844,6 +844,8 @@ namespace Toolbox.Core.Workspaces
         Failed,
         /// <summary>Chạy một phần (ADR-010): bước không thuộc phần được chạy, không bật và không kiểm.</summary>
         Skipped,
+        /// <summary>Người dùng (hoặc quy tắc) dừng workflow khi bước này đang chạy.</summary>
+        Stopped,
     }
 
     public enum RunState
@@ -1057,6 +1059,14 @@ namespace Toolbox.Core.Workspaces
             }
             lock (_lock)
             {
+                if (state == RunState.Cancelled)
+                    foreach (var step in Steps)
+                        if (step.Status == StepStatus.Running)
+                        {
+                            step.Status = StepStatus.Stopped;
+                            step.Detail = "đã dừng";
+                            step.Since = DateTime.UtcNow;
+                        }
                 _state = state;
                 _message = message;
             }
