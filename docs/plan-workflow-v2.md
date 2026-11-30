@@ -125,4 +125,6 @@ Phần còn lại làm ở U7–U9 bên dưới.
 
 Bổ sung cùng đợt: sự kiện `exited` và việc `stopdeps` (tự dừng bước phụ thuộc khi dịch vụ gốc chết), `StepStatus.Stopped` (hết kẹt "đang chạy" sau khi dừng), sửa `AgentRunner.Resolve` chọn nhầm script sh của npm, đã gọi `claude -p` thật qua nút trên GUI.
 
-Chưa làm: lần chạy nền sống qua đăng xuất hoặc khởi động lại máy, nhiều lần chạy nền cùng workflow, lịch sử lần chạy nền đã xong, việc "chạy bước khác" từ quy tắc. Người dùng chưa tự bấm thử.
+Bổ sung tiếp: việc `run` (bật bước khác từ quy tắc), hiện lại kết quả lần chạy nền gần nhất trong 24 giờ khi mở Toolbox, tiến trình nền chờ agent xong mới thoát (`HasPendingWork`); quy tắc `agent` đã chạy với `claude -p` thật.
+
+Chưa làm: lần chạy nền sống qua đăng xuất hoặc khởi động lại máy, nhiều lần chạy nền cùng workflow, danh sách nhiều lần chạy nền. Người dùng chưa tự bấm thử.

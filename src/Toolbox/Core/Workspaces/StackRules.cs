@@ -78,7 +78,21 @@ namespace Toolbox.Core.Workspaces
 
         public static bool Needed(StackDef def) => def?.Rules != null && def.Rules.Count > 0;
 
-        public void Start() => Task.Run(Loop);
+        public void Start()
+        {
+            _run.BeginWork();
+            Task.Run(async () =>
+            {
+                try
+                {
+                    await Loop();
+                }
+                finally
+                {
+                    _run.EndWork();
+                }
+            });
+        }
 
         private async Task Loop()
         {
@@ -145,6 +159,30 @@ namespace Toolbox.Core.Workspaces
             }
         }
 
+        /// <summary>Bật tác vụ của bước đích của quy tắc. Trả về câu cho ghi chú. Không chờ nó, không đổi trạng thái bước đó, tác vụ được dừng cùng lần chạy.</summary>
+        private string StartTarget(StackRule rule)
+        {
+            var id = rule.Target?.Trim();
+            var at = _run.Steps.ToList().FindIndex(s => string.Equals(s.Resolved.Step?.Id?.Trim(), id, StringComparison.OrdinalIgnoreCase));
+            if (at < 0)
+                return $"Không thấy bước \"{id}\".";
+            var resolved = _run.Steps[at].Resolved;
+            if (resolved.IsBroken || resolved.Spec == null)
+                return $"Không chạy được bước {at + 1} ({resolved.Label}): {resolved.Problem}";
+            if (_host.Running().Any(t => t.Spec.Key == resolved.Spec.Key && resolved.Spec.Key != null))
+                return $"Bước {at + 1} ({resolved.Label}) đang chạy sẵn, không bật lại.";
+            try
+            {
+                var task = _host.Start(resolved.Spec.Clone());
+                _run.AddStarted(task.Id);
+                return $"Đã bật bước {at + 1} ({resolved.Label}).";
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
+            {
+                return $"Không bật được bước {at + 1} ({resolved.Label}): {ex.Message}";
+            }
+        }
+
         /// <summary>Dừng tác vụ của mọi bước chờ (trực tiếp hay gián tiếp) bước <paramref name="index"/>; trả về các bước đã dừng.</summary>
         private List<int> StopDependents(int index)
         {
@@ -179,6 +217,9 @@ namespace Toolbox.Core.Workspaces
                     _run.AddNote(head + " Đã dừng workflow.");
                     _run.Stop();
                     break;
+                case RuleDo.Run:
+                    _run.AddNote(head + " " + StartTarget(rule));
+                    break;
                 case RuleDo.StopDeps:
                     var stoppedSteps = StopDependents(index);
                     _run.AddNote(head + (stoppedSteps.Count == 0 ? " Không có bước phụ thuộc nào đang chạy." : " Đã dừng các bước phụ thuộc: " + string.Join(", ", stoppedSteps.Select(i => (i + 1).ToString())) + "."));
@@ -187,6 +228,7 @@ namespace Toolbox.Core.Workspaces
                     _run.AddNote(head + " Đang nhờ agent phân tích log…");
                     var lines = _run.Steps[index].TaskId == null ? new string[0] : _host.Find(_run.Steps[index].TaskId)?.Lines() ?? new string[0];
                     var prompt = LogAnalysis.BuildPrompt($"{index + 1}. {label}", reason, lines);
+                    _run.BeginWork();
                     Task.Run(() =>
                     {
                         string answer;
@@ -199,6 +241,7 @@ namespace Toolbox.Core.Workspaces
                             answer = "Không phân tích được: " + ex.Message;
                         }
                         _run.AddNote($"Agent phân tích bước {index + 1} ({label}):\n" + answer);
+                        _run.EndWork();
                     });
                     break;
                 default:

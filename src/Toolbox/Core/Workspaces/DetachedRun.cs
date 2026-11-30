@@ -155,6 +155,14 @@ namespace Toolbox.Core.Workspaces
                 .OrderByDescending(s => s.StartedAt)
                 .FirstOrDefault();
 
+        /// <summary>Lần chạy nền gần nhất của workflow đã kết thúc trong khoảng <paramref name="maxAge"/>, để xem lại kết quả sau khi mở lại Toolbox.</summary>
+        public static DetachedStatus FindLatestFinished(string dir, string workspaceId, string stackId, TimeSpan maxAge) =>
+            List(dir)
+                .Where(s => string.Equals(s.WorkspaceId, workspaceId, StringComparison.OrdinalIgnoreCase) && string.Equals(s.StackId, stackId, StringComparison.OrdinalIgnoreCase))
+                .Where(s => s.Finished && (s.Updated ?? DateTime.MinValue) > DateTime.UtcNow - maxAge)
+                .OrderByDescending(s => s.Updated)
+                .FirstOrDefault();
+
         /// <summary>Xin tiến trình chạy nền dừng workflow và các tác vụ của nó.</summary>
         public static void RequestStop(string dir, string runId)
         {
@@ -333,7 +341,7 @@ namespace Toolbox.Core.Workspaces
                     run.Stop();
                 }
                 // Quyết định kết thúc TRƯỚC khi chụp trạng thái: nếu lần chạy xong giữa hai bước này thì lần chụp sau cùng vẫn thấy kết quả cuối.
-                var finished = !run.IsActive && !run.HasRunningTasks;
+                var finished = !run.IsActive && !run.HasRunningTasks && !run.HasPendingWork;
                 Snapshot(status, run, host);
                 try
                 {

@@ -202,10 +202,16 @@ namespace Toolbox.Core.Workspaces
                 if (!RuleOn.IsValid(rule.On))
                     return $"Quy tắc \"{name}\": sự kiện \"{rule.On}\" không hợp lệ (chọn failed, slow, log hoặc exited).";
                 if (!RuleDo.IsValid(rule.Do))
-                    return $"Quy tắc \"{name}\": việc \"{rule.Do}\" không hợp lệ (chọn stop, note, stopdeps hoặc agent).";
+                    return $"Quy tắc \"{name}\": việc \"{rule.Do}\" không hợp lệ (chọn stop, note, stopdeps, run hoặc agent).";
                 var step = rule.Step?.Trim();
                 if (!string.IsNullOrEmpty(step) && !index.ContainsKey(step))
                     return $"Quy tắc \"{name}\": không có bước nào có id \"{step}\".";
+                if (rule.Do == RuleDo.Run)
+                {
+                    var target = rule.Target?.Trim();
+                    if (string.IsNullOrEmpty(target) || !index.ContainsKey(target))
+                        return $"Quy tắc \"{name}\": chưa chọn bước cần chạy (target) hoặc không có bước nào có id \"{rule.Target}\".";
+                }
                 if (rule.On == RuleOn.Log)
                 {
                     var match = rule.Match?.Trim();
@@ -275,7 +281,9 @@ namespace Toolbox.Core.Workspaces
         public static void PruneRules(StackDef stack)
         {
             var ids = new HashSet<string>((stack.Steps ?? new List<StackStep>()).Select(s => s.Id?.Trim()).Where(i => !string.IsNullOrEmpty(i)), StringComparer.OrdinalIgnoreCase);
-            stack.Rules = (stack.Rules ?? new List<StackRule>()).Where(r => string.IsNullOrWhiteSpace(r?.Step) || ids.Contains(r.Step.Trim())).ToList();
+            stack.Rules = (stack.Rules ?? new List<StackRule>())
+                .Where(r => (string.IsNullOrWhiteSpace(r?.Step) || ids.Contains(r.Step.Trim())) && (r.Do != RuleDo.Run || ids.Contains(r.Target?.Trim() ?? "")))
+                .ToList();
         }
 
         public static StackPreset FindPreset(StackDef stack, string name) =>
@@ -1008,6 +1016,15 @@ namespace Toolbox.Core.Workspaces
         internal Func<bool> RemoteTasksRunning { get; set; }
 
         internal void RaiseChanged() => Changed?.Invoke();
+
+        private int _pendingWork;
+
+        /// <summary>Còn việc nền của lần chạy chưa xong (bộ theo dõi quy tắc, agent đang phân tích). Tiến trình nền chờ về 0 rồi mới thoát.</summary>
+        public bool HasPendingWork => System.Threading.Volatile.Read(ref _pendingWork) > 0;
+
+        internal void BeginWork() => System.Threading.Interlocked.Increment(ref _pendingWork);
+
+        internal void EndWork() => System.Threading.Interlocked.Decrement(ref _pendingWork);
 
         /// <summary>Thôi chờ và dừng các tác vụ lần chạy này đã bật.</summary>
         public void Stop()

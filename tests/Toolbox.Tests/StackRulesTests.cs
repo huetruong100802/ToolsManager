@@ -244,6 +244,42 @@ namespace Toolbox.Tests
         }
 
         [Fact]
+        public void Run_QuyTacRun_BatBuocDonDepBiBoQuaKhiBuocKhacLoi()
+        {
+            var ws = Ws(("a", "exit /b 1"), ("don", "echo don> don.txt"));
+            var def = new StackDef
+            {
+                Id = "s", Label = "x", Graph = true,
+                Steps = { Step("a"), Step("don") },
+                Rules = { new StackRule { Name = "Dọn khi a lỗi", Step = "a", On = RuleOn.Failed, Do = RuleDo.Run, Target = "don" } },
+            };
+
+            var run = Runner().StartTo(ws, def, new[] { 0 });   // "don" nằm ngoài phần chạy: bị bỏ qua
+
+            Assert.True(run.Completion.Wait(TimeSpan.FromSeconds(30)));
+            Assert.Equal(StepStatus.Skipped, run.Steps[1].Status);
+            Assert.True(Eventually(() => File.Exists(_dir.Combine("don.txt"))), "quy tắc phải bật bước dọn dẹp");
+            Assert.True(Eventually(() => run.Notes.Any(n => n.Text.Contains("Đã bật bước 2"))));
+            Assert.Equal(StepStatus.Skipped, run.Steps[1].Status);   // không đổi trạng thái bước đích
+        }
+
+        [Fact]
+        public void Validate_QuyTacRun_CanTargetHopLe_VaPruneBoKhiBuocDichBiXoa()
+        {
+            var noTarget = Def(new StackRule { Name = "n", On = RuleOn.Failed, Do = RuleDo.Run }, Step("a"));
+            Assert.Contains("target", StackPlan.Validate(noTarget));
+
+            var ghost = Def(new StackRule { Name = "n", On = RuleOn.Failed, Do = RuleDo.Run, Target = "khong-co" }, Step("a"));
+            Assert.Contains("khong-co", StackPlan.Validate(ghost));
+
+            var ok = Def(new StackRule { Name = "n", On = RuleOn.Failed, Do = RuleDo.Run, Target = "b" }, Step("a"), Step("b"));
+            Assert.Null(StackPlan.Validate(ok));
+            ok.Steps.RemoveAt(1);
+            StackPlan.PruneRules(ok);
+            Assert.Empty(ok.Rules);
+        }
+
+        [Fact]
         public void Run_QuyTacKhongChayChoBuocNgoaiPhanChay()
         {
             var ws = Ws(("a", "echo a"), ("b", "exit /b 1"));
@@ -422,6 +458,20 @@ namespace Toolbox.Tests
 
             Assert.False(IsError(Call("save", "{\"type\":\"stack\",\"id\":\"st\",\"label\":\"hai\"}")));
             Assert.Single(Saved().Rules);
+        }
+
+        [Fact]
+        public void Save_Rules_Run_CoTargetDiVeVaGetTraLai()
+        {
+            var ok = Call("save", "{\"type\":\"stack\",\"id\":\"st\",\"rules\":[{\"name\":\"Dọn\",\"on\":\"failed\",\"do\":\"run\",\"target\":\"a\"}]}");
+            Assert.False(IsError(ok), Text(ok));
+            var data = Json.Deserialize<Dictionary<string, object>>(Text(Call("get", "{\"type\":\"stack\",\"id\":\"st\"}")));
+            var rule = ((ArrayList)data["rules"]).Cast<Dictionary<string, object>>().Single(r => (string)r["name"] == "Dọn");
+            Assert.Equal("a", (string)rule["target"]);
+
+            var bad = Call("save", "{\"type\":\"stack\",\"id\":\"st\",\"rules\":[{\"name\":\"X\",\"on\":\"failed\",\"do\":\"run\"}]}");
+            Assert.True(IsError(bad));
+            Assert.Contains("target", Text(bad));
         }
 
         [Fact]

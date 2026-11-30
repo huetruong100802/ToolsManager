@@ -422,8 +422,10 @@ namespace Toolbox.Core.Workspaces
         public const string Agent = "agent";
         /// <summary>Dừng các tác vụ của những bước phụ thuộc (trực tiếp hay gián tiếp) vào bước kích hoạt; workflow và các bước khác chạy tiếp.</summary>
         public const string StopDeps = "stopdeps";
+        /// <summary>Bật tác vụ của một bước khác (<see cref="StackRule.Target"/>) của workflow, ví dụ bước dọn dẹp bị bỏ qua. Không đổi trạng thái bước đó.</summary>
+        public const string Run = "run";
 
-        public static bool IsValid(string value) => value == Stop || value == Note || value == Agent || value == StopDeps;
+        public static bool IsValid(string value) => value == Stop || value == Note || value == Agent || value == StopDeps || value == Run;
     }
 
     /// <summary>Một quy tắc "Khi <see cref="On"/> (bước <see cref="Step"/>) thì <see cref="Do"/>". Mỗi quy tắc chỉ chạy một lần cho mỗi bước trong một lần chạy.</summary>
@@ -457,6 +459,10 @@ namespace Toolbox.Core.Workspaces
         /// <summary><see cref="RuleDo"/>.</summary>
         [DataMember(Name = "do", Order = 5)]
         public string Do { get; set; }
+
+        /// <summary>Id bước cần bật khi <see cref="Do"/> là run.</summary>
+        [DataMember(Name = "target", Order = 6, EmitDefaultValue = false)]
+        public string Target { get; set; }
 
         public StackRule Clone() => (StackRule)MemberwiseClone();
     }

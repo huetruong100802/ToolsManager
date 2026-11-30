@@ -115,6 +115,22 @@ namespace Toolbox.Tests
         }
 
         [Fact]
+        public void Headless_ChoAgentPhanTichXongMoiThoat_VaGhiKetQuaVaoTrangThai()
+        {
+            var ws = Setup(("bad", "echo LOI & exit /b 1", WaitKind.Exit));
+            var store = WorkspaceStore.Load(_workspaces);
+            store.Find(ws.Id).Stacks[0].Rules.Add(new StackRule { Name = "Hỏi", Step = "bad", On = RuleOn.Failed, Do = RuleDo.Agent });
+            store.Save();
+
+            var code = HeadlessRunner.Run(Request(ws), _workspaces, _runs, TimeSpan.FromMilliseconds(50),
+                analyzer: (prompt, dir) => { Thread.Sleep(1500); return "KET-QUA-AGENT"; });
+
+            Assert.Equal(1, code);
+            var status = Status();
+            Assert.Contains(status.Notes, n => n.Contains("KET-QUA-AGENT"));
+        }
+
+        [Fact]
         public void Headless_WorkflowKhongCo_GhiLoi()
         {
             var ws = Setup(("a", "echo a", WaitKind.Exit));
@@ -204,6 +220,17 @@ namespace Toolbox.Tests
             Assert.Null(DetachedRuns.ParseArguments(new[] { "--run-stack", "..\\x", "--workspace", "w", "--stack", "s" }, out error));
             Assert.Null(DetachedRuns.ParseArguments(new[] { "--run-stack", "r", "--workspace", "w", "--stack", "s", "--to", "a" }, out error));
             Assert.Null(DetachedRuns.ParseArguments(new[] { "--run-stack", "r", "--workspace", "w", "--stack", "s", "--use", "1" }, out error));
+        }
+
+        [Fact]
+        public void FindLatestFinished_ChiLayLanDaXongTrongHanVaDungWorkflow()
+        {
+            DetachedRuns.Write(_runs, new DetachedStatus { RunId = "moi", Pid = 1999999, WorkspaceId = "w", StackId = "s", State = "failed", UpdatedAt = DetachedRuns.Format(DateTime.UtcNow.AddHours(-2)) });
+            DetachedRuns.Write(_runs, new DetachedStatus { RunId = "cu", Pid = 1999999, WorkspaceId = "w", StackId = "s", State = "succeeded", UpdatedAt = DetachedRuns.Format(DateTime.UtcNow.AddHours(-30)) });
+            DetachedRuns.Write(_runs, new DetachedStatus { RunId = "khac", Pid = 1999999, WorkspaceId = "w", StackId = "khac", State = "succeeded", UpdatedAt = DetachedRuns.Format(DateTime.UtcNow.AddMinutes(-1)) });
+
+            Assert.Equal("moi", DetachedRuns.FindLatestFinished(_runs, "w", "s", TimeSpan.FromHours(24)).RunId);
+            Assert.Null(DetachedRuns.FindLatestFinished(_runs, "w", "s", TimeSpan.FromHours(1)));
         }
 
         [Fact]

@@ -16,14 +16,14 @@ namespace Toolbox.Views
         private sealed class RuleRow
         {
             public TextBox Name, Param;
-            public ComboBox Step, On, Do;
+            public ComboBox Step, On, Do, Target;
             public Border Box;
         }
 
         private static readonly string[] OnNames = { RuleOn.Failed, RuleOn.Slow, RuleOn.Log, RuleOn.Exited };
         private static readonly string[] OnTexts = { "Bước lỗi", "Bước chạy quá (giây)", "Log có dòng chứa", "Tác vụ của bước thoát" };
-        private static readonly string[] DoNames = { RuleDo.Note, RuleDo.Stop, RuleDo.StopDeps, RuleDo.Agent };
-        private static readonly string[] DoTexts = { "Ghi chú", "Dừng workflow", "Dừng các bước phụ thuộc", "Nhờ agent phân tích log" };
+        private static readonly string[] DoNames = { RuleDo.Note, RuleDo.Stop, RuleDo.StopDeps, RuleDo.Run, RuleDo.Agent };
+        private static readonly string[] DoTexts = { "Ghi chú", "Dừng workflow", "Dừng các bước phụ thuộc", "Chạy bước khác", "Nhờ agent phân tích log" };
 
         private readonly List<(string Id, string Label)> _steps;
         private readonly Func<List<StackRule>, string> _commit;
@@ -98,6 +98,8 @@ namespace Toolbox.Views
                     On = on,
                     Do = DoNames[Math.Max(0, row.Do.SelectedIndex)],
                 };
+                if (rule.Do == RuleDo.Run)
+                    rule.Target = (row.Target.SelectedItem as ComboBoxItem)?.Tag as string;
                 if (on == RuleOn.Log)
                     rule.Match = row.Param.Text.Trim();
                 else if (on == RuleOn.Slow)
@@ -122,7 +124,7 @@ namespace Toolbox.Views
         {
             var row = new RuleRow();
             var grid = new Grid { Margin = new Thickness(12) };
-            foreach (var width in new[] { 130.0, 130, 150, 90, 150, 44 })
+            foreach (var width in new[] { 120.0, 120, 140, 80, 140, 130, 44 })
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
 
             row.Name = new TextBox { Text = rule?.Name ?? "", Margin = new Thickness(0, 0, 8, 0), ToolTip = "Tên quy tắc" };
@@ -146,6 +148,11 @@ namespace Toolbox.Views
             foreach (var text in DoTexts)
                 row.Do.Items.Add(text);
             row.Do.SelectedIndex = Math.Max(0, Array.IndexOf(DoNames, rule?.Do));
+            row.Target = new ComboBox { Margin = new Thickness(0, 0, 8, 0), ToolTip = "Bước cần chạy" };
+            AutomationProperties.SetName(row.Target, "Bước cần chạy");
+            foreach (var step in _steps)
+                row.Target.Items.Add(new ComboBoxItem { Content = step.Label, Tag = step.Id });
+            row.Target.SelectedIndex = Math.Max(0, row.Target.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => rule != null && string.Equals(i.Tag as string, rule.Target?.Trim(), StringComparison.OrdinalIgnoreCase)));
             var remove = new Button { Content = "✕", Style = (Style)Application.Current.Resources["SoftButton"], ToolTip = "Xoá quy tắc", MinWidth = 32 };
             AutomationProperties.SetName(remove, "Xoá quy tắc");
 
@@ -153,12 +160,14 @@ namespace Toolbox.Views
             {
                 var on = OnNames[Math.Max(0, row.On.SelectedIndex)];
                 row.Param.IsEnabled = on == RuleOn.Log || on == RuleOn.Slow;
+                row.Target.IsEnabled = DoNames[Math.Max(0, row.Do.SelectedIndex)] == RuleDo.Run;
                 row.Param.ToolTip = on == RuleOn.Log ? "Chuỗi cần thấy trong một dòng log (không phân biệt hoa thường)" : on == RuleOn.Slow ? "Số giây (1–86400)" : "Không cần";
             }
             row.On.SelectionChanged += (s, e) => SyncParam();
+            row.Do.SelectionChanged += (s, e) => SyncParam();
             SyncParam();
 
-            var cells = new UIElement[] { row.Name, row.Step, row.On, row.Param, row.Do, remove };
+            var cells = new UIElement[] { row.Name, row.Step, row.On, row.Param, row.Do, row.Target, remove };
             for (var i = 0; i < cells.Length; i++)
             {
                 Grid.SetColumn(cells[i], i);

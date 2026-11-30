@@ -453,11 +453,11 @@ namespace Toolbox.Mcp
             return presets;
         }
 
-        private const string RulesDoc = "Bộ chạy: quy tắc 'Khi … thì …', mỗi cái là object {name, step, on, match, after, do}. on: failed (bước lỗi), slow (bước chạy quá after giây), log (output có dòng chứa match, không phân biệt hoa thường), exited (tác vụ của bước đã thoát, trừ khi workflow bị dừng). step: id bước, bỏ trống = mọi bước. do: stop (dừng workflow), stopdeps (dừng tác vụ của các bước phụ thuộc vào bước đó, workflow chạy tiếp) hoặc note (ghi chú vào kết quả chạy). Việc nhờ agent phân tích log (do=agent) chỉ người dùng đặt trong giao diện, agent MCP không đặt được. Tối đa 10 quy tắc, mỗi quy tắc chạy một lần cho mỗi bước.";
+        private const string RulesDoc = "Bộ chạy: quy tắc 'Khi … thì …', mỗi cái là object {name, step, on, match, after, do, target}. on: failed (bước lỗi), slow (bước chạy quá after giây), log (output có dòng chứa match, không phân biệt hoa thường), exited (tác vụ của bước đã thoát, trừ khi workflow bị dừng). step: id bước, bỏ trống = mọi bước. do: stop (dừng workflow), stopdeps (dừng tác vụ của các bước phụ thuộc vào bước đó, workflow chạy tiếp), run (bật bước có id ở target, ví dụ bước dọn dẹp; không đổi trạng thái bước đó) hoặc note (ghi chú vào kết quả chạy). Việc nhờ agent phân tích log (do=agent) chỉ người dùng đặt trong giao diện, agent MCP không đặt được. Tối đa 10 quy tắc, mỗi quy tắc chạy một lần cho mỗi bước.";
 
         private static object[] RulesView(StackDef stack) => (stack.Rules ?? new List<StackRule>()).Select(r => (object)new Dictionary<string, object>
         {
-            ["name"] = r.Name, ["step"] = r.Step ?? "", ["on"] = r.On, ["match"] = r.Match ?? "", ["after"] = r.AfterSec, ["do"] = r.Do,
+            ["name"] = r.Name, ["step"] = r.Step ?? "", ["on"] = r.On, ["match"] = r.Match ?? "", ["after"] = r.AfterSec, ["do"] = r.Do, ["target"] = r.Target ?? "",
         }).ToArray();
 
         /// <summary>
@@ -476,7 +476,7 @@ namespace Toolbox.Mcp
                 var rule = new StackRule
                 {
                     Name = GetString(d, "name"), Step = GetString(d, "step"), On = GetString(d, "on")?.Trim().ToLowerInvariant(),
-                    Match = GetString(d, "match"), Do = GetString(d, "do")?.Trim().ToLowerInvariant(),
+                    Match = GetString(d, "match"), Do = GetString(d, "do")?.Trim().ToLowerInvariant(), Target = GetString(d, "target"),
                     AfterSec = d.TryGetValue("after", out var after) && int.TryParse(Convert.ToString(after, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0,
                 };
                 if (rule.Do == RuleDo.Agent)

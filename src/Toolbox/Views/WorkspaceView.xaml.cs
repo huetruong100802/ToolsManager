@@ -1636,12 +1636,15 @@ namespace Toolbox.Views
             Refresh();
         }
 
-        private void AttachBackground(DetachedStatus status, StackDef stack)
+        private void AttachBackground(DetachedStatus status, StackDef stack, bool history = false)
         {
             var mirror = new DetachedMirror(_tasks, _workspace, stack, status, TaskHost.DefaultRunsDir);
             _runs[RunKey(stack.Id)] = mirror.Run;
             mirror.Run.Changed += () => Dispatcher.BeginInvoke(new Action(Refresh));
-            mirror.Start();
+            if (history)
+                mirror.Refresh();   // lần chạy đã xong: chỉ cần hiện kết quả, không cần đọc tiếp
+            else
+                mirror.Start();
         }
 
         /// <summary>Mở workspace: workflow nào còn đang chạy nền (từ lần mở Toolbox trước) thì gắn lại để thấy tiến độ và dừng được.</summary>
@@ -1653,10 +1656,19 @@ namespace Toolbox.Views
                 if (RunOf(stack.Id) != null)
                     continue;
                 var active = DetachedRuns.FindActive(TaskHost.DefaultRunsDir, _workspace.Id, stack.Id);
-                if (active == null)
+                if (active != null)
+                {
+                    AttachBackground(active, stack);
+                    attached = true;
                     continue;
-                AttachBackground(active, stack);
-                attached = true;
+                }
+                // Không có lần nào đang chạy: hiện kết quả lần chạy nền gần nhất (trong 24 giờ) để xem lại sau khi mở Toolbox.
+                var last = DetachedRuns.FindLatestFinished(TaskHost.DefaultRunsDir, _workspace.Id, stack.Id, TimeSpan.FromHours(24));
+                if (last != null)
+                {
+                    AttachBackground(last, stack, history: true);
+                    attached = true;
+                }
             }
             if (attached)
                 Dispatcher.BeginInvoke(new Action(Refresh));
