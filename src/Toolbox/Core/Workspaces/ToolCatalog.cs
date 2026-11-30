@@ -20,6 +20,28 @@ namespace Toolbox.Core.Workspaces
         Pattern,
         /// <summary>Danh sách ghi sẵn trong catalog.</summary>
         Values,
+        /// <summary>File khớp mẫu (<c>*.ps1</c>) trong vài thư mục con (<c>scripts</c>, <c>tools</c>); mỗi file là một mục có lệnh riêng.</summary>
+        Glob,
+        /// <summary>Bộ đọc viết bằng code, chọn theo tên (xem <see cref="SourceReaders"/>), cho file mà jsonPath/regex không đủ.</summary>
+        Reader,
+    }
+
+    /// <summary>
+    /// Một mục đọc từ nguồn. <see cref="Command"/> null thì lệnh là template của nguồn với <c>{id}</c>; khác null thì là lệnh
+    /// riêng của mục (compose, launchSettings, script...). <see cref="Description"/> là mô tả một dòng nếu nguồn có.
+    /// </summary>
+    public sealed class SourceItem
+    {
+        public SourceItem(string id, string command = null, string description = null)
+        {
+            Id = id;
+            Command = command;
+            Description = description;
+        }
+
+        public string Id { get; }
+        public string Command { get; }
+        public string Description { get; }
     }
 
     /// <summary>
@@ -29,13 +51,17 @@ namespace Toolbox.Core.Workspaces
     /// </summary>
     public sealed class ValueSource
     {
-        private ValueSource(SourceKind kind, string file, string jsonPath, string pattern, IReadOnlyList<string> items)
+        private ValueSource(SourceKind kind, string file, string jsonPath, string pattern, IReadOnlyList<string> items,
+            IReadOnlyList<string> globs = null, IReadOnlyList<string> folders = null, string reader = null)
         {
             Kind = kind;
             File = file;
             JsonPath = jsonPath;
             Pattern = pattern;
             Items = items;
+            Globs = globs;
+            Folders = folders;
+            Reader = reader;
         }
 
         public static ValueSource FromJson(string file, string jsonPath) =>
@@ -47,13 +73,39 @@ namespace Toolbox.Core.Workspaces
         public static ValueSource FromValues(IReadOnlyList<string> values) =>
             new ValueSource(SourceKind.Values, null, null, null, values);
 
+        /// <summary>File khớp <paramref name="globs"/> trong <paramref name="folders"/> (tương đối với thư mục chạy; "" là chính nó).</summary>
+        public static ValueSource FromGlob(IReadOnlyList<string> globs, IReadOnlyList<string> folders) =>
+            new ValueSource(SourceKind.Glob, null, null, null, null, globs, folders);
+
+        public static ValueSource FromReader(string reader) =>
+            new ValueSource(SourceKind.Reader, null, null, null, null, reader: reader);
+
         /// <summary>
         /// Dựng nguồn từ các trường đã khai báo và kiểm cấu trúc: <paramref name="values"/> (khác null) thắng, rồi
         /// <paramref name="file"/> + <paramref name="pattern"/>, rồi <paramref name="file"/> + <paramref name="jsonPath"/>.
         /// Ném <see cref="InvalidDataException"/> (thông báo mở đầu bằng <paramref name="owner"/>) nếu sai.
         /// </summary>
-        internal static ValueSource Create(string file, string jsonPath, string pattern, IEnumerable<string> values, string owner)
+        internal static ValueSource Create(string file, string jsonPath, string pattern, IEnumerable<string> values, string owner,
+            IEnumerable<string> globs = null, IEnumerable<string> folders = null, string reader = null)
         {
+            if (reader != null)
+            {
+                if (!SourceReaders.Exists(reader))
+                    throw new InvalidDataException($"\"{owner}\": không có bộ đọc \"{reader}\" (có: {string.Join(", ", SourceReaders.Names)}).");
+                return FromReader(reader);
+            }
+
+            if (globs != null)
+            {
+                var patterns = globs.Select(g => (g ?? "").Trim()).ToList();
+                if (patterns.Count == 0 || patterns.Any(g => g.Length == 0 || g.IndexOfAny(new[] { '\\', '/' }) >= 0 || g.Contains("..")))
+                    throw new InvalidDataException($"\"{owner}\": glob cần ít nhất một mẫu tên file (vd. *.ps1), không chứa thư mục.");
+                var dirs = (folders ?? new string[0]).Select(f => (f ?? "").Trim().Trim('\\', '/')).ToList();
+                if (dirs.Any(d => d.Contains("..") || System.IO.Path.IsPathRooted(d)))
+                    throw new InvalidDataException($"\"{owner}\": folders phải là thư mục tương đối, không ra ngoài thư mục chạy.");
+                return FromGlob(patterns, dirs.Count == 0 ? new List<string> { "" } : dirs);
+            }
+
             if (values != null)
             {
                 var items = values.Select(v => (v ?? "").Trim()).ToList();
@@ -93,6 +145,15 @@ namespace Toolbox.Core.Workspaces
         public string JsonPath { get; }
         public string Pattern { get; }
         public IReadOnlyList<string> Items { get; }
+        /// <summary>Mẫu tên file của nguồn <see cref="SourceKind.Glob"/>.</summary>
+        public IReadOnlyList<string> Globs { get; }
+        /// <summary>Thư mục (tương đối) mà nguồn <see cref="SourceKind.Glob"/> tìm file; "" là thư mục chạy.</summary>
+        public IReadOnlyList<string> Folders { get; }
+        /// <summary>Tên bộ đọc của nguồn <see cref="SourceKind.Reader"/>.</summary>
+        public string Reader { get; }
+
+        /// <summary>Nguồn tự sinh lệnh cho từng mục (glob, bộ đọc), nên không bắt buộc template có <c>{id}</c>.</summary>
+        public bool HasOwnCommands => Kind == SourceKind.Glob || Kind == SourceKind.Reader;
     }
 
     /// <summary>Tham số điền vào lệnh, ví dụ cổng. Nếu có <see cref="Options"/> thì ô có nút ▾ mở danh sách gợi ý, vẫn gõ tay được.</summary>
@@ -145,6 +206,8 @@ namespace Toolbox.Core.Workspaces
 
         public string Id { get; }
         public string Label { get; }
+        /// <summary>Mô tả một dòng đọc từ nguồn (comment đầu script...); null nếu không có.</summary>
+        public string Description { get; set; }
         /// <summary>Biến thể đầu tiên là mặc định.</summary>
         public IReadOnlyList<VariantDef> Variants { get; }
         public VariantDef Default => Variants[0];
@@ -175,15 +238,20 @@ namespace Toolbox.Core.Workspaces
         {
             if (source == null)
                 return null;
+            var reader = string.IsNullOrWhiteSpace(source.Reader) ? null : source.Reader.Trim();
+            var globs = source.Glob != null && source.Glob.Count > 0 ? source.Glob : null;
+            var ownCommands = reader != null || globs != null;
             var template = string.IsNullOrWhiteSpace(source.Template)
-                ? (string.IsNullOrEmpty(baseCommand) ? null : baseCommand + " {id}")
+                ? (ownCommands || string.IsNullOrEmpty(baseCommand) ? null : baseCommand + " {id}")
                 : source.Template.Trim();
-            if (template == null || !template.Contains("{id}"))
+            if (!ownCommands && (template == null || !template.Contains("{id}")))
                 return null;
             try
             {
                 var values = source.Values != null && source.Values.Count > 0 ? source.Values : null;
-                return new ActionsFromDef(ValueSource.Create(source.File, source.JsonPath, source.Pattern, values, owner), template, "run");
+                return new ActionsFromDef(
+                    ValueSource.Create(source.File, source.JsonPath, source.Pattern, values, owner, globs, source.Folders, reader),
+                    template, "run");
             }
             catch (InvalidDataException)
             {
@@ -379,8 +447,12 @@ namespace Toolbox.Core.Workspaces
             if (tool.ActionsFrom != null)
             {
                 var from = tool.ActionsFrom;
-                actions.AddRange(ReadSource(CommandBuilder.ToolCwd(workspace, binding, entry), from.Source)
-                    .Select(name => new ActionDef(name, name, new VariantDef(from.VariantId, name, from.Template.Replace("{id}", name)))));
+                foreach (var item in ReadItems(CommandBuilder.ToolCwd(workspace, binding, entry), from.Source))
+                {
+                    var command = item.Command ?? from.Template?.Replace("{id}", item.Id);
+                    if (command != null)
+                        actions.Add(new ActionDef(item.Id, item.Id, new VariantDef(from.VariantId, item.Id, command)) { Description = item.Description });
+                }
                 return actions;
             }
             if (string.IsNullOrEmpty(tool.Command))
@@ -422,20 +494,54 @@ namespace Toolbox.Core.Workspaces
         /// Danh sách của một nguồn: khoá JSON, nhóm regex hoặc danh sách ghi sẵn. Chỉ giữ tên an toàn để ghép vào lệnh.
         /// File thiếu hoặc hỏng thì rỗng, không ném lỗi: setup không có file đó thì chỉ là không có gợi ý.
         /// </summary>
-        public static IReadOnlyList<string> ReadSource(string workingDirectory, ValueSource source)
+        public static IReadOnlyList<string> ReadSource(string workingDirectory, ValueSource source) =>
+            ReadItems(workingDirectory, source).Select(i => i.Id).ToList();
+
+        /// <summary>
+        /// Các mục của một nguồn, kèm lệnh riêng và mô tả nếu nguồn có. Chỉ giữ mục có tên an toàn và lệnh riêng (nếu có) an toàn
+        /// (<see cref="IsSafeCommand"/>); trùng tên thì giữ mục đầu. File thiếu hoặc hỏng thì rỗng, không ném lỗi.
+        /// </summary>
+        public static IReadOnlyList<SourceItem> ReadItems(string workingDirectory, ValueSource source)
         {
             if (source == null)
-                return new string[0];
+                return new SourceItem[0];
+            IEnumerable<SourceItem> items;
             if (source.Kind == SourceKind.Values)
-                return source.Items.Where(IsSafe).Distinct().ToList();
-            if (string.IsNullOrEmpty(workingDirectory))
-                return new string[0];
+                items = source.Items.Select(v => new SourceItem(v));
+            else if (string.IsNullOrEmpty(workingDirectory))
+                return new SourceItem[0];
+            else if (source.Kind == SourceKind.Glob)
+                items = SourceReaders.Glob(workingDirectory, source.Globs, source.Folders);
+            else if (source.Kind == SourceKind.Reader)
+                items = SourceReaders.Read(source.Reader, workingDirectory);
+            else
+            {
+                var file = Path.Combine(workingDirectory, source.File);
+                items = (source.Kind == SourceKind.Json ? ReadKeys(file, source.JsonPath) : ReadPattern(file, source.Pattern))
+                    .Select(name => new SourceItem(name));
+            }
 
-            var file = Path.Combine(workingDirectory, source.File);
-            return source.Kind == SourceKind.Json
-                ? ReadKeys(file, source.JsonPath)
-                : ReadPattern(file, source.Pattern);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            return items
+                .Where(i => i != null && IsSafe(i.Id) && (i.Command == null || IsSafeCommand(i.Command)) && seen.Add(i.Id))
+                .ToList();
         }
+
+        /// <summary>
+        /// Lệnh riêng của một mục (đọc từ file trong repo) có ghép vào dòng lệnh an toàn không: không có ký tự điều khiển shell
+        /// (<c>&amp; | &lt; &gt; ^ % `</c>), không xuống dòng, không có <c>{ }</c> (để không lẫn với tham số của template), và dấu nháy
+        /// kép chỉ được bọc trọn một token (đường dẫn có khoảng trắng).
+        /// </summary>
+        public static bool IsSafeCommand(string command) =>
+            !string.IsNullOrWhiteSpace(command)
+            && command.IndexOfAny(UnsafeCommandChars) < 0
+            && SafeCommandShape.IsMatch(command.Trim());
+
+        private static readonly char[] UnsafeCommandChars = { '&', '|', '<', '>', '^', '%', '{', '}', '`', '\r', '\n' };
+
+        /// <summary>Các token cách nhau bằng khoảng trắng; token có nháy thì nháy bọc trọn token.</summary>
+        private static readonly Regex SafeCommandShape =
+            new Regex("^(?:\"[^\"]+\"|[^\\s\"]+)(?:\\s+(?:\"[^\"]+\"|[^\\s\"]+))*$", RegexOptions.Compiled);
 
         /// <summary>Khoá của object JSON tại <paramref name="jsonPath"/>, chỉ giữ tên an toàn. File thiếu hoặc hỏng thì rỗng.</summary>
         public static IReadOnlyList<string> ReadKeys(string jsonFile, string jsonPath)

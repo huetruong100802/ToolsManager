@@ -271,12 +271,11 @@ namespace Toolbox
             DialogResult = true;
         }
 
-        /// <summary>Nguồn lệnh từ ô nhập; giữ nguyên nguồn dạng pattern/values (chỉnh trong tools.json) nếu có.</summary>
+        /// <summary>Nguồn lệnh từ ô nhập; giữ nguyên nguồn dạng pattern/values/glob/bộ đọc (chỉnh trong tools.json) nếu có.</summary>
         private SuffixSource BuildSuffixSource()
         {
             var current = _entry.SuffixSource;
-            var advanced = current != null && (!string.IsNullOrEmpty(current.Pattern) || (current.Values != null && current.Values.Count > 0));
-            if (advanced)
+            if (current != null && current.IsAdvanced)
                 return current;
             var file = NullIfEmpty(SuffixFileBox.Text);
             var jsonPath = NullIfEmpty(SuffixPathBox.Text);

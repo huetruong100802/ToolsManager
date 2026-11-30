@@ -233,6 +233,9 @@ namespace Toolbox.Core.Workspaces
                 JsonPath = source.Kind == SourceKind.Json ? source.JsonPath : null,
                 Pattern = source.Kind == SourceKind.Pattern ? source.Pattern : null,
                 Values = source.Kind == SourceKind.Values ? source.Items.ToList() : null,
+                Reader = source.Kind == SourceKind.Reader ? source.Reader : null,
+                Glob = source.Kind == SourceKind.Glob ? source.Globs.ToList() : null,
+                Folders = source.Kind == SourceKind.Glob ? source.Folders.ToList() : null,
                 Template = from.Template,
             };
         }
@@ -306,21 +309,32 @@ namespace Toolbox.Core.Workspaces
         {
             if (from == null)
                 return null;
+            var source = ParseSource(from, kind);
             var template = Text(from, "template");
-            if (template == null || !template.Contains("{id}"))
+            // Glob và bộ đọc tự sinh lệnh cho từng mục, nên template là tuỳ chọn; các nguồn khác chỉ cho tên, cần template có {id}.
+            if (!source.HasOwnCommands && (template == null || !template.Contains("{id}")))
                 throw new InvalidDataException($"\"{kind}\": actionsFrom.template phải có {{id}}.");
-            return new ActionsFromDef(ParseSource(from, kind), template, Text(from, "variant") ?? "run");
+            if (source.HasOwnCommands && template != null)
+                throw new InvalidDataException($"\"{kind}\": nguồn glob hoặc reader tự sinh lệnh, không dùng template.");
+            return new ActionsFromDef(source, template, Text(from, "variant") ?? "run");
         }
 
         /// <summary>
-        /// Một nguồn: <c>values</c> (danh sách ghi sẵn), hoặc <c>file</c> + <c>pattern</c> (nhóm 1 của regex),
-        /// hoặc <c>file</c> + <c>jsonPath</c>. Kiểm cấu trúc ngay khi đọc catalog để lỗi hiện một lần, không rơi vào lúc chạy.
+        /// Một nguồn: <c>reader</c> (bộ đọc viết bằng code), <c>glob</c> (+ <c>folders</c>), <c>values</c> (danh sách ghi sẵn),
+        /// <c>file</c> + <c>pattern</c> (nhóm 1 của regex), hoặc <c>file</c> + <c>jsonPath</c>. Kiểm cấu trúc ngay khi đọc catalog
+        /// để lỗi hiện một lần, không rơi vào lúc chạy.
         /// </summary>
         private static ValueSource ParseSource(Dictionary<string, object> source, string kind)
         {
-            var values = (Get(source, "values") as object[])?.Select(v => Convert.ToString(v, CultureInfo.InvariantCulture));
-            return ValueSource.Create(Text(source, "file"), Text(source, "jsonPath"), Text(source, "pattern"), values, kind);
+            var values = Strings(source, "values");
+            if (Get(source, "glob") is string || Get(source, "folders") is string)
+                throw new InvalidDataException($"\"{kind}\": glob và folders phải là mảng.");
+            return ValueSource.Create(Text(source, "file"), Text(source, "jsonPath"), Text(source, "pattern"), values, kind,
+                Strings(source, "glob"), Strings(source, "folders"), Text(source, "reader"));
         }
+
+        private static IEnumerable<string> Strings(Dictionary<string, object> map, string key) =>
+            (Get(map, key) as object[])?.Select(v => Convert.ToString(v, CultureInfo.InvariantCulture));
 
         private static object Get(Dictionary<string, object> map, string key) =>
             map.TryGetValue(key, out var value) ? value : null;

@@ -205,10 +205,29 @@ namespace Toolbox.Core
         [DataMember(Name = "template", Order = 4, EmitDefaultValue = false)]
         public string Template { get; set; }
 
+        /// <summary>Tên bộ đọc viết bằng code (xem <c>SourceReaders</c>); mỗi mục có lệnh riêng nên không cần template.</summary>
+        [DataMember(Name = "reader", Order = 5, EmitDefaultValue = false)]
+        public string Reader { get; set; }
+
+        /// <summary>Mẫu tên file (vd. <c>*.ps1</c>); mỗi file khớp là một mục có lệnh riêng.</summary>
+        [DataMember(Name = "glob", Order = 6, EmitDefaultValue = false)]
+        public List<string> Glob { get; set; }
+
+        /// <summary>Thư mục (tương đối với thư mục chạy) mà <see cref="Glob"/> tìm file; trống là chính thư mục chạy.</summary>
+        [DataMember(Name = "folders", Order = 7, EmitDefaultValue = false)]
+        public List<string> Folders { get; set; }
+
+        /// <summary>Nguồn chỉ chỉnh được trong tools.json (pattern, values, glob, bộ đọc), không phải dạng file + jsonPath của form.</summary>
+        public bool IsAdvanced =>
+            !string.IsNullOrEmpty(Pattern) || (Values != null && Values.Count > 0)
+            || !string.IsNullOrEmpty(Reader) || (Glob != null && Glob.Count > 0);
+
         public SuffixSource Clone()
         {
             var copy = (SuffixSource)MemberwiseClone();
             copy.Values = Values == null ? null : new List<string>(Values);
+            copy.Glob = Glob == null ? null : new List<string>(Glob);
+            copy.Folders = Folders == null ? null : new List<string>(Folders);
             return copy;
         }
     }
