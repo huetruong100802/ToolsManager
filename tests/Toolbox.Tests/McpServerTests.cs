@@ -77,7 +77,7 @@ namespace Toolbox.Tests
             {
                 var tools = (ArrayList)Result(Call(ServerWith(dir), "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}"))["tools"];
                 var names = tools.Cast<Dictionary<string, object>>().Select(t => (string)t["name"]).ToArray();
-                Assert.Equal(new[] { "list_tools", "run_tool", "register_tool", "update_tool", "unregister_tool" }, names);
+                Assert.Equal(new[] { "list_tools", "run_tool", "register_tool", "update_tool", "unregister_tool", "overview" }, names);
             }
         }
 

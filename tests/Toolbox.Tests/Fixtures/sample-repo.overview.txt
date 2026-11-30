@@ -1,0 +1,17 @@
+detected:dotnet:build|dotnet|build|not_registered|dotnet build
+detected:dotnet:publish|dotnet|build|not_registered|dotnet publish
+detected:dotnet:restore|dotnet|other|not_registered|dotnet restore
+detected:dotnet:run|dotnet|run|not_registered|dotnet run
+detected:dotnet:test|dotnet|test|not_registered|dotnet test
+detected:npm:dev|npm|run|not_registered|npm run dev
+detected:npm:test|npm|test|not_registered|npm run test
+detected:make:build|make|build|not_registered|make build
+detected:make:test|make|test|not_registered|make test
+detected:scripts:reset|scripts|script|not_registered|Xoá dữ liệu dev và tạo lại
+detected:scripts:seed|scripts|migrate|not_registered|Nạp dữ liệu mẫu
+detected:dotnet-launch:api:https|dotnet-launch|run|not_registered|https://localhost:7001;http://localhost:5000
+detected:compose:up|compose|run|not_registered|Bật mọi service: api, db
+detected:compose:down|compose|other|not_registered|Tắt và gỡ các container của compose
+detected:compose:up:api|compose|run|not_registered|Chỉ bật api
+detected:compose:up:db|compose|run|not_registered|Chỉ bật db
+detected:vscode-tasks:format|vscode-tasks|other|not_registered|Định dạng code

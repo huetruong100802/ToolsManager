@@ -55,6 +55,8 @@ namespace Toolbox.Core.Workspaces
         public const string MissingSecret = "missing_secret";
         public const string BrokenProfile = "broken_profile";
         public const string BrokenWorkflow = "broken_workflow";
+        /// <summary>Lệnh của thư mục chưa đăng ký làm workspace: chỉ xem được, không chạy được.</summary>
+        public const string NotRegistered = "not_registered";
 
         public static string Of(string kind, string target) => string.IsNullOrEmpty(target) ? kind : kind + ":" + target;
     }

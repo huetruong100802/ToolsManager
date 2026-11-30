@@ -166,7 +166,7 @@ namespace Toolbox.Tests
 
         // ---------------------------------------------------------------- 1B.8 golden test trên repo mẫu
 
-        private static string FixtureRoot()
+        internal static string FixtureRoot()
         {
             for (var dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); dir != null; dir = dir.Parent)
             {
@@ -177,7 +177,7 @@ namespace Toolbox.Tests
             throw new DirectoryNotFoundException("Không tìm thấy tests/Toolbox.Tests/Fixtures từ thư mục chạy test.");
         }
 
-        private static void Copy(string from, string to)
+        internal static void Copy(string from, string to)
         {
             Directory.CreateDirectory(to);
             foreach (var file in Directory.GetFiles(from))

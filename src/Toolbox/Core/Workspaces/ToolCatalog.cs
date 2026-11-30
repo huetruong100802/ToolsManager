@@ -433,9 +433,12 @@ namespace Toolbox.Core.Workspaces
         /// Các action của một binding. Mỗi action là một hậu tố của lệnh gốc, nhãn là chính chữ đó. Nguồn: script đọc từ file
         /// của binding (npm), hoặc lệnh con trong bảng khả năng của tool (quét hay nhập tay). Chưa có bảng thì chưa có action.
         /// </summary>
-        public static IReadOnlyList<ActionDef> ActionsFor(Workspace workspace, ToolBinding binding)
+        public static IReadOnlyList<ActionDef> ActionsFor(Workspace workspace, ToolBinding binding) =>
+            ActionsFor(workspace, binding, FindEntry(binding.ToolId));
+
+        /// <summary>Như trên nhưng với tool cho sẵn, kể cả tool chưa có trong thư viện (preset của thư mục chưa đăng ký).</summary>
+        public static IReadOnlyList<ActionDef> ActionsFor(Workspace workspace, ToolBinding binding, ToolEntry entry)
         {
-            var entry = FindEntry(binding.ToolId);
             if (entry == null)
                 return new ActionDef[0];
             var tool = ToolDef.From(entry);

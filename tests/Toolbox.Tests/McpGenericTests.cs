@@ -105,7 +105,8 @@ namespace Toolbox.Tests
                 var global = new McpServer(() => ToolStore.Load(f.ToolsPath), null, () => WorkspaceStore.Load(f.WorkspacesPath),
                     agent: new AgentContext { AgentId = f.AgentId, AgentsPath = f.AgentsPath, ProposalsPath = f.ProposalsPath, ActivityPath = f.ActivityPath });
                 Assert.Contains("register_tool", ToolNames(global));
-                Assert.DoesNotContain("overview", ToolNames(global));
+                Assert.Contains("overview", ToolNames(global));   // chỉ để xem bản đồ lệnh (1C)
+                Assert.DoesNotContain("save", ToolNames(global));
             }
         }
 
