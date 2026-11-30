@@ -324,7 +324,7 @@ Ví dụ một mục trong `tools.json`:
 | Trường | Ý nghĩa |
 |---|---|
 | `store` | `link` (mặc định): `path` trỏ tới chỗ gốc. `copy`: `path` trỏ tới bản chép trong thư viện, không mất khi file gốc bị di chuyển hay xoá. |
-| `fingerprint` | `<tên file>\|<dung lượng>\|<sha256>` của file chính. Dùng để nhận ra cùng một file khi đăng ký lại với đường dẫn khác. |
+| `fingerprint` | `<tên file>\|<dung lượng>\|<sha256>` của file chính. Dùng để nhận ra cùng một file khi đăng ký lại với đường dẫn khác, và để tìm lại file khi tool bị dời đi. Ghi khi agent đăng ký tool và khi thêm hoặc sửa đường dẫn trên GUI. |
 | `notes` | Ghi chú của agent: cách dùng, lưu ý, lý do đăng ký. |
 | `lastUsedAt`, `runCount` | Lần cuối chạy và số lần chạy qua MCP `run_tool`. |
 
@@ -380,8 +380,11 @@ Có một project duy nhất để build ra đúng một file exe, và test tham
 - Cửa sổ **Worktree…** và việc tạo, sửa, xoá workspace, profile, lệnh riêng, workflow trên GUI mới được kiểm bằng test tự động, chưa thử tay đầy đủ trên màn hình.
 - GUI theo dõi `tools.json`, `workspaces.json`, `proposals.json` và `activity.jsonl` (debounce 300 ms) và tự cập nhật khi agent thay đổi. Thay đổi lớn cùng lúc có thể mất tới một giây mới hiện.
 - Chưa có tab Lịch sử trên GUI. Xem thay đổi của agent ở `changes.log`.
-- Bản tối ưu thư viện lớn đo với 1500 tool mẫu trên một máy (mở app từ khoảng 7–39 giây xuống khoảng 1,5 giây); chưa đo với tool nằm trên ổ mạng chậm. Luồng **một cửa sổ** đã thử với exe thật; `--uninstall` và nút **Trỏ lại…** mới có test tự động cho phần registry và dữ liệu, chưa bấm tay trên GUI.
-- Chưa tìm lại tool khi `path` bị mất bằng `fingerprint`. Hiện `fingerprint` chỉ dùng để nhận ra file đã đăng ký.
+- Bản tối ưu thư viện lớn đo với 1500 tool mẫu trên một máy (mở app từ khoảng 7–39 giây xuống khoảng 1,5 giây); chưa đo với tool nằm trên ổ mạng chậm. Luồng **một cửa sổ** đã thử với exe thật; `--uninstall` mới có test tự động cho phần registry, chưa chạy tay.
+- **Tìm lại tool bị mất file** (`Core/Relocator.cs`): nút **Trỏ lại…** giờ tìm trước theo tên file, rồi dung lượng, rồi SHA-256. Chỗ tìm gồm thư mục cha quanh đường dẫn cũ, `Program Files`, `Program Files (x86)`, `%LOCALAPPDATA%\Programs` và Downloads, sâu tối đa 8 cấp, hạn 10 giây. Thấy đúng file cũ (khớp `fingerprint`) thì tự trỏ lại; chỉ thấy file cùng tên thì hỏi (hiện ProductName, phiên bản, dung lượng); không thấy thì mở hộp chọn file như trước. GUI giờ ghi `fingerprint` khi thêm hoặc sửa đường dẫn tool (tính ở nền). Phần tìm, ghi và trộn có test tự động. Ba trường hợp của nút đã được bấm trên GUI thật bằng UI Automation (chuột thật, `TOOLBOX_DATA` tạm): khớp hash tự trỏ lại, cùng tên hỏi rồi chọn Có, không thấy mở hộp chọn file. Người dùng **chưa tự bấm thử**. Nhánh Không và Huỷ của hộp hỏi, và nút "Mở trong Thư viện" ở workspace, cũng chưa thử. Giới hạn:
+  - Tool đăng ký trước bản này chưa có `fingerprint` nếu thêm từ GUI, nên chỉ tìm được theo tên và luôn phải hỏi. Sửa lại tool (đổi đường dẫn) để Toolbox ghi `fingerprint`.
+  - Không lưu ProductName lúc đăng ký, nên chưa so được ProductName của file cũ với file mới; ProductName chỉ hiện để người dùng tự nhận ra.
+  - Không quét tự động lúc mở app, chỉ chạy khi bấm nút. Tool là thư mục không có `fingerprint`, chỉ tìm được file cùng tên với thư mục đó (thường là không thấy).
 - Với `.bat` và `.cmd`, `cmd.exe` diễn giải chuỗi `args`. Mô tả tool nên ghi rõ tham số hợp lệ.
 - **Chưa làm so với thiết kế cũ** (`docs/plan-v10.md`): sơ đồ workflow sửa trực tiếp (dấu +, kéo thả), khung log nằm dưới danh sách ở trang **Tác vụ**, và hoàn tác từng thay đổi lẻ của agent (hiện chỉ hoàn tác ngay trên thông báo).
 - **Bản đổi giao diện (`docs/plan-ux-overhaul.md` và `docs/plan-ux-v2.md`)** được kiểm bằng test tự động (663 test) và ảnh chụp bằng `tools/shoot.ps1`; chưa chạy tay đủ các tiêu chí nghiệm thu. Chưa thử nút **AI thiết lập** với CLI agent thật (cần CLI cài sẵn). Tab Chạy ở cửa sổ 1320×860 ước hiện khoảng 11–12 lệnh không cần cuộn, chưa đo chính xác. Vẫn còn vài cửa sổ modal ngoài trang workspace: sửa tool, nhập prompt, Worktree, danh sách kiểm. `Toolbox.exe` lớn hơn bản trước khoảng 180 KB (vượt ngân sách 150 KB của plan cũ).
