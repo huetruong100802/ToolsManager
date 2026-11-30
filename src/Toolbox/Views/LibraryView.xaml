@@ -250,8 +250,24 @@
                                             </Border>
                                         </StackPanel>
                                     </Grid>
-                                    <TextBlock Text="{Binding Tool.Description}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"
-                                               Margin="0,2,0,0" />
+                                    <!-- Mô tả; không có thì Toolbox nói tool chạy gì (chữ mờ hơn), để dòng không trống. -->
+                                    <TextBlock Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding PathTip}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource Faint}" />
+                                                <Setter Property="FontSize" Value="12" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SubtitleIsDescription}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+                                                        <Setter Property="FontSize" Value="13" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Subtitle}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                     <!-- DockPanel (không phải StackPanel ngang) để cảnh báo dài bị cắt bằng dấu …, không tràn sang nút. -->
                                     <DockPanel Visibility="{Binding WarningVisibility}" Margin="0,3,0,0">
                                         <DockPanel.Style>
@@ -259,6 +275,9 @@
                                                 <Setter Property="TextElement.Foreground" Value="{DynamicResource Danger}" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding CanInstall}" Value="True">
+                                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource WarnInk}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding CommandMissing}" Value="True">
                                                         <Setter Property="TextElement.Foreground" Value="{DynamicResource WarnInk}" />
                                                     </DataTrigger>
                                                 </Style.Triggers>

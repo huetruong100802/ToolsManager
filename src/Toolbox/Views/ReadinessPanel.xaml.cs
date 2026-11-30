@@ -25,8 +25,8 @@ namespace Toolbox.Views
     }
 
     /// <summary>
-    /// Khung "Chưa sẵn sàng" ở đầu tab Chạy: liệt kê thứ máy này còn thiếu (thư mục, tool, lệnh, profile hỏng) kèm nút sửa.
-    /// Tự ẩn khi workspace đã sẵn sàng.
+    /// Khung "Chưa sẵn sàng" ở đầu tab Chạy: một dòng tóm tắt thứ máy này còn thiếu (thư mục, tool, lệnh, secret, profile hỏng);
+    /// mở ra thì liệt kê từng việc kèm nút sửa. Tự ẩn khi workspace đã sẵn sàng.
     /// </summary>
     public partial class ReadinessPanel : UserControl
     {
@@ -39,6 +39,9 @@ namespace Toolbox.Views
 
         public int Count { get; private set; }
 
+        /// <summary>Đang mở danh sách từng việc; nhớ trong phiên cho mọi workspace.</summary>
+        private static bool _expanded;
+
         public void Show(IReadOnlyList<ReadinessIssue> issues)
         {
             Count = issues?.Count ?? 0;
@@ -47,7 +50,21 @@ namespace Toolbox.Views
                 return;
             var errors = issues.Count(i => i.Level == ReadinessLevel.Error);
             Heading.Text = errors > 0 ? $"Chưa sẵn sàng: {Count} việc cần làm ({errors} chặn việc chạy)" : $"Gần sẵn sàng: {Count} việc nên kiểm";
+            SubHeading.Text = ReadinessText.Summary(issues);
             List.ItemsSource = issues.OrderByDescending(i => i.Level).Select(i => new ReadinessRow(i)).ToList();
+            ApplyExpanded();
+        }
+
+        private void ApplyExpanded()
+        {
+            List.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
+            ExpandButton.Content = _expanded ? "Thu gọn" : $"Xem {Count} việc";
+        }
+
+        private void OnToggle(object sender, RoutedEventArgs e)
+        {
+            _expanded = !_expanded;
+            ApplyExpanded();
         }
 
         private void OnFix(object sender, RoutedEventArgs e)

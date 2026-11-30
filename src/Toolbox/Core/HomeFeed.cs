@@ -26,6 +26,9 @@ namespace Toolbox.Core
 
         /// <summary>Nút phụ (vd. "Xem log" cạnh "Mở :4200"); null nếu không có.</summary>
         public string SecondaryText { get; set; }
+
+        /// <summary>Lệnh trên thẻ workspace chưa chạy được trên máy này: mã lý do (<see cref="ReadinessCodes"/>); null nếu chạy được.</summary>
+        public string BlockReason { get; set; }
     }
 
     /// <summary>Thẻ một workspace trên Trang chủ: tên, và vài lệnh chạy được ngay (ghim, dùng gần đây, rồi vài lệnh đầu).</summary>
@@ -90,7 +93,8 @@ namespace Toolbox.Core
             Func<string, bool> pathExists = null,
             int pendingRunRequests = 0,
             IReadOnlyDictionary<string, int> readinessIssues = null,
-            Func<Workspace, IReadOnlyList<QuickCommand>> quickCommands = null)
+            Func<Workspace, IReadOnlyList<QuickCommand>> quickCommands = null,
+            Func<Workspace, IReadOnlyDictionary<string, string>> blocked = null)
         {
             var exists = pathExists ?? (p => File.Exists(p) || Directory.Exists(p));
             var feed = new HomeFeed();
@@ -125,7 +129,7 @@ namespace Toolbox.Core
                                                        && readinessIssues.TryGetValue(w.Id, out var n) && n > 0))
                 feed.Attention.Add(new HomeItem
                 {
-                    Glyph = "E7BA", Title = $"\"{workspace.Name}\" chưa sẵn sàng: {readinessIssues[workspace.Id]} việc",
+                    Glyph = "\uE7BA", Title = $"\"{workspace.Name}\" chưa sẵn sàng: {readinessIssues[workspace.Id]} việc",
                     Detail = "Còn thiếu tool, lệnh hoặc có profile hỏng trên máy này. Mở workspace để xem và sửa.",
                     Target = HomeTarget.Workspace, WorkspaceId = workspace.Id, ActionText = "Xem việc cần làm",
                 });
@@ -196,7 +200,7 @@ namespace Toolbox.Core
             foreach (var workspace in workspaces.Where(w => !w.Archived && w.PathExists).OrderBy(w => w.Name, StringComparer.CurrentCultureIgnoreCase))
             {
                 var card = new HomeCard { WorkspaceId = workspace.Id, Name = workspace.Name, Path = workspace.Path };
-                card.Commands.AddRange(CardCommands(workspace, quickOf(workspace), usage));
+                card.Commands.AddRange(CardCommands(workspace, quickOf(workspace), usage, blocked?.Invoke(workspace)));
                 feed.Cards.Add(card);
             }
             foreach (var tool in tools.Where(t => t.Pinned).OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase))
@@ -229,7 +233,9 @@ namespace Toolbox.Core
         /// Lệnh hiện trên thẻ workspace: lệnh đã ghim trước, rồi lệnh dùng gần đây, rồi vài lệnh đầu của tool (ưu tiên script/lệnh con
         /// hơn lệnh gốc). Chỉ lấy lệnh chạy được; tối đa <see cref="MaxCardCommands"/>.
         /// </summary>
-        internal static IEnumerable<HomeItem> CardCommands(Workspace workspace, IReadOnlyList<QuickCommand> quicks, UsageStore usage)
+        /// <param name="blocked">Id bản đồ lệnh (<see cref="CommandMap"/>) → mã lý do của các lệnh chưa chạy được; null nếu không biết.</param>
+        internal static IEnumerable<HomeItem> CardCommands(Workspace workspace, IReadOnlyList<QuickCommand> quicks, UsageStore usage,
+            IReadOnlyDictionary<string, string> blocked = null)
         {
             var runnable = (quicks ?? new List<QuickCommand>()).Where(q => q.IsRunnable).ToList();
             var chosen = new List<QuickCommand>();
@@ -257,7 +263,22 @@ namespace Toolbox.Core
             {
                 Glyph = "\uE768", Title = q.Title, Detail = q.CommandLine, Target = HomeTarget.Run, WorkspaceId = workspace.Id,
                 Entry = EntryOf(q), ActionText = "Chạy", SecondaryText = "Mở",
+                BlockReason = blocked != null && MapId(q) is string id && blocked.TryGetValue(id, out var reason) ? reason : null,
             });
+        }
+
+        /// <summary>Id của lệnh trong bản đồ lệnh (để tra trạng thái sẵn sàng); null với lệnh gốc của tool (không có trong bản đồ).</summary>
+        internal static string MapId(QuickCommand q)
+        {
+            switch (q.Source)
+            {
+                case QuickSource.Profile: return CommandMap.ProfilePrefix + ":" + q.RefId;
+                case QuickSource.Custom: return CommandMap.CustomPrefix + ":" + q.RefId;
+                default:
+                    return string.IsNullOrEmpty(q.ActionId) || string.IsNullOrEmpty(q.ToolId)
+                        ? null
+                        : CommandMap.ActionPrefix + ":" + q.ToolId + ":" + q.ActionId;
+            }
         }
 
         /// <summary>Khoá mức dùng của một lệnh, khớp với khoá mà bảng lệnh và nút Chạy ghi khi chạy.</summary>

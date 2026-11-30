@@ -32,9 +32,17 @@ namespace Toolbox.Views
         /// <summary>Yêu cầu mở log của một tác vụ ở cửa sổ riêng (panel inspector).</summary>
         public event Action<TaskInfo> ShowLogRequested;
 
+        /// <summary>Nút ở trạng thái trống: mở Trang chủ để chọn lệnh chạy.</summary>
+        public event Action HomeRequested;
+
+        /// <summary>Chiều cao khung log trước khi ẩn (giữ cỡ người dùng đã kéo).</summary>
+        private GridLength _logHeight = new GridLength(260);
+        private bool _logHidden;
+
         public TasksView()
         {
             InitializeComponent();
+            NoTasks.AddAction("Mở Trang chủ", () => HomeRequested?.Invoke());
             TaskList.ItemsSource = _items.Items;
             _timer.Tick += (s, e) => { if (IsVisible) Refresh(); };
             _logTimer.Tick += (s, e) => LogTick();
@@ -97,7 +105,30 @@ namespace Toolbox.Views
                 EmptyHint.Text = "Chưa có tác vụ nào. Chạy lệnh trong một workspace để thấy tác vụ ở đây.";
             else if (shown.Count == 0)
                 EmptyHint.Text = "Không có tác vụ nào khớp bộ lọc.";
-            EmptyHint.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            EmptyHint.Visibility = shown.Count == 0 && all.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ShowEmpty(all.Count == 0);
+        }
+
+        /// <summary>Không có tác vụ nào: hiện trạng thái trống, ẩn khung log và thanh kéo; có lại thì trả khung log về cỡ cũ.</summary>
+        private void ShowEmpty(bool empty)
+        {
+            NoTasks.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+            if (empty == _logHidden)
+                return;
+            _logHidden = empty;
+            LogPanel.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+            LogSplitter.Visibility = LogPanel.Visibility;
+            if (empty)
+            {
+                _logHeight = LogRow.Height;
+                LogRow.MinHeight = 0;
+                LogRow.Height = new GridLength(0);
+            }
+            else
+            {
+                LogRow.MinHeight = 140;
+                LogRow.Height = _logHeight;
+            }
         }
 
         private string WorkspaceName(string workspaceId)

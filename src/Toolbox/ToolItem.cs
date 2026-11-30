@@ -18,6 +18,8 @@ namespace Toolbox
         NotInstalled,
         /// <summary>Không tìm thấy file.</summary>
         Missing,
+        /// <summary>Tool chạy một lệnh (make, docker...) mà máy này không thấy trên PATH.</summary>
+        CommandMissing,
     }
 
     /// <summary>
@@ -29,6 +31,7 @@ namespace Toolbox
         private bool _isChecked;
         private bool? _exists;
         private bool _canInstall;
+        private bool _commandMissing;
         private ImageSource _icon;
         private bool _iconRequested;
         private string _iconPath;
@@ -62,7 +65,15 @@ namespace Toolbox
         }
 
         /// <summary>Chữ cái đầu tên tool, hiện trong ô icon của card.</summary>
-        public string Initial => string.IsNullOrWhiteSpace(Tool.Name) ? "?" : Tool.Name.Trim().Substring(0, 1).ToUpperInvariant();
+        /// <summary>Chữ đại diện khi chưa có icon: chữ cái hoặc số đầu tiên của tên (".NET launch profile" → N, không phải dấu chấm).</summary>
+        public string Initial
+        {
+            get
+            {
+                var first = (Tool.Name ?? "").FirstOrDefault(char.IsLetterOrDigit);
+                return first == default(char) ? "?" : char.ToUpperInvariant(first).ToString();
+            }
+        }
 
         // ---------- Icon ----------
 
@@ -124,15 +135,22 @@ namespace Toolbox
         /// <summary>Tool có vấn đề về đường dẫn: mất file hoặc app chưa cài.</summary>
         public bool HasProblem => !Exists;
 
-        public ToolStatus Status => Exists ? ToolStatus.Ready
-            : _canInstall ? ToolStatus.NotInstalled
-            : ToolStatus.Missing;
+        public ToolStatus Status => !Exists ? (_canInstall ? ToolStatus.NotInstalled : ToolStatus.Missing)
+            : _commandMissing ? ToolStatus.CommandMissing
+            : ToolStatus.Ready;
+
+        /// <summary>Chương trình đầu dòng lệnh của tool lệnh (make, docker...); null với tool file.</summary>
+        public string Program => Tool.IsCommand ? Core.Workspaces.Readiness.FirstToken(Tool.Command) : null;
+
+        /// <summary>Tool lệnh mà máy này không thấy chương trình trên PATH (vẫn cho chạy: PATH của terminal khác có thể có).</summary>
+        public bool CommandMissing => Exists && _commandMissing;
 
         /// <summary>Xanh: chạy được. Vàng: chưa cài. Đỏ: không tìm thấy.</summary>
         public Brush StatusBrush => Status switch
         {
             ToolStatus.Ready => Resource("Ok"),
             ToolStatus.NotInstalled => Resource("WarnInk"),
+            ToolStatus.CommandMissing => Resource("WarnInk"),
             _ => Resource("Danger"),
         };
 
@@ -140,14 +158,46 @@ namespace Toolbox
         {
             ToolStatus.Ready => "Sẵn sàng",
             ToolStatus.NotInstalled => "Chưa cài trên máy này",
+            ToolStatus.CommandMissing => "Không thấy " + Program + " trên PATH",
             _ => "Không tìm thấy file",
         };
 
-        public string Warning => Exists ? null
-            : _canInstall ? "Chưa cài trên máy này — bấm Cài đặt để chạy bộ cài kèm theo"
+        public string Warning => CommandMissing ? $"Máy này chưa có {Program} (không thấy trên PATH). Cài rồi mở lại Toolbox, hoặc sửa tool để trỏ tới file chạy."
+            : Exists ? null
+            : _canInstall ? "Chưa cài trên máy này. Bấm Cài đặt để chạy bộ cài kèm theo."
             : "Không tìm thấy: " + Tool.ResolvedPath;
 
-        public Visibility WarningVisibility => Exists ? Visibility.Collapsed : Visibility.Visible;
+        public Visibility WarningVisibility => Warning == null ? Visibility.Collapsed : Visibility.Visible;
+
+        /// <summary>
+        /// Dòng phụ dưới tên: mô tả nếu có; không thì nói tool chạy gì (lệnh, file, nguồn lệnh trong dự án), để dòng không có khoảng trống vô nghĩa.
+        /// </summary>
+        public string Subtitle
+        {
+            get
+            {
+                if (!string.IsNullOrWhiteSpace(Tool.Description))
+                    return Tool.Description;
+                if (Tool.IsSourceOnly)
+                    return "Đọc lệnh từ dự án" + (Tool.SuffixSource?.File is string f && f.Length > 0 ? " (" + f + ")" : "");
+                if (Tool.IsCommand)
+                    return "Lệnh " + Tool.Command;
+                var path = Tool.ResolvedPath;
+                return string.IsNullOrWhiteSpace(path) ? null : Path.GetFileName(path.TrimEnd('\\', '/'));
+            }
+        }
+
+        /// <summary>Dòng phụ là mô tả do người dùng viết (chữ thường) hay Toolbox tự suy ra (chữ mờ hơn).</summary>
+        public bool SubtitleIsDescription => !string.IsNullOrWhiteSpace(Tool.Description);
+
+        /// <summary>Tool lệnh không có thư mục riêng: chương trình có trên PATH không. Gọi ở luồng nền như <see cref="Probe"/>.</summary>
+        public static bool CommandFound(ToolEntry tool)
+        {
+            if (!tool.IsCommand || !string.IsNullOrWhiteSpace(tool.Path))
+                return true;
+            var program = Core.Workspaces.Readiness.FirstToken(tool.Command);
+            return program == null || Core.Workspaces.Readiness.OnPath(program);
+        }
 
         public bool CanInstall => _canInstall;
 
@@ -169,9 +219,10 @@ namespace Toolbox
         }
 
         /// <summary>Nhận kết quả kiểm file. Trả về true nếu thứ đang hiện trên dòng đổi.</summary>
-        public bool ApplyProbe(bool exists, bool canInstall)
+        public bool ApplyProbe(bool exists, bool canInstall, bool commandFound = true)
         {
-            var changed = exists != Exists || canInstall != _canInstall;
+            var changed = exists != Exists || canInstall != _canInstall || _commandMissing == commandFound;
+            _commandMissing = !commandFound;
             var appeared = exists && _exists == false;
             _exists = exists;
             _canInstall = canInstall;

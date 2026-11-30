@@ -26,11 +26,26 @@
             <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="2,6">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{Binding ActionText}" Click="OnPrimary" Tag="{Binding}"
-                            MinWidth="64" VerticalAlignment="Center" Margin="10,0,0,0" AutomationProperties.Name="{Binding Title, StringFormat=Chạy {0}}" />
+                            MinWidth="64" VerticalAlignment="Center" Margin="10,0,0,0" AutomationProperties.Name="{Binding Title, StringFormat=Chạy {0}}"
+                            Visibility="{Binding ReadyVisibility}" />
+                    <!-- Lệnh chưa chạy được: nút chính dẫn tới chỗ sửa, "Vẫn chạy" cho khi Toolbox đoán sai PATH. -->
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Vẫn chạy" Click="OnPrimary" Tag="{Binding}"
+                            VerticalAlignment="Center" Margin="6,0,0,0" Visibility="{Binding BlockVisibility}"
+                            ToolTip="Toolbox chỉ kiểm theo PATH và thư mục nó thấy, có thể sai. Bấm để chạy thử." />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="Cách sửa" Click="OnFixCommand" Tag="{Binding}"
+                            VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding BlockVisibility}"
+                            AutomationProperties.Name="{Binding Title, StringFormat=Cách sửa {0}}" ToolTip="Mở workspace, dòng lệnh này có nút sửa" />
+                    <Border DockPanel.Dock="Left" Width="3" CornerRadius="1.5" Margin="-2,1,9,1" Background="{DynamicResource WarnLine}"
+                            Visibility="{Binding BlockVisibility}" />
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Foreground="{DynamicResource Ink}" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{Binding Detail}" ToolTip="{Binding Detail}" FontFamily="Consolas" FontSize="12"
                                    Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0" Visibility="{Binding BlockVisibility}">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" FontSize="12" Foreground="{DynamicResource WarnInk}"
+                                       VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="{Binding BlockText}" FontSize="12" Foreground="{DynamicResource WarnInk}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
                     </StackPanel>
                 </DockPanel>
             </Border>

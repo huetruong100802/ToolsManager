@@ -26,6 +26,8 @@ namespace Toolbox.Views
             new ShortcutInfo("Ctrl+K", "Tìm và chạy mọi thứ (profile, workflow, tool, workspace)"),
             new ShortcutInfo("Ctrl+F", "Tìm trong trang hiện tại (Thư viện)"),
             new ShortcutInfo("Ctrl+1 … 4", "Trang chủ, Thư viện, Tác vụ, Agent"),
+            new ShortcutInfo("Ctrl+= / Ctrl+-", "Phóng to, thu nhỏ giao diện"),
+            new ShortcutInfo("Ctrl+0", "Cỡ giao diện tự động theo bề rộng cửa sổ"),
             new ShortcutInfo("Ctrl+Tab", "Tab kế tiếp trong workspace (Ctrl+Shift+Tab: tab trước)"),
             new ShortcutInfo("F5", "Chạy mục đang chọn (dòng đang có con trỏ bàn phím)"),
             new ShortcutInfo("Shift+F5", "Dừng mục đang chọn"),

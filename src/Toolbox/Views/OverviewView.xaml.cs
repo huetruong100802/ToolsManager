@@ -33,6 +33,12 @@ namespace Toolbox.Views
         public Visibility SecondaryVisibility => string.IsNullOrEmpty(Item.SecondaryText) ? Visibility.Collapsed : Visibility.Visible;
         public Brush GlyphBrush => (Brush)Application.Current.FindResource(BrushKey);
 
+        /// <summary>Lệnh chưa chạy được trên máy này: câu lý do ngắn (như dòng lệnh ở tab Chạy); null nếu chạy được.</summary>
+        public string BlockText => ReadinessText.Describe(Item.BlockReason);
+        public bool IsBlocked => Item.BlockReason != null;
+        public Visibility BlockVisibility => IsBlocked ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility ReadyVisibility => IsBlocked ? Visibility.Collapsed : Visibility.Visible;
+
         public string Detail
         {
             get => _detail;
@@ -46,7 +52,7 @@ namespace Toolbox.Views
         }
 
         /// <summary>Khoá nhận diện dòng giữa hai lần dựng (không gồm phần chi tiết đổi theo thời gian).</summary>
-        public string Key => string.Join("|", Item.Target, Item.Title, Item.ActionText, Item.WorkspaceId, Item.ToolId, Item.Task?.Id);
+        public string Key => string.Join("|", Item.Target, Item.Title, Item.ActionText, Item.WorkspaceId, Item.ToolId, Item.Task?.Id, Item.BlockReason);
 
         public void Update(HomeItem fresh)
         {
@@ -203,6 +209,13 @@ namespace Toolbox.Views
         private void OnPrimary(object sender, RoutedEventArgs e) => Activate(sender, false);
 
         private void OnSecondary(object sender, RoutedEventArgs e) => Activate(sender, true);
+
+        /// <summary>Lệnh bị chặn trên thẻ workspace: mở workspace, nơi dòng lệnh có nút sửa đúng việc.</summary>
+        private void OnFixCommand(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.Tag is HomeRow row)
+                ItemActivated?.Invoke(new HomeItem { Target = HomeTarget.Workspace, WorkspaceId = row.Item.WorkspaceId, Title = row.Title }, false);
+        }
 
         private void Activate(object sender, bool secondary)
         {

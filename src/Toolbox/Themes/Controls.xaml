@@ -339,7 +339,7 @@
         <Style TargetType="ListBoxItem">
             <Setter Property="Foreground" Value="{DynamicResource Ink}" />
             <Setter Property="Margin" Value="0,0,0,6" />
-            <Setter Property="Padding" Value="16,11" />
+            <Setter Property="Padding" Value="16,9" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -500,10 +500,21 @@
         </Style>
 
         <!-- Mục trên rail trái (Thư viện, workspace): RadioButton để chỉ một mục sáng tại một thời điểm. -->
+        <!-- Viền focus bo góc, chỉ hiện khi di chuyển bằng bàn phím (WPF không vẽ FocusVisualStyle khi bấm chuột). -->
+        <Style x:Key="RoundFocus">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Border CornerRadius="8" BorderThickness="1.5" BorderBrush="{DynamicResource Accent}" Margin="-1" SnapsToDevicePixels="True" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="RailItem" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource Ink}" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource RoundFocus}" />
             <Setter Property="Margin" Value="0,0,0,2" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -518,10 +529,6 @@
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoft}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

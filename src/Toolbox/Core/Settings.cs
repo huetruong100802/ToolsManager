@@ -34,6 +34,10 @@ namespace Toolbox.Core
         [DataMember(Name = "theme", EmitDefaultValue = false)]
         public string Theme { get; set; }
 
+        /// <summary>Cỡ giao diện cố định (1 = 100%); 0 hoặc không có là Tự động theo bề rộng cửa sổ (<see cref="Ui.UiScale"/>).</summary>
+        [DataMember(Name = "uiScale", EmitDefaultValue = false)]
+        public double UiScale { get; set; }
+
         /// <summary>Lệnh gọi CLI agent ở chế độ không tương tác, prompt đưa qua stdin. Trống = <see cref="Agents.AgentRunner.DefaultCommand"/>.</summary>
         [DataMember(Name = "agentCommand", EmitDefaultValue = false)]
         public string AgentCommand { get; set; }
