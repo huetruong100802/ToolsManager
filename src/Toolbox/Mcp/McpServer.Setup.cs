@@ -151,10 +151,19 @@ namespace Toolbox.Mcp
             Tool("delete_custom", "Xoá lệnh riêng. Từ chối nếu bộ chạy còn dùng.",
                 Props(("id", "string", "Id lệnh riêng.")), "id"),
             Tool("create_stack", "Tạo bộ chạy: các bước theo thứ tự. Mỗi bước: kind (loại tool, hoặc custom), action (id lệnh; khi kind=custom là id lệnh riêng), "
-                    + "variant, profile, wait (none|port|exit), port. Bước hỏng thì từ chối cả bộ.",
-                Props(("label", "string", "Tên bộ chạy."), ("steps", "array", "Các bước, mỗi bước là object như mô tả ở trên.")), "label", "steps"),
+                    + "variant, profile, wait (none|port|exit|log), port, waitLog (chuỗi cần thấy trong output khi wait=log, không phân biệt hoa thường), "
+                    + "timeout (hạn chờ, giây; bỏ trống = cổng và log 120 giây, exit không hạn). "
+                    + "Chạy theo phụ thuộc: đặt graph=true hoặc cho bước id (a-z, 0-9, _, -) và needs (mảng id các bước đứng TRƯỚC phải xong trước); "
+                    + "bước không có needs bắt đầu ngay, các bước sẵn sàng chạy song song, không dùng group. "
+                    + "Truyền giá trị: exports (mảng tên biến) ở bước tạo ra giá trị; lệnh của bước in dòng ::toolbox-set-env::TÊN=GIÁ_TRỊ, các bước sau nhận TÊN làm biến môi trường "
+                    + "(giá trị không chứa & | < > ^ \" %; không dùng cho secret). Bước hỏng thì từ chối cả bộ.",
+                Props(("label", "string", "Tên bộ chạy."), ("steps", "array", "Các bước, mỗi bước là object như mô tả ở trên."),
+                    ("graph", "boolean", "Chạy theo phụ thuộc (needs)."),
+                    ("onFail", "string", "keep (mặc định, giữ các tác vụ đã bật để xem log) hoặc stop (khi workflow lỗi thì dừng các tác vụ do lần chạy này bật).")), "label", "steps"),
             Tool("update_stack", "Sửa tên hoặc các bước của bộ chạy. Truyền steps thì thay toàn bộ các bước.",
-                Props(("id", "string", "Id bộ chạy."), ("label", "string", "Tên mới."), ("steps", "array", "Các bước mới (thay toàn bộ).")), "id"),
+                Props(("id", "string", "Id bộ chạy."), ("label", "string", "Tên mới."), ("steps", "array", "Các bước mới (thay toàn bộ)."),
+                    ("graph", "boolean", "Bật hoặc tắt chạy theo phụ thuộc; bỏ trống là giữ nguyên."),
+                    ("onFail", "string", "keep hoặc stop; bỏ trống là giữ nguyên.")), "id"),
             Tool("delete_stack", "Xoá bộ chạy.",
                 Props(("id", "string", "Id bộ chạy.")), "id"),
             Tool("set_worktree", "Cấu hình worktree: file local đưa vào (files) và lệnh cài đặt (command). Truyền files=[] hoặc command=\"\" để xoá.",
@@ -234,11 +243,18 @@ namespace Toolbox.Mcp
                 {
                     ["id"] = s.Id,
                     ["label"] = s.Label,
+                    ["graph"] = StackPlan.IsGraph(s),
+                    ["onFail"] = s.OnFail ?? OnFailKind.Keep,
                     ["steps"] = StackResolver.ResolveAll(workspace, s).Select(r => (object)new Dictionary<string, object>
                     {
                         ["index"] = r.Index + 1,
                         ["label"] = r.Label,
                         ["wait"] = r.Wait,
+                        ["waitLog"] = r.Step.WaitLog ?? "",
+                        ["timeout"] = r.Step.TimeoutSec,
+                        ["id"] = r.Step.Id ?? "",
+                        ["needs"] = (r.Step.Needs ?? new List<string>()).ToArray(),
+                        ["exports"] = (r.Step.Exports ?? new List<string>()).ToArray(),
                         ["group"] = r.Group,
                         ["problem"] = r.Problem ?? "",
                     }).ToArray(),
@@ -613,12 +629,12 @@ namespace Toolbox.Mcp
                     return Write(ws => WorkspaceEditor.DeleteCustom(ws, GetString(a, "id")), () => $"Đã xoá lệnh riêng {GetString(a, "id")}.");
                 case "create_stack":
                 {
-                    var stack = new StackDef { Label = GetString(a, "label"), Steps = ParseSteps(a) ?? new List<StackStep>() };
+                    var stack = new StackDef { Label = GetString(a, "label"), Steps = ParseSteps(a) ?? new List<StackStep>(), Graph = BoolArg(a, "graph") ?? false, OnFail = NormalizedOnFail(GetString(a, "onFail")) };
                     return Write(ws => WorkspaceEditor.CreateStack(ws, stack),
                         () => $"Đã tạo bộ chạy \"{stack.Label}\" (id {stack.Id}).");
                 }
                 case "update_stack":
-                    return Write(ws => WorkspaceEditor.UpdateStack(ws, GetString(a, "id"), GetString(a, "label"), ParseSteps(a)),
+                    return Write(ws => WorkspaceEditor.UpdateStack(ws, GetString(a, "id"), GetString(a, "label"), ParseSteps(a), BoolArg(a, "graph"), GetString(a, "onFail")),
                         () => $"Đã cập nhật bộ chạy {GetString(a, "id")}.");
                 case "delete_stack":
                     return Write(ws => WorkspaceEditor.DeleteStack(ws, GetString(a, "id")), () => $"Đã xoá bộ chạy {GetString(a, "id")}.");
@@ -675,10 +691,19 @@ namespace Toolbox.Mcp
                     Wait = GetString(d, "wait"),
                     Port = IntArg(d, "port"),
                     Group = IntArg(d, "group"),
+                    WaitLog = GetString(d, "waitLog"),
+                    TimeoutSec = IntArg(d, "timeout"),
+                    Id = GetString(d, "id"),
+                    Needs = (GetStrings(d, "needs") ?? new List<string>()).ToList(),
+                    Exports = (GetStrings(d, "exports") ?? new List<string>()).ToList(),
                 });
             }
             return steps;
         }
+
+        /// <summary>onFail của lời gọi tạo bộ chạy: rỗng thì mặc định (null); giá trị lạ để bộ kiểm báo lỗi.</summary>
+        private static string NormalizedOnFail(string value) =>
+            string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
 
         private static bool? BoolArg(Dictionary<string, object> a, string key) =>
             a.TryGetValue(key, out var value) && value is bool b ? (bool?)b : null;

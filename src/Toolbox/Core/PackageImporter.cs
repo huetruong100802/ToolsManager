@@ -225,11 +225,7 @@ namespace Toolbox.Core
                 var steps = new List<StackStep>();
                 foreach (var step in src.Steps)
                 {
-                    var copy = new StackStep
-                    {
-                        Kind = step.Kind, ActionId = step.ActionId, VariantId = step.VariantId, ProfileId = step.ProfileId,
-                        Wait = step.Wait, Port = step.Port, Group = step.Group,
-                    };
+                    var copy = step.Clone();
                     var legacyTool = ProfileKind.IsLibrary(copy.Kind);
                     if (!string.IsNullOrEmpty(copy.ProfileId))
                     {
@@ -269,7 +265,11 @@ namespace Toolbox.Core
                 if (existing != null && itemConflict != ConflictResolution.KeepBoth)
                 {
                     if (itemConflict == ConflictResolution.Replace)
+                    {
                         existing.Steps = steps;
+                        existing.Graph = src.Graph;
+                        existing.OnFail = src.OnFail;
+                    }
                     continue;
                 }
                 ws.Stacks.Add(new StackDef
@@ -277,6 +277,8 @@ namespace Toolbox.Core
                     Id = NewId(ws.Stacks.Select(s => s.Id)),
                     Label = UniqueLabel(src.Label, ws.Stacks.Select(s => s.Label)),
                     Steps = steps,
+                    Graph = src.Graph,
+                    OnFail = src.OnFail,
                 });
                 result.StacksAdded++;
             }

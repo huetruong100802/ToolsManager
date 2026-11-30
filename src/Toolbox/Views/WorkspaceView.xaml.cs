@@ -1431,6 +1431,12 @@ namespace Toolbox.Views
             var index = _workspace.Stacks.IndexOf(row.Stack);
             if (index < 0)
                 return;
+            // Sơ đồ chỉ vẽ được đợt tuần tự và song song; workflow chạy theo phụ thuộc sửa bằng form (ADR-009 D8).
+            if (StackPlan.IsGraph(row.Stack))
+            {
+                OnEditStack(sender, e);
+                return;
+            }
             var edited = StackDiagram.ShowDialog(Host, _workspace, row.Stack);
             if (edited == null)
                 return;

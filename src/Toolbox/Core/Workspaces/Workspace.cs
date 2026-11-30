@@ -14,6 +14,8 @@ namespace Toolbox.Core.Workspaces
         public const string Port = "port";
         /// <summary>Chờ tiến trình thoát với mã 0.</summary>
         public const string Exit = "exit";
+        /// <summary>Chờ một dòng output chứa chuỗi cho trước (<see cref="StackStep.WaitLog"/>).</summary>
+        public const string Log = "log";
     }
 
     /// <summary>Tool từ catalog được gắn vào workspace. Lệnh lấy từ <c>ToolCatalog</c>, không lưu lại ở đây.</summary>
@@ -164,6 +166,20 @@ namespace Toolbox.Core.Workspaces
         }
     }
 
+    /// <summary>Giá trị của <see cref="StackDef.OnFail"/>.</summary>
+    public static class OnFailKind
+    {
+        /// <summary>Giữ các tác vụ đã bật chạy tiếp để xem log (mặc định).</summary>
+        public const string Keep = "keep";
+        /// <summary>Dừng mọi tác vụ do lần chạy này bật (không đụng tác vụ dùng lại từ trước).</summary>
+        public const string Stop = "stop";
+
+        public static bool IsStop(string value) => string.Equals(value?.Trim(), Stop, System.StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsValid(string value) =>
+            string.IsNullOrWhiteSpace(value) || IsStop(value) || string.Equals(value.Trim(), Keep, System.StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Kind đặc biệt của profile/bước: custom (lệnh riêng); library chỉ còn để đọc dữ liệu cũ (migration, gói cũ). Kind khác là toolId.</summary>
     public static class ProfileKind
     {
@@ -213,6 +229,66 @@ namespace Toolbox.Core.Workspaces
         [DataMember(Name = "group", Order = 6, EmitDefaultValue = false)]
         public int Group { get; set; }
 
+        /// <summary>Chuỗi cần thấy trong output khi <see cref="Wait"/> là log (không phân biệt hoa thường).</summary>
+        [DataMember(Name = "waitLog", Order = 7, EmitDefaultValue = false)]
+        public string WaitLog { get; set; }
+
+        /// <summary>Hạn chờ của bước, giây; 0 = mặc định (cổng và log 120 giây, thoát không hạn). Tối đa <see cref="MaxTimeoutSec"/>.</summary>
+        [DataMember(Name = "timeout", Order = 8, EmitDefaultValue = false)]
+        public int TimeoutSec { get; set; }
+
+        public const int MaxTimeoutSec = 86400;
+
+        /// <summary>Id của bước trong workflow (a-z, 0-9, _, -; tối đa 40 ký tự); chỉ cần khi bước khác trỏ tới bằng <see cref="Needs"/>.</summary>
+        [DataMember(Name = "id", Order = 9, EmitDefaultValue = false)]
+        public string Id { get; set; }
+
+        /// <summary>
+        /// Id các bước phải đạt điều kiện chờ trước khi bước này bắt đầu (workflow chạy theo phụ thuộc, ADR-009 D3).
+        /// Chỉ được trỏ tới bước đứng trước trong danh sách. Rỗng: bước bắt đầu ngay khi workflow chạy (chế độ đồ thị) hoặc theo đợt (chế độ cũ).
+        /// </summary>
+        [IgnoreDataMember]
+        public List<string> Needs { get; set; } = new List<string>();
+
+        /// <summary>Dạng ghi/đọc JSON của <see cref="Needs"/>: null khi rỗng để file của người không dùng phụ thuộc không đổi.</summary>
+        [DataMember(Name = "needs", Order = 10, EmitDefaultValue = false)]
+        private List<string> NeedsJson
+        {
+            get => Needs == null || Needs.Count == 0 ? null : Needs;
+            set => Needs = value ?? new List<string>();
+        }
+
+        /// <summary>
+        /// Tên biến mà bước này xuất cho các bước chạy sau (ADR-009 D5): dòng output <c>::toolbox-set-env::TÊN=GIÁ_TRỊ</c> với TÊN trong danh sách
+        /// này được giữ lại và đưa vào môi trường của các bước sau. Bước chỉ xong khi đã xuất đủ.
+        /// </summary>
+        [IgnoreDataMember]
+        public List<string> Exports { get; set; } = new List<string>();
+
+        /// <summary>Dạng ghi/đọc JSON của <see cref="Exports"/>: null khi rỗng.</summary>
+        [DataMember(Name = "exports", Order = 11, EmitDefaultValue = false)]
+        private List<string> ExportsJson
+        {
+            get => Exports == null || Exports.Count == 0 ? null : Exports;
+            set => Exports = value ?? new List<string>();
+        }
+
+        [OnDeserialized]
+        private void OnDeserialized(StreamingContext context)
+        {
+            if (Needs == null) Needs = new List<string>();
+            if (Exports == null) Exports = new List<string>();
+        }
+
+        /// <summary>Bản sao mọi trường được lưu (không gồm <see cref="Answers"/>, <see cref="RunGroupId"/>); nơi chép bước nên dùng hàm này để không sót trường mới.</summary>
+        public StackStep Clone() => new StackStep
+        {
+            Kind = Kind, ActionId = ActionId, VariantId = VariantId, ProfileId = ProfileId,
+            Wait = Wait, Port = Port, Group = Group, WaitLog = WaitLog, TimeoutSec = TimeoutSec,
+            Id = Id, Needs = Needs == null ? new List<string>() : new List<string>(Needs),
+            Exports = Exports == null ? new List<string>() : new List<string>(Exports),
+        };
+
         /// <summary>
         /// Giá trị cho các cặp "hỏi lúc chạy" của profile (theo thứ tự), do người chạy nhập. Chỉ sống trong lần chạy này, không lưu.
         /// </summary>
@@ -239,6 +315,19 @@ namespace Toolbox.Core.Workspaces
 
         [DataMember(Name = "steps", Order = 2)]
         public List<StackStep> Steps { get; set; } = new List<StackStep>();
+
+        /// <summary>
+        /// Chạy theo phụ thuộc (ADR-009 D3): mỗi bước bắt đầu khi mọi bước trong <see cref="StackStep.Needs"/> đã đạt điều kiện chờ.
+        /// Workflow có bước nào có Needs cũng chạy theo phụ thuộc, dù cờ này tắt (xem <see cref="StackPlan.IsGraph(StackDef)"/>).
+        /// </summary>
+        [DataMember(Name = "graph", Order = 3, EmitDefaultValue = false)]
+        public bool Graph { get; set; }
+
+        /// <summary>
+        /// Việc làm với các tác vụ do lần chạy bật khi workflow kết thúc ở trạng thái lỗi (<see cref="OnFailKind"/>); null = giữ (mặc định, để xem log).
+        /// </summary>
+        [DataMember(Name = "onFail", Order = 4, EmitDefaultValue = false)]
+        public string OnFail { get; set; }
 
         [OnDeserialized]
         private void OnDeserialized(StreamingContext context)

@@ -316,7 +316,7 @@ namespace Toolbox.Core.Workspaces
             return null;
         }
 
-        public static string UpdateStack(Workspace ws, string id, string label, List<StackStep> steps)
+        public static string UpdateStack(Workspace ws, string id, string label, List<StackStep> steps, bool? graph = null, string onFail = null)
         {
             var current = ws.Stacks.Find(s => Same(s.Id, id));
             if (current == null)
@@ -326,12 +326,17 @@ namespace Toolbox.Core.Workspaces
                 Id = current.Id,
                 Label = IsBlank(label) ? current.Label : label,
                 Steps = steps ?? new List<StackStep>(current.Steps),
+                Graph = graph ?? current.Graph,
+                // null: giữ nguyên; chuỗi rỗng: về mặc định (giữ tác vụ).
+                OnFail = onFail == null ? current.OnFail : (string.IsNullOrWhiteSpace(onFail) ? null : onFail.Trim().ToLowerInvariant()),
             };
             var problem = CheckStack(ws, copy);
             if (problem != null)
                 return problem;
             current.Label = copy.Label;
             current.Steps = copy.Steps;
+            current.Graph = copy.Graph;
+            current.OnFail = copy.OnFail;
             return null;
         }
 
@@ -349,7 +354,7 @@ namespace Toolbox.Core.Workspaces
         {
             if (stack.Steps == null || stack.Steps.Count == 0)
                 return "Bộ chạy cần ít nhất một bước.";
-            var groupProblem = StackPlan.Validate(stack.Steps);
+            var groupProblem = StackPlan.Validate(stack);
             if (groupProblem != null)
                 return groupProblem;
             foreach (var resolved in StackResolver.ResolveAll(ws, stack))

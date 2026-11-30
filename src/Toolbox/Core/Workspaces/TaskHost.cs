@@ -166,6 +166,9 @@ namespace Toolbox.Core.Workspaces
         /// <summary>Có dòng output mới.</summary>
         public event Action<TaskInfo> LineAdded;
 
+        /// <summary>Có dòng output mới, kèm nội dung (đã bỏ mã màu ANSI và che secret). Bắn từ luồng đọc output.</summary>
+        public event Action<TaskInfo, string> LineReceived;
+
         public IReadOnlyList<TaskInfo> Snapshot() { lock (_sync) return _tasks.ToArray(); }
 
         public IReadOnlyList<TaskInfo> Running() => Snapshot().Where(t => t.IsRunning).ToList();
@@ -340,6 +343,7 @@ namespace Toolbox.Core.Workspaces
             var line = Mask(info.Spec, Ansi.Replace(raw, ""));
             info.AddLine(line, MaxLines);
             WriteLog(log, line);
+            LineReceived?.Invoke(info, line);
 
             var found = false;
             if (!info.Port.HasValue)

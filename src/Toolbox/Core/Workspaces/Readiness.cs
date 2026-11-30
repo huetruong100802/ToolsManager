@@ -163,6 +163,14 @@ namespace Toolbox.Core.Workspaces
                     }
                     foreach (var stack in workspace.Stacks)
                     {
+                        var planProblem = StackPlan.Validate(stack);
+                        if (planProblem != null)
+                            issues.Add(new ReadinessIssue
+                            {
+                                Level = ReadinessLevel.Warning, Title = $"Workflow \"{stack.Label}\" cấu hình sai",
+                                Detail = planProblem, Fix = ReadinessFix.OpenWorkflow, FixText = "Mở workflow", TargetId = stack.Id,
+                                Code = ReadinessCodes.Of(ReadinessCodes.BrokenWorkflow, stack.Id),
+                            });
                         var broken = StackResolver.ResolveAll(workspace, stack, library)
                             .Where(r => r.IsBroken && !CoveredAbove(workspace, r, missing, secretGroups)).ToList();
                         if (broken.Count > 0)

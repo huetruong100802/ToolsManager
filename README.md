@@ -152,6 +152,18 @@ Tab **Workflow** gom nhiều lệnh thành một chuỗi, ví dụ bật API, ch
 
 ![Trang chủ: ba bước làm quen, thẻ từng workspace kèm lệnh chạy được](docs/images/overview.png)
 
+#### Workflow nâng cao (workflow v2)
+
+Thiết kế ở [ADR-009](docs/architecture/ADR/ADR-009-workflow-v2.md), kế hoạch ở [docs/plan-workflow-v2.md](docs/plan-workflow-v2.md). Workflow cũ không đổi gì; các tính năng dưới đây là tuỳ chọn, đặt trong **Sửa dạng danh sách** (menu ⋯ của workflow).
+
+- **Chờ dòng log:** bước chọn *Chờ dòng log*, điền chuỗi cần thấy (so khớp chứa, không phân biệt hoa thường). Thấy dòng đó thì bước xong. Dùng cho dịch vụ không mở cổng.
+- **Hạn chờ riêng** (giây, tối đa 86400) cho từng bước; quá hạn thì bước lỗi.
+- **Chạy theo phụ thuộc:** bật ô *Chạy theo phụ thuộc*, mỗi bước ghi số các bước nó phải chờ ở ô *Chạy sau bước* (chỉ trỏ tới bước đứng trước). Bước để trống chạy ngay, nên các nhánh độc lập chạy song song. Workflow bật chế độ này sửa bằng dạng danh sách, không sửa bằng sơ đồ.
+- **Truyền giá trị giữa bước:** ô *Xuất biến* khai tên biến (vd `API_URL`). Tác vụ in một dòng `::toolbox-set-env::API_URL=http://localhost:5000` thì các bước chạy sau nhận `%API_URL%`. Tên chưa khai báo bị bỏ qua. Giá trị không được chứa `& | < > ^ " %`, ký tự điều khiển, và dài tối đa 1024 ký tự; vi phạm thì bước lỗi. Nhóm biến thắng khi trùng tên. **Không dùng để truyền secret**: giá trị nằm trong log và trong danh sách tiến trình.
+- **Khi workflow lỗi:** *Giữ các tác vụ đã bật để xem log* (mặc định) hoặc *Dừng các tác vụ do lần chạy này bật*. Lần chạy bị người dùng dừng, và tác vụ có sẵn từ trước, không bị đụng.
+- **Chia sẻ:** gói `.toolbox` và nhập vào workspace mang đủ các trường trên.
+- **MCP:** vẫn 12 công cụ. `save type=stack` nhận `graph`, `onFail` và mỗi bước nhận `waitLog`, `timeout`, `id`, `needs`, `exports`; `get type=stack` trả lại các trường đó, `run_status` hiện biến đã xuất.
+
 Tab **Chạy** là tab đầu của mỗi workspace: các workflow hiện kèm các bước, bên dưới là mọi profile (tìm theo tên). Workspace nhiều tool và profile thì không phải mở từng tab tool để tìm lệnh cần chạy.
 
 ![Tab Chạy: lệnh nhóm theo tool, mỗi dòng có Chạy, ghim và menu …](docs/images/workspace-run.png)
@@ -275,7 +287,7 @@ Quy tắc chọn kiểu lưu và chế độ đóng gói khi `register_tool` n�
 | `list_setup` | Xem cấu hình chạy của workspace: tool và lệnh (action, biến thể, tham số), profile, workflow, lệnh riêng. |
 | `run_profile` | Chạy một profile đã đặt tên, đúng tham số đã lưu. `waitReady=true`: chờ cổng của profile nghe được rồi mới báo xong. |
 | `run_custom` | Chạy một lệnh riêng của workspace. Muốn chờ cổng thì truyền port và `waitReady=true`. |
-| `run_stack` | Chạy một workflow: các bước theo thứ tự, mỗi bước chờ theo cấu hình của bước (cổng hoặc thoát). |
+| `run_stack` | Chạy một workflow: các bước theo thứ tự (hoặc theo `needs` nếu workflow bật `graph`), mỗi bước chờ theo cấu hình của bước (cổng, thoát hoặc dòng log). |
 | `run_action` | Chạy một lệnh của tool trong workspace với tham số tuỳ ý, không cần profile. |
 | `run_status` | Trạng thái một lần chạy hoặc một tác vụ: running, done, failed, stopped, exitCode, cổng và vài dòng log gần nhất. |
 | `run_stop` | Dừng một lần chạy, hoặc một tác vụ do phiên MCP này khởi chạy. Tác vụ của phiên cũng dừng khi phiên kết thúc. |
@@ -406,6 +418,11 @@ Có một project duy nhất để build ra đúng một file exe, và test tham
   - Thư mục chưa đăng ký chỉ xem được: phiên toàn máy không có `run`, và `run` từ chối id `detected:…`. Agent của một workspace chỉ xem được thư mục bên trong workspace đó.
   - Profile hỏi giá trị lúc chạy được kiểm với giá trị tạm, nên tham số sai kiểu (ví dụ cổng) chỉ lộ ra khi chạy thật.
 - **Đợt sửa giao diện 2026-11-30** (nhánh `feature/run-tab-readiness`): tab **Chạy** nhóm lệnh theo việc (hoặc theo tool), mỗi lệnh bị chặn tự báo lý do và có nút sửa ngay trên dòng; ô Chưa sẵn sàng thu gọn còn một dòng. Thẻ workspace trên **Trang chủ** báo lệnh bị chặn giống vậy. **Thư viện** báo tool lệnh không có trên PATH và hiện lệnh hoặc tên file khi tool không có mô tả. **Tác vụ** và **Agent** có trạng thái trống kèm nút. Ba nút cài đặt ở thanh trái gom thành menu **Cài đặt**. **Cỡ chữ** phóng cả cửa sổ: tự động theo bề rộng (100% ở 1180, tối đa 140%), hoặc cố định 100–150% (Ctrl+= / Ctrl+- / Ctrl+0). Mới kiểm bằng test tự động và ảnh chụp `tools/shoot.ps1`; chưa ai bấm tay các nút mới (sửa trên dòng, Vẫn chạy, Theo tool, Chỉ lệnh chưa chạy được, menu Cài đặt). Menu chuột phải và tooltip không phóng theo cỡ chữ. Kiểm PATH chỉ theo PATH của chính Toolbox, nên lệnh có trong PATH của terminal khác vẫn có thể bị báo thiếu (vì vậy luôn có nút **Vẫn chạy**).
+- **Workflow v2** (`docs/plan-workflow-v2.md`, ADR-009): logic chạy, kiểm tra, MCP, chia sẻ gói có test tự động (xUnit, gồm các test chạy tiến trình thật). Form sửa workflow đã được mở bằng UI Automation trên GUI thật (dữ liệu tạm): hiện đủ các ô mới, bật tắt *Chạy theo phụ thuộc* giữ nguyên số bước, bấm Chạy rồi Dừng. Người dùng **chưa tự bấm thử**; chưa thử tay với workflow nhiều nhánh lớn, và chưa thử với agent thật. Giới hạn:
+  - Sơ đồ không vẽ được phụ thuộc: workflow bật `graph` chỉ sửa bằng form. Không có `dependsOn` ở mức profile.
+  - Không có chuyển giá trị bằng tên nhóm secret; `exports` chỉ truyền chuỗi thường qua `%TÊN%`, nên không dùng cho secret.
+  - Không giám sát sau khi chạy xong: dịch vụ chết sau đó không kích hoạt gì. `onFail=stop` chỉ áp dụng lúc workflow kết thúc lỗi.
+  - Bản cũ của Toolbox mở file `workspaces.json` có trường mới sẽ lặng lẽ bỏ qua và ghi mất khi lưu lại.
 - Luồng gói `setup` → nhập → **Cài đặt** chưa được kiểm thử tay trên GUI. Kết nối Claude Code đã thử với CLI thật ở scope `local`, chưa thử scope `user`.
 
 Tiến độ chi tiết và các bước đã xong nằm ở [docs/design.md](docs/design.md#7-tiến-độ).
