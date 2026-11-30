@@ -20,6 +20,10 @@ namespace Toolbox.Core.Workspaces
         OpenProfile,
         /// <summary>Mở workflow có bước hỏng.</summary>
         OpenWorkflow,
+        /// <summary>Gắn một tool có sẵn (hoặc đăng ký mới) thay cho tool máy này chưa có; mọi chỗ dùng trỏ sang tool đó.</summary>
+        AttachTool,
+        /// <summary>Mở nhóm biến ở tab Biến để nhập secret còn thiếu.</summary>
+        EnterVariables,
     }
 
     public enum ReadinessLevel { Warning, Error }
@@ -95,21 +99,48 @@ namespace Toolbox.Core.Workspaces
                     Code = ReadinessCodes.MissingWorkspace,
                 });
 
+            // Tool workspace cần mà thư viện máy này chưa có: một dòng cho mỗi tool, kể luôn những chỗ dùng nó,
+            // thay vì để từng profile và workflow tự báo hỏng với nút sửa không giải quyết được gì.
+            var missing = library == null ? new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase) : MissingTools(workspace, library);
+            foreach (var pair in missing)
+            {
+                var name = workspace.LibraryBindings?.Find(b => string.Equals(b.ToolId, pair.Key, StringComparison.OrdinalIgnoreCase))?.Name;
+                var detail = "Workspace dùng tool này nhưng thư viện của máy này chưa có, thường gặp khi nhận gói hoặc đổi máy. "
+                             + "Gắn một tool có sẵn trong thư viện hoặc đăng ký tool mới, mọi chỗ dùng sẽ trỏ sang tool đó.";
+                if (pair.Value.Count > 0)
+                    detail += " Đang dùng ở: " + string.Join(", ", pair.Value) + ".";
+                issues.Add(new ReadinessIssue
+                {
+                    Level = ReadinessLevel.Error, Title = $"Máy này chưa có tool \"{(string.IsNullOrWhiteSpace(name) ? pair.Key : name)}\"",
+                    Detail = detail, Fix = ReadinessFix.AttachTool, FixText = "Gắn tool…", TargetId = pair.Key,
+                    Code = ReadinessCodes.Of(ReadinessCodes.MissingTool, pair.Key),
+                });
+            }
+
             foreach (var binding in workspace.Bindings)
             {
                 var tool = library?.Find(binding.ToolId);
-                if (tool == null)
-                {
-                    issues.Add(new ReadinessIssue
-                    {
-                        Level = ReadinessLevel.Error, Title = $"Tool \"{binding.ToolId}\" không có trong thư viện",
-                        Detail = "Workspace gắn tool này nhưng máy này chưa có nó. Nhận lại gói chứa tool, hoặc gỡ khỏi workspace.",
-                        Fix = ReadinessFix.UnbindTool, FixText = "Gỡ khỏi workspace", TargetId = binding.ToolId,
-                        Code = ReadinessCodes.Of(ReadinessCodes.MissingTool, binding.ToolId),
-                    });
+                if (tool != null)
+                    CheckTool(tool, issues, commandExists);
+            }
+
+            // Secret chưa nhập: một dòng cho mỗi nhóm biến đang được dùng, nút sửa mở thẳng nhóm đó ở tab Biến.
+            var secretGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var group in workspace.VariableGroups ?? new List<VariableGroup>())
+            {
+                var needs = group.Variables.Where(v => v != null && v.NeedsInput).Select(v => v.Name).ToList();
+                var users = VariableGroups.UsedBy(workspace, group.Id);
+                if (needs.Count == 0 || users.Count == 0)
                     continue;
-                }
-                CheckTool(tool, issues, commandExists);
+                secretGroups.Add(group.Id);
+                issues.Add(new ReadinessIssue
+                {
+                    Level = ReadinessLevel.Warning, Title = $"Nhóm biến \"{group.Label}\" cần nhập {string.Join(", ", needs)}",
+                    Detail = "Giá trị secret không đi theo gói chia sẻ, mỗi máy tự nhập một lần. Đang dùng ở: "
+                             + string.Join(", ", users.Select(p => $"profile \"{p.Label}\"")) + ".",
+                    Fix = ReadinessFix.EnterVariables, FixText = "Nhập biến", TargetId = group.Id,
+                    Code = ReadinessCodes.Of(ReadinessCodes.MissingSecret, needs[0]),
+                });
             }
 
             if (library != null)
@@ -122,7 +153,7 @@ namespace Toolbox.Core.Workspaces
                         {
                             Kind = profile.Kind, ActionId = profile.ActionId, VariantId = profile.VariantId, ProfileId = profile.Id,
                         }, 0, library);
-                        if (resolved.IsBroken)
+                        if (resolved.IsBroken && !CoveredAbove(workspace, resolved, missing, secretGroups))
                             issues.Add(new ReadinessIssue
                             {
                                 Level = ReadinessLevel.Warning, Title = $"Profile \"{profile.Label}\" không dùng được",
@@ -132,7 +163,8 @@ namespace Toolbox.Core.Workspaces
                     }
                     foreach (var stack in workspace.Stacks)
                     {
-                        var broken = StackResolver.ResolveAll(workspace, stack, library).Where(r => r.IsBroken).ToList();
+                        var broken = StackResolver.ResolveAll(workspace, stack, library)
+                            .Where(r => r.IsBroken && !CoveredAbove(workspace, r, missing, secretGroups)).ToList();
                         if (broken.Count > 0)
                             issues.Add(new ReadinessIssue
                             {
@@ -144,6 +176,63 @@ namespace Toolbox.Core.Workspaces
                 }
             }
             return issues;
+        }
+
+        /// <summary>
+        /// Id tool mà binding, profile hoặc bước workflow của workspace trỏ tới nhưng thư viện không có, kèm tên các profile và
+        /// workflow dùng nó (để người dùng biết gắn tool xong thì những gì chạy lại được).
+        /// </summary>
+        internal static Dictionary<string, List<string>> MissingTools(Workspace workspace, ToolStore library)
+        {
+            var missing = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            bool IsMissing(string kind) =>
+                !string.IsNullOrWhiteSpace(kind) && !ProfileKind.IsRef(kind) && !string.Equals(kind, TaskKey.Custom, StringComparison.OrdinalIgnoreCase)
+                && library.Find(kind) == null;
+            void Note(string kind, string user)
+            {
+                if (!IsMissing(kind))
+                    return;
+                if (!missing.TryGetValue(kind, out var users))
+                    missing[kind] = users = new List<string>();
+                if (user != null && !users.Contains(user))
+                    users.Add(user);
+            }
+
+            foreach (var binding in workspace.Bindings)
+                Note(binding.ToolId, null);
+            foreach (var profile in workspace.Profiles)
+                Note(profile.Kind, $"profile \"{profile.Label}\"");
+            foreach (var stack in workspace.Stacks)
+                foreach (var step in stack.Steps ?? new List<StackStep>())
+                    Note(StepKind(workspace, step), $"workflow \"{stack.Label}\"");
+            return missing;
+        }
+
+        /// <summary>Tool thật của bước: bước chỉ ghi profile thì lấy tool của profile.</summary>
+        private static string StepKind(Workspace workspace, StackStep step)
+        {
+            if (!string.IsNullOrEmpty(step.ProfileId))
+            {
+                var profile = workspace.Profiles.Find(p => string.Equals(p.Id, step.ProfileId, StringComparison.OrdinalIgnoreCase));
+                if (profile != null)
+                    return profile.Kind;
+            }
+            return step.Kind;
+        }
+
+        /// <summary>Bước hoặc profile hỏng chỉ vì tool chưa có hoặc secret chưa nhập: đã có dòng riêng ở trên, không báo lặp.</summary>
+        private static bool CoveredAbove(Workspace workspace, ResolvedStep resolved, Dictionary<string, List<string>> missing, HashSet<string> secretGroups)
+        {
+            var step = resolved.Step;
+            if (step == null)
+                return false;
+            if (missing.ContainsKey(StepKind(workspace, step) ?? ""))
+                return true;
+            var profile = string.IsNullOrEmpty(step.ProfileId) ? null
+                : workspace.Profiles.Find(p => string.Equals(p.Id, step.ProfileId, StringComparison.OrdinalIgnoreCase));
+            var groupId = profile?.VariableGroupId;
+            return !string.IsNullOrEmpty(groupId) && secretGroups.Contains(groupId)
+                   && resolved.Problem == VariableGroups.Resolve(workspace, groupId).Error;
         }
 
         private static void CheckTool(ToolEntry tool, List<ReadinessIssue> issues, Func<string, bool> commandExists)

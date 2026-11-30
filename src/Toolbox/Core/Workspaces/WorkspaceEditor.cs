@@ -53,6 +53,60 @@ namespace Toolbox.Core.Workspaces
             return null;
         }
 
+        /// <summary>
+        /// Trỏ mọi chỗ dùng tool <paramref name="oldId"/> trong workspace (binding, profile, bước workflow) sang tool thư viện
+        /// <paramref name="tool"/>. Dùng khi máy này chưa có tool cũ (nhận gói, đổi máy) và người dùng chọn tool thay thế.
+        /// Binding giữ thư mục chạy và tham số riêng; workspace đã gắn sẵn tool mới thì giữ binding đó và bỏ binding cũ.
+        /// </summary>
+        public static string ReplaceTool(Workspace ws, string oldId, ToolEntry tool)
+        {
+            if (tool == null || string.IsNullOrWhiteSpace(tool.Id))
+                return "Chưa chọn tool thay thế.";
+            if (IsBlank(oldId))
+                return "Thiếu id tool cần thay.";
+            var newId = tool.Id;
+            if (Same(oldId, newId))
+                return null;
+
+            var already = ws.Bindings.Any(b => Same(b.ToolId, newId));
+            foreach (var binding in ws.Bindings.Where(b => Same(b.ToolId, oldId)).ToList())
+            {
+                if (already)
+                    ws.Bindings.Remove(binding);
+                else
+                {
+                    binding.ToolId = newId;
+                    already = true;
+                }
+            }
+            var named = ws.LibraryBindings.Any(b => Same(b.ToolId, newId));
+            foreach (var binding in ws.LibraryBindings.Where(b => Same(b.ToolId, oldId)).ToList())
+            {
+                if (named)
+                    ws.LibraryBindings.Remove(binding);
+                else
+                {
+                    binding.ToolId = newId;
+                    binding.Name = tool.Name;
+                    named = true;
+                }
+            }
+            if (!already)
+                ws.Bindings.Add(new ToolBinding { ToolId = newId, Cwd = "." });
+
+            foreach (var profile in ws.Profiles)
+            {
+                if (Same(profile.Kind, oldId))
+                    profile.Kind = newId;
+                else if (ProfileKind.IsLibrary(profile.Kind) && Same(profile.RefId, oldId))
+                    profile.RefId = newId;
+            }
+            foreach (var step in ws.Stacks.SelectMany(s => s.Steps ?? new List<StackStep>()))
+                if (Same(step.Kind, oldId))
+                    step.Kind = newId;
+            return null;
+        }
+
         // ----- Profile -----
 
         public static string CreateProfile(Workspace ws, Profile profile)

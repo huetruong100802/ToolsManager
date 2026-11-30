@@ -91,12 +91,48 @@ namespace Toolbox.Views
         }
 
         /// <summary>Mở nhóm theo id (từ chip "Mở nhóm" ở tab Chạy). Hỏi trước nếu nhóm đang sửa dở.</summary>
-        public void Select(string groupId)
+        /// <param name="focusMissing">Đặt con trỏ vào secret đầu tiên còn thiếu giá trị (từ nút "Nhập biến" của ô Chưa sẵn sàng).</param>
+        public void Select(string groupId, bool focusMissing = false)
         {
             var group = VariableGroups.Find(_workspace, groupId);
             if (group == null || !ConfirmLeave())
                 return;
             Open(group, false, false);
+            if (focusMissing)
+                FocusMissing();
+        }
+
+        /// <summary>Ô gõ chữ đầu tiên (TextBox, PasswordBox) bên trong <paramref name="root"/>; null nếu không có.</summary>
+        private static Control FirstInput(DependencyObject root)
+        {
+            if (root == null)
+                return null;
+            if ((root is TextBox || root is PasswordBox) && ((Control)root).IsEnabled && ((Control)root).IsVisible)
+                return (Control)root;
+            for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var found = FirstInput(System.Windows.Media.VisualTreeHelper.GetChild(root, i));
+                if (found != null)
+                    return found;
+            }
+            return null;
+        }
+
+        /// <summary>Đưa con trỏ tới ô nhập của secret đầu tiên chưa có giá trị; chờ dựng xong giao diện rồi mới đặt.</summary>
+        private void FocusMissing()
+        {
+            var row = _rows.FirstOrDefault(r => r.Secret && string.IsNullOrEmpty(r.Enc));
+            if (row == null)
+                return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                row.Root?.BringIntoView();
+                var input = FirstInput(row.ValueHost);
+                if (input != null)
+                    input.Focus();
+                else
+                    row.LockButton?.Focus();
+            }), System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
         /// <summary>

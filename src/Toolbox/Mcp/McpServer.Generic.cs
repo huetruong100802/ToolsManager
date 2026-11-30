@@ -155,7 +155,7 @@ namespace Toolbox.Mcp
             view["pendingProposals"] = pending;
             view["runMode"] = runMode;
             view["hint"] = "Chạy bằng run id=<id> (vd run id=action:npm:dev). Mục blocked có reason: missing_command:x là thiếu chương trình trên máy, "
-                + "missing_secret:x là nhóm biến chưa có giá trị, missing_tool:x là tool không còn trong thư viện, missing_path:x là file của tool đã bị dời (nhờ người dùng bấm \"Trỏ lại\" trong Thư viện để Toolbox tìm lại); nhờ người dùng sửa trong Toolbox. "
+                + "missing_secret:x là secret chưa nhập trên máy này (nhờ người dùng bấm \"Nhập biến\"), missing_tool:x là tool máy này chưa có trong thư viện (nhờ người dùng bấm \"Gắn tool…\" để chọn hoặc đăng ký tool thay thế), missing_path:x là file của tool đã bị dời (nhờ người dùng bấm \"Trỏ lại\" trong Thư viện để Toolbox tìm lại); nhờ người dùng sửa trong Toolbox. "
                 + (view.ContainsKey("suggestions") ? "suggestions là nguồn lệnh tìm thấy trong repo mà chưa gắn: attach kind=<kind> cwd=<cwd> để dùng. " : "")
                 + "Bản đồ bị cắt (truncated) thì lọc bằng category hoặc dùng search.";
             return ToolResult(_json.Serialize(view), isError: false);

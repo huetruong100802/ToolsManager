@@ -349,7 +349,7 @@ namespace Toolbox.Core.Workspaces
             var entry = FindTool(step.Kind, library);
             var tool = ToolCatalog.Find(step.Kind) ?? (entry != null ? ToolDef.From(entry) : null);
             if (tool == null)
-                return Broken(result, $"Tool \"{step.Kind}\" không còn trong thư viện.");
+                return Broken(result, $"Máy này chưa có tool \"{step.Kind}\" trong thư viện.");
             var binding = ws.Binding(step.Kind);
             if (binding == null)
                 return Broken(result, $"Tool {tool.Name} đã bị gỡ khỏi workspace.");
@@ -421,7 +421,7 @@ namespace Toolbox.Core.Workspaces
                     return Broken(result, $"Profile \"{profile.Label}\" không còn thuộc lệnh này.");
             }
             if (entry == null)
-                return Broken(result, $"Tool \"{tool.Name}\" không còn trong thư viện.");
+                return Broken(result, $"Máy này chưa có tool \"{tool.Name}\" trong thư viện.");
             var problem = CommandBuilder.CheckTool(entry);
             if (problem != null)
                 return Broken(result, problem);

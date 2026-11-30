@@ -60,11 +60,25 @@ namespace Toolbox
 
         private readonly ObservableCollection<Option> _options = new ObservableCollection<Option>();
 
-        public AddToolWindow(Workspace workspace, ToolStore library)
+        /// <summary>Tên tool đang được thay (chế độ "Gắn tool"); null là chế độ thêm tool bình thường.</summary>
+        private readonly string _replacing;
+
+        /// <param name="replacing">
+        /// Tên tool máy này chưa có, khi mở từ nút "Gắn tool…" của ô Chưa sẵn sàng: chỉ chọn một tool, tool đã gắn vào workspace
+        /// cũng được chọn, và không gợi ý từ thư mục.
+        /// </param>
+        public AddToolWindow(Workspace workspace, ToolStore library, string replacing = null)
         {
             InitializeComponent();
+            _replacing = replacing;
+            if (replacing != null)
+            {
+                Title = HeaderText.Text = $"Gắn tool thay cho \"{replacing}\"";
+                HintText.Text = $"Chọn một tool trong thư viện của máy này, hoặc đăng ký tool mới. Profile và workflow đang dùng \"{replacing}\" sẽ trỏ sang tool bạn chọn.";
+                OkButton.Content = "Gắn";
+            }
 
-            var detections = workspace.PathExists ? WorkspaceDetector.Detect(workspace.ResolvedPath) : new List<Detection>();
+            var detections = replacing == null && workspace.PathExists ? WorkspaceDetector.Detect(workspace.ResolvedPath) : new List<Detection>();
             foreach (var found in detections.Where(d => workspace.Binding(d.Kind) == null))
             {
                 var existing = library.Find(found.Kind);
@@ -80,7 +94,7 @@ namespace Toolbox
             }
             foreach (var tool in library.Tools.OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase))
             {
-                if (workspace.Binding(tool.Id) != null || _options.Any(o => string.Equals(o.Entry.Id, tool.Id, StringComparison.OrdinalIgnoreCase)))
+                if ((replacing == null && workspace.Binding(tool.Id) != null) || _options.Any(o => string.Equals(o.Entry.Id, tool.Id, StringComparison.OrdinalIgnoreCase)))
                     continue;
                 _options.Add(Track(new Option { Section = LibrarySection, Title = tool.Name, Entry = tool, Detail = Describe(tool) }));
             }
@@ -97,7 +111,14 @@ namespace Toolbox
 
         private Option Track(Option option)
         {
-            option.PropertyChanged += (s, e) => UpdateState();
+            option.PropertyChanged += (s, e) =>
+            {
+                // Gắn thay chỉ nhận một tool: tick tool này thì bỏ tick tool khác.
+                if (_replacing != null && option.IsChecked)
+                    foreach (var other in _options.Where(o => o != option && o.IsChecked))
+                        other.IsChecked = false;
+                UpdateState();
+            };
             return option;
         }
 
@@ -121,10 +142,9 @@ namespace Toolbox
             var dialog = new ToolEditWindow(draft, isNew: true) { Owner = this };
             if (dialog.ShowDialog() != true)
                 return;
-            _options.Insert(0, Track(new Option
-            {
-                Section = NewSection, Title = draft.Name, Entry = draft, IsNew = true, Detail = Describe(draft), IsChecked = true,
-            }));
+            var created = Track(new Option { Section = NewSection, Title = draft.Name, Entry = draft, IsNew = true, Detail = Describe(draft) });
+            _options.Insert(0, created);
+            created.IsChecked = true;
             UpdateState();
         }
 

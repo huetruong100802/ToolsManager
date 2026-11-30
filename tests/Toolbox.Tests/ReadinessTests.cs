@@ -57,8 +57,10 @@ namespace Toolbox.Tests
                 Assert.Contains(issues, i => i.Fix == ReadinessFix.RelocateWorkspace);
                 Assert.Contains(issues, i => i.Fix == ReadinessFix.EditTool && i.TargetId == "mat" && i.Title.Contains("mất đường dẫn"));
                 Assert.Contains(issues, i => i.Fix == ReadinessFix.EditTool && i.TargetId == "lenh-la" && i.Title.Contains("chuong-trinh-la"));
-                var missing = issues.Single(i => i.Fix == ReadinessFix.UnbindTool);
+                var missing = issues.Single(i => i.Fix == ReadinessFix.AttachTool);
                 Assert.Equal("chua-co", missing.TargetId);
+                Assert.Equal("Gắn tool…", missing.FixText);
+                Assert.Contains("Máy này chưa có tool", missing.Title);
                 Assert.All(issues.Where(i => i.Fix != ReadinessFix.OpenProfile), i => Assert.Equal(ReadinessLevel.Error, i.Level));
             }
         }
@@ -85,7 +87,7 @@ namespace Toolbox.Tests
             {
                 var ws = Ws(dir);
                 var library = Library(dir);
-                ws.Profiles.Add(new Profile { Id = "p1", Label = "Profile hỏng", Kind = "tool-khong-co", ActionId = "", VariantId = "" });
+                ws.Profiles.Add(new Profile { Id = "p1", Label = "Profile hỏng", Kind = TaskKey.Custom, RefId = "lenh-da-xoa", ActionId = "", VariantId = "" });
                 ws.Stacks.Add(new StackDef
                 {
                     Id = "s1", Label = "Workflow hỏng",
@@ -97,6 +99,106 @@ namespace Toolbox.Tests
                 Assert.Contains(issues, i => i.Fix == ReadinessFix.OpenProfile && i.TargetId == "p1");
                 Assert.Contains(issues, i => i.Fix == ReadinessFix.OpenWorkflow && i.TargetId == "s1" && i.Title.Contains("1 bước hỏng"));
             }
+        }
+
+        [Fact]
+        public void ToolChuaCo_MotDongGanTool_KeChoDung_KhongBaoLapProfileVaWorkflow()
+        {
+            using (var dir = new TempDir())
+            {
+                var ws = Ws(dir);
+                var library = Library(dir);
+                ws.LibraryBindings.Add(new LibraryBinding { ToolId = "easymodbus-sim", Name = "EasyModbus Sim" });
+                ws.Profiles.Add(new Profile { Id = "plc", Label = "PLC 502", Kind = "easymodbus-sim" });
+                ws.Stacks.Add(new StackDef
+                {
+                    Id = "full", Label = "Chạy hết",
+                    Steps = new List<StackStep> { new StackStep { Kind = "easymodbus-sim", ProfileId = "plc" } },
+                });
+
+                var issues = Readiness.Check(ws, library, commandExists: p => true);
+
+                var issue = Assert.Single(issues);
+                Assert.Equal(ReadinessFix.AttachTool, issue.Fix);
+                Assert.Equal("easymodbus-sim", issue.TargetId);
+                Assert.Equal("Máy này chưa có tool \"EasyModbus Sim\"", issue.Title);
+                Assert.Contains("profile \"PLC 502\"", issue.Detail);
+                Assert.Contains("workflow \"Chạy hết\"", issue.Detail);
+                Assert.DoesNotContain("không còn", issue.Detail);
+                Assert.Equal("missing_tool:easymodbus-sim", issue.Code);
+            }
+        }
+
+        [Fact]
+        public void SecretChuaNhap_MotDongNhapBien_KhongBaoLapProfileVaWorkflow()
+        {
+            using (var dir = new TempDir())
+            {
+                var ws = Ws(dir);
+                var library = Library(dir, new ToolEntry { Name = "Git", Command = "git" });
+                ws.Bindings.Add(new ToolBinding { ToolId = "git" });
+                ws.VariableGroups.Add(new VariableGroup
+                {
+                    Id = "dev", Label = "Dev",
+                    Variables = new List<GroupVariable> { new GroupVariable { Name = "DB_PASSWORD", Secret = true } },
+                });
+                ws.VariableGroups.Add(new VariableGroup
+                {
+                    Id = "khong-dung", Label = "Không dùng",
+                    Variables = new List<GroupVariable> { new GroupVariable { Name = "X", Secret = true } },
+                });
+                ws.Profiles.Add(new Profile { Id = "p", Label = "Git status", Kind = "git", VariableGroupId = "dev" });
+                ws.Stacks.Add(new StackDef { Id = "s", Label = "WF", Steps = new List<StackStep> { new StackStep { Kind = "git", ProfileId = "p" } } });
+
+                var issues = Readiness.Check(ws, library, commandExists: p => true);
+
+                var issue = Assert.Single(issues);
+                Assert.Equal(ReadinessFix.EnterVariables, issue.Fix);
+                Assert.Equal("Nhập biến", issue.FixText);
+                Assert.Equal("dev", issue.TargetId);
+                Assert.Contains("DB_PASSWORD", issue.Title);
+                Assert.Contains("profile \"Git status\"", issue.Detail);
+                Assert.Equal("missing_secret:DB_PASSWORD", issue.Code);
+            }
+        }
+
+        [Fact]
+        public void ReplaceTool_TroMoiChoDungSangToolMoi_RoiHetVanDe()
+        {
+            using (var dir = new TempDir())
+            {
+                var file = dir.WriteFile("sim.exe", "x");
+                var ws = Ws(dir);
+                var library = Library(dir, new ToolEntry { Name = "Modbus Sim", Path = file });
+                ws.Bindings.Add(new ToolBinding { ToolId = "easymodbus-sim", Cwd = "tools", Args = "-p 502" });
+                ws.LibraryBindings.Add(new LibraryBinding { ToolId = "easymodbus-sim", Name = "EasyModbus Sim" });
+                ws.Profiles.Add(new Profile { Id = "plc", Label = "PLC 502", Kind = "easymodbus-sim" });
+                ws.Stacks.Add(new StackDef { Id = "full", Label = "Chạy hết", Steps = new List<StackStep> { new StackStep { Kind = "easymodbus-sim", ProfileId = "plc" } } });
+                Directory.CreateDirectory(Path.Combine(ws.Path, "tools"));
+
+                Assert.Null(WorkspaceEditor.ReplaceTool(ws, "easymodbus-sim", library.Find("modbus-sim")));
+
+                var binding = Assert.Single(ws.Bindings);
+                Assert.Equal("modbus-sim", binding.ToolId);
+                Assert.Equal("tools", binding.Cwd);
+                Assert.Equal("-p 502", binding.Args);
+                Assert.Equal("modbus-sim", ws.Profiles[0].Kind);
+                Assert.Equal("modbus-sim", ws.Stacks[0].Steps[0].Kind);
+                Assert.Equal("Modbus Sim", ws.LibraryBindings[0].Name);
+                Assert.Empty(Readiness.Check(ws, library, commandExists: p => true));
+            }
+        }
+
+        [Fact]
+        public void ReplaceTool_ToolMoiDaGanSan_GiuBindingCu_KhongThemTrung()
+        {
+            var ws = new Workspace { Id = "w", Name = "W", Path = "C:\\x" };
+            ws.Bindings.Add(new ToolBinding { ToolId = "cu" });
+            ws.Bindings.Add(new ToolBinding { ToolId = "moi", Args = "--giu" });
+            Assert.Null(WorkspaceEditor.ReplaceTool(ws, "cu", new ToolEntry { Id = "moi", Name = "Mới" }));
+            var only = Assert.Single(ws.Bindings);
+            Assert.Equal("--giu", only.Args);
+            Assert.NotNull(WorkspaceEditor.ReplaceTool(ws, "cu", null));
         }
 
         [Theory]
