@@ -61,6 +61,63 @@ namespace Toolbox.Views
 
         public string RunningText => _running?.Port is int port ? "Đang chạy · :" + port : "Đang chạy";
 
+        // ---- Sẵn sàng trên máy này (theo CommandMap, cùng mã lý do agent thấy qua overview) ----
+
+        private string _blockReason;
+        private string _blockText;
+        private ReadinessIssue _fixIssue;
+        private string _fixText;
+
+        /// <summary>Nhóm việc của lệnh (<see cref="CommandCategory"/>): chạy, test, build...</summary>
+        public string Category { get; set; } = CommandCategory.Other;
+
+        /// <summary>Mã lý do lệnh chưa chạy được trên máy này (<see cref="ReadinessCodes"/>); null nếu chạy được.</summary>
+        public string BlockReason => _blockReason;
+
+        public bool IsBlocked => _blockReason != null;
+
+        /// <summary>Câu ngắn nói vì sao bị chặn, hiện ngay dưới lệnh; null khi dòng đã có lời báo riêng (profile hỏng).</summary>
+        public string BlockText => _blockText;
+
+        /// <summary>Việc sửa khớp với lý do (cùng việc ở khung Chưa sẵn sàng); null nếu không có nút sửa.</summary>
+        public ReadinessIssue FixIssue => _fixIssue;
+
+        public string FixText => _fixText;
+
+        public Visibility BlockVisibility => _blockText == null ? Visibility.Collapsed : Visibility.Visible;
+
+        /// <summary>Nút sửa thay chỗ nút Chạy chính khi lệnh bị chặn.</summary>
+        public Visibility FixVisibility => IsBlocked && _fixIssue != null && !IsRunning ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>Nút Chạy chính: chỉ khi lệnh chạy được.</summary>
+        public Visibility ReadyRunVisibility => !IsRunning && !IsBlocked ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>Lệnh bị chặn vẫn chạy được bằng nút phụ: Toolbox chỉ đoán theo PATH của chính nó, có thể sai.</summary>
+        public Visibility BlockedRunVisibility => !IsRunning && IsBlocked ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>Gán trạng thái sẵn sàng. <paramref name="text"/> null thì chỉ đánh dấu, không hiện câu giải thích.</summary>
+        public void SetReadiness(string reason, string text, ReadinessIssue fix, string fixText)
+        {
+            _blockReason = reason;
+            _blockText = reason == null ? null : text;
+            _fixIssue = reason == null ? null : fix;
+            _fixText = reason == null ? null : fixText ?? fix?.FixText;
+            Raise(nameof(BlockReason));
+            Raise(nameof(IsBlocked));
+            Raise(nameof(BlockText));
+            Raise(nameof(FixIssue));
+            Raise(nameof(FixText));
+            RaiseButtons();
+        }
+
+        private void RaiseButtons()
+        {
+            Raise(nameof(BlockVisibility));
+            Raise(nameof(FixVisibility));
+            Raise(nameof(ReadyRunVisibility));
+            Raise(nameof(BlockedRunVisibility));
+        }
+
         /// <summary>Khoá (đã tách) của tác vụ này có thuộc dòng không.</summary>
         protected abstract bool Matches(string[] key);
 
@@ -78,6 +135,7 @@ namespace Toolbox.Views
             Raise(nameof(RunVisibility));
             Raise(nameof(StopVisibility));
             Raise(nameof(RunningText));
+            RaiseButtons();
             OnRunningChanged();
         }
 
@@ -503,14 +561,18 @@ namespace Toolbox.Views
     /// <summary>Tiêu đề một nhóm trong danh sách lệnh của tab Chạy: tool đã gắn (có menu ⋯), "Lệnh riêng" hoặc "Lệnh đã ghim".</summary>
     public sealed class GroupRow
     {
-        public GroupRow(string title, ToolBinding binding = null, string note = null)
+        public GroupRow(string title, ToolBinding binding = null, string note = null, int? count = null)
         {
             Title = title;
             Binding = binding;
             Note = note;
+            CountText = count?.ToString();
         }
 
         public string Title { get; }
+
+        /// <summary>Số lệnh trong nhóm (nhóm theo việc); null thì không hiện.</summary>
+        public string CountText { get; }
 
         /// <summary>Binding của tool (null với nhóm không phải tool). Có thì hiện menu ⋯ của tool.</summary>
         public ToolBinding Binding { get; }

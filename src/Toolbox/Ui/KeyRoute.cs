@@ -3,7 +3,7 @@ using Toolbox.Core;
 
 namespace Toolbox.Ui
 {
-    public enum WindowCommand { None, Palette, GoHome, GoLibrary, GoTasks, GoAgents, NextTab, PrevTab, Run, Stop, Help, Escape }
+    public enum WindowCommand { None, Palette, GoHome, GoLibrary, GoTasks, GoAgents, NextTab, PrevTab, Run, Stop, Help, Escape, ZoomIn, ZoomOut, ZoomReset }
 
     /// <summary>Phím tắt toàn cửa sổ → lệnh. Tách khỏi MainWindow để test được và để bảng F1 đối chiếu với phím thật.</summary>
     public static class KeyRoute
@@ -26,6 +26,9 @@ namespace Toolbox.Ui
                     case Key.D3: case Key.NumPad3: return WindowCommand.GoTasks;
                     case Key.D4: case Key.NumPad4: return WindowCommand.GoAgents;
                     case Key.Tab: return WindowCommand.NextTab;
+                    case Key.OemPlus: case Key.Add: return WindowCommand.ZoomIn;
+                    case Key.OemMinus: case Key.Subtract: return WindowCommand.ZoomOut;
+                    case Key.D0: case Key.NumPad0: return WindowCommand.ZoomReset;
                 }
             }
             if (ctrl && shift && key == Key.Tab)

@@ -7,7 +7,7 @@
         <Style x:Key="TabButton" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource Muted}" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource RoundFocus}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
@@ -29,6 +29,55 @@
             </Setter>
         </Style>
 
+        <!-- Vạch trái của dòng lệnh: màu cảnh báo khi lệnh chưa chạy được trên máy này, trong suốt khi chạy được. -->
+        <DataTemplate x:Key="BlockRail">
+            <Border Width="3" CornerRadius="1.5" Margin="-4,1,9,1">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsBlocked}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource WarnLine}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+            </Border>
+        </DataTemplate>
+        <!-- Lý do lệnh chưa chạy được, ngay dưới dòng lệnh; nút sửa ở bên phải làm đúng việc đó. -->
+        <DataTemplate x:Key="BlockLine">
+            <StackPanel Orientation="Horizontal" Margin="0,3,0,0" Visibility="{Binding BlockVisibility}">
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" FontSize="12" Foreground="{DynamicResource WarnInk}"
+                           VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBlock Text="{Binding BlockText}" FontSize="12" Foreground="{DynamicResource WarnInk}" TextWrapping="Wrap" />
+            </StackPanel>
+        </DataTemplate>
+        <!-- Nút chọn cách nhóm lệnh (Theo việc / Theo tool): hai nửa của một khung, nửa đang chọn nền accent nhạt. -->
+        <Style x:Key="Segment" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource RoundFocus}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" CornerRadius="6" Padding="10,3" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoft}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- Nhãn "Đang chạy" dùng chung cho action, profile và lệnh riêng. -->
         <DataTemplate x:Key="RunningBadge">
             <Border Background="{DynamicResource OkSoft}" BorderBrush="{DynamicResource OkLine}" BorderThickness="1" CornerRadius="9"
@@ -182,8 +231,20 @@
                     <ItemsControl x:Name="RunStackList" ItemTemplate="{StaticResource StackRowTemplate}" />
 
                     <DockPanel Margin="0,16,0,4">
-                        <v:SearchField x:Name="RunSearch" DockPanel.Dock="Right" Width="260" TextChanged="OnRunSearch"
+                        <v:SearchField x:Name="RunSearch" DockPanel.Dock="Right" Width="240" TextChanged="OnRunSearch"
                                        Placeholder="Tìm lệnh theo tên…" />
+                        <Border DockPanel.Dock="Right" BorderBrush="{DynamicResource InputLine}" BorderThickness="1" CornerRadius="8" Padding="2"
+                                Margin="0,0,10,0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="GroupByWork" Style="{StaticResource Segment}" GroupName="RunGrouping" Content="Theo việc"
+                                             Click="OnGroupMode" ToolTip="Gom lệnh theo việc: chạy, kiểm thử, build, dữ liệu, thiết bị…" />
+                                <RadioButton x:Name="GroupByTool" Style="{StaticResource Segment}" GroupName="RunGrouping" Content="Theo tool"
+                                             Click="OnGroupMode" ToolTip="Gom lệnh theo tool đã gắn; mỗi tool có menu ⋯" />
+                            </StackPanel>
+                        </Border>
+                        <ToggleButton x:Name="BlockedOnlyToggle" DockPanel.Dock="Right" Style="{StaticResource FilterChip}" Margin="0,0,10,0"
+                                      VerticalAlignment="Center" Click="OnBlockedOnly" Visibility="Collapsed"
+                                      ToolTip="Chỉ hiện lệnh máy này chưa chạy được, kèm cách sửa" />
                         <TextBlock Text="LỆNH" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Faint}"
                                    Margin="2,0,0,0" VerticalAlignment="Center" />
                     </DockPanel>
@@ -203,8 +264,10 @@
                                                 ToolTip="Lệnh của tool, thư mục chạy, gỡ tool">
                                             <TextBlock Style="{StaticResource Icon}" Text="&#xE712;" FontSize="14" />
                                         </Button>
-                                        <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
-                                                   VerticalAlignment="Center" />
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" />
+                                            <TextBlock Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource Faint}" Margin="6,0,0,0" />
+                                        </StackPanel>
                                     </DockPanel>
                                     <TextBlock Text="{Binding Note}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,2,0,0"
                                                Visibility="{Binding NoteVisibility}" />
@@ -214,9 +277,17 @@
                             <DataTemplate DataType="{x:Type v:ActionRow}">
                                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="4,7">
                                     <DockPanel>
+                                        <ContentControl DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource BlockRail}" Focusable="False" />
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                            <Button Style="{StaticResource SoftButton}" Click="OnRowFix" AutomationProperties.Name="{Binding FixText}"
+                                                    Visibility="{Binding FixVisibility}" ToolTip="{Binding BlockText}" Margin="0,0,6,0">
+                                                <TextBlock Text="{Binding FixText}" />
+                                            </Button>
                                             <Button Style="{StaticResource PrimaryButton}" Content="Chạy" Click="OnRun" MinWidth="64"
-                                                    IsEnabled="{Binding CanRun}" Visibility="{Binding RunVisibility}" />
+                                                    IsEnabled="{Binding CanRun}" Visibility="{Binding ReadyRunVisibility}" />
+                                            <Button Style="{StaticResource GhostButton}" Content="Vẫn chạy" Click="OnRun"
+                                                    IsEnabled="{Binding CanRun}" Visibility="{Binding BlockedRunVisibility}"
+                                                    ToolTip="Toolbox chỉ kiểm theo PATH và thư mục nó thấy, có thể sai. Bấm để chạy thử." />
                                             <Button Style="{StaticResource DangerButton}" Content="Dừng" Click="OnStop" MinWidth="64"
                                                     Visibility="{Binding StopVisibility}" />
                                             <Button Style="{StaticResource GhostButton}" Click="OnPinAction" Margin="4,0,0,0"
@@ -236,6 +307,7 @@
                                             </StackPanel>
                                             <TextBlock Text="{Binding Preview}" ToolTip="{Binding Preview}" FontFamily="Consolas" FontSize="12"
                                                        Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" />
+                                            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource BlockLine}" Focusable="False" />
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>
@@ -245,9 +317,17 @@
                             <DataTemplate DataType="{x:Type v:ProfileRow}">
                                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="4,7">
                                     <DockPanel>
+                                        <ContentControl DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource BlockRail}" Focusable="False" />
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                            <Button Style="{StaticResource SoftButton}" Click="OnRowFix" AutomationProperties.Name="{Binding FixText}"
+                                                    Visibility="{Binding FixVisibility}" ToolTip="{Binding BlockText}" Margin="0,0,6,0">
+                                                <TextBlock Text="{Binding FixText}" />
+                                            </Button>
                                             <Button Style="{StaticResource PrimaryButton}" Content="Chạy" Click="OnRun" MinWidth="64"
-                                                    IsEnabled="{Binding CanRun}" Visibility="{Binding RunVisibility}" />
+                                                    IsEnabled="{Binding CanRun}" Visibility="{Binding ReadyRunVisibility}" />
+                                            <Button Style="{StaticResource GhostButton}" Content="Vẫn chạy" Click="OnRun"
+                                                    IsEnabled="{Binding CanRun}" Visibility="{Binding BlockedRunVisibility}"
+                                                    ToolTip="Toolbox chỉ kiểm theo PATH và thư mục nó thấy, có thể sai. Bấm để chạy thử." />
                                             <Button Style="{StaticResource DangerButton}" Content="Dừng" Click="OnStop" MinWidth="64"
                                                     Visibility="{Binding StopVisibility}" />
                                             <Button Style="{StaticResource GhostButton}" Click="OnDeleteProfile" Margin="4,0,0,0"
@@ -302,6 +382,7 @@
                                             <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{Binding Problem}" FontSize="12" Foreground="{DynamicResource WarnInk}"
                                                        TextWrapping="Wrap" Visibility="{Binding ProblemVisibility}" />
+                                            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource BlockLine}" Focusable="False" />
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>
@@ -310,9 +391,17 @@
                             <DataTemplate DataType="{x:Type v:CustomRow}">
                                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="4,7">
                                     <DockPanel>
+                                        <ContentControl DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource BlockRail}" Focusable="False" />
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                            <Button Style="{StaticResource SoftButton}" Click="OnRowFix" AutomationProperties.Name="{Binding FixText}"
+                                                    Visibility="{Binding FixVisibility}" ToolTip="{Binding BlockText}" Margin="0,0,6,0">
+                                                <TextBlock Text="{Binding FixText}" />
+                                            </Button>
                                             <Button Style="{StaticResource PrimaryButton}" Content="Chạy" Click="OnRun" MinWidth="64"
-                                                    IsEnabled="{Binding CanRun}" Visibility="{Binding RunVisibility}" />
+                                                    IsEnabled="{Binding CanRun}" Visibility="{Binding ReadyRunVisibility}" />
+                                            <Button Style="{StaticResource GhostButton}" Content="Vẫn chạy" Click="OnRun"
+                                                    IsEnabled="{Binding CanRun}" Visibility="{Binding BlockedRunVisibility}"
+                                                    ToolTip="Toolbox chỉ kiểm theo PATH và thư mục nó thấy, có thể sai. Bấm để chạy thử." />
                                             <Button Style="{StaticResource DangerButton}" Content="Dừng" Click="OnStop" MinWidth="64"
                                                     Visibility="{Binding StopVisibility}" />
                                             <Button Style="{StaticResource GhostButton}" Click="OnRowMenu" Margin="4,0,0,0"
@@ -333,6 +422,7 @@
                                             </StackPanel>
                                             <TextBlock Text="{Binding CommandLine}" ToolTip="{Binding CommandLine}" FontFamily="Consolas" FontSize="12"
                                                        Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" />
+                                            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource BlockLine}" Focusable="False" />
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>

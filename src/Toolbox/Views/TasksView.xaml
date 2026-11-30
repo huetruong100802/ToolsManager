@@ -85,11 +85,16 @@
                 </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <GridSplitter Grid.Row="4" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+        <!-- Chưa có tác vụ nào: trạng thái trống thay cho danh sách, khung log ẩn đi (không có gì để xem). -->
+        <v:EmptyState x:Name="NoTasks" Grid.Row="3" Grid.RowSpan="3" Visibility="Collapsed" Margin="0,24,0,0" VerticalAlignment="Top"
+                      Glyph="&#xE768;" Title="Chưa có tác vụ nào"
+                      Body="Lệnh bạn chạy (hoặc agent chạy) trong workspace sẽ hiện ở đây, kèm log, cổng đang mở và nút dừng." />
+
+        <GridSplitter x:Name="LogSplitter" Grid.Row="4" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center"
                       Background="Transparent" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" />
 
         <!-- Khung log của tác vụ đang chọn -->
-        <Border Grid.Row="5" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+        <Border x:Name="LogPanel" Grid.Row="5" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
                 CornerRadius="10" Padding="14,10">
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top">

@@ -100,7 +100,9 @@ namespace Toolbox.Views
             var agents = AgentStore.Load(AgentStore.DefaultPath).Agents;
             if (agents.Count == 0)
             {
-                Body.Children.Add(Hint("Chưa có agent nào. Bấm \"Kết nối agent…\" để cho Claude Code, Cursor, VS Code, Codex hay agent MCP bất kỳ dùng Toolbox."));
+                Body.Children.Add(Empty("\uE716", "Chưa có agent nào",
+                    "Kết nối Claude Code, Cursor, VS Code, Codex hay agent MCP bất kỳ để agent chạy lệnh trong workspace của bạn. Mỗi agent chỉ thấy đúng workspace bạn chọn.",
+                    "Kết nối agent…", () => ConnectRequested?.Invoke()));
                 return;
             }
 
@@ -259,7 +261,8 @@ namespace Toolbox.Views
             var pending = ProposalStore.Load(ProposalStore.DefaultPath).Pending.OrderByDescending(p => p.CreatedAt).ToList();
             if (pending.Count == 0)
             {
-                Body.Children.Add(Hint("Không có đề xuất nào đang chờ. Khi agent trong workspace muốn sửa hoặc xoá tool dùng chung, đề xuất sẽ hiện ở đây."));
+                Body.Children.Add(Empty("\uE73E", "Không có gì chờ duyệt",
+                    "Khi agent muốn sửa hoặc xoá tool dùng chung, hoặc xin chạy một lệnh ở chế độ hỏi trước, yêu cầu sẽ hiện ở đây để bạn duyệt."));
                 return;
             }
 
@@ -457,7 +460,8 @@ namespace Toolbox.Views
             _activity = ActivityLog.Read(ActivityLog.DefaultPath, 100);
             if (_activity.Count == 0)
             {
-                Body.Children.Add(Hint("Chưa có việc nào. Mỗi lần agent thêm, sửa, xoá hoặc chạy gì, và mỗi lần bạn duyệt đề xuất, sẽ ghi ở đây."));
+                Body.Children.Add(Empty("\uE81C", "Nhật ký còn trống",
+                    "Mỗi lần agent thêm, sửa, xoá hoặc chạy gì, và mỗi lần bạn duyệt đề xuất, Toolbox ghi một dòng ở đây. Dòng nào đổi dữ liệu thì hoàn tác được."));
                 return;
             }
 
@@ -652,6 +656,15 @@ namespace Toolbox.Views
             if (family != null)
                 block.FontFamily = new FontFamily(family);
             return block;
+        }
+
+        /// <summary>Trạng thái trống của một tab: biểu tượng, tiêu đề, giải thích và (nếu có) nút việc tiếp theo.</summary>
+        private EmptyState Empty(string glyph, string title, string body, string action = null, Action onAction = null)
+        {
+            var empty = new EmptyState { Glyph = glyph, Title = title, Body = body, Margin = new Thickness(0, 32, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
+            if (action != null && onAction != null)
+                empty.AddAction(action, onAction);
+            return empty;
         }
 
         private TextBlock Hint(string text)

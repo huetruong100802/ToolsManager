@@ -4,7 +4,11 @@
         xmlns:views="clr-namespace:Toolbox.Views"
         Title="Toolbox" Width="1180" Height="680" MinWidth="1000" MinHeight="460"
         Style="{StaticResource AppWindow}" WindowStartupLocation="CenterScreen">
-    <Grid>
+    <!-- Cả nội dung phóng theo cỡ giao diện (UiScale): Tự động lớn dần theo bề rộng cửa sổ, hoặc mức người dùng chọn. -->
+    <Grid x:Name="Root">
+        <Grid.LayoutTransform>
+            <ScaleTransform x:Name="RootScale" ScaleX="1" ScaleY="1" />
+        </Grid.LayoutTransform>
     <DockPanel>
         <!-- Dock tác vụ: mỗi tác vụ đang chạy (hoặc vừa lỗi) là một chip. -->
         <views:RunDock x:Name="Dock" DockPanel.Dock="Bottom" />
@@ -36,23 +40,17 @@
                     <TextBlock x:Name="VersionText" DockPanel.Dock="Bottom" FontSize="11" Foreground="{DynamicResource Faint}" Margin="10,8,0,0"
                                ToolTip="Phiên bản đang chạy" />
 
-                    <Button x:Name="NotifyButton" DockPanel.Dock="Bottom" Style="{StaticResource GhostButton}" Click="OnNotifyClick"
-                            Margin="0,6,0,0" HorizontalContentAlignment="Left"
-                            ToolTip="Thông báo Windows khi tác vụ chạy trên 30 giây kết thúc hoặc lỗi lúc cửa sổ không ở trước"
-                            AutomationProperties.Name="Bật tắt thông báo tác vụ">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource Icon}" Text="&#xE7E7;" FontSize="12" Margin="0,0,7,0" />
-                            <TextBlock x:Name="NotifyText" Text="Thông báo" />
-                        </StackPanel>
-                    </Button>
-
-                    <Button x:Name="ThemeButton" DockPanel.Dock="Bottom" Style="{StaticResource GhostButton}" Click="OnThemeClick"
-                            Margin="0,6,0,0" HorizontalContentAlignment="Left" ToolTip="Đổi giao diện: theo hệ thống, sáng, tối"
-                            AutomationProperties.Name="Đổi giao diện">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource Icon}" Text="&#xE790;" FontSize="12" Margin="0,0,7,0" />
-                            <TextBlock x:Name="ThemeText" Text="Giao diện" />
-                        </StackPanel>
+                    <!-- Cài đặt: giao diện, cỡ chữ, thông báo gom vào một menu; dòng dưới tóm tắt trạng thái hiện tại. -->
+                    <Button x:Name="SettingsButton" DockPanel.Dock="Bottom" Style="{StaticResource GhostButton}" Click="OnSettingsClick"
+                            Margin="0,6,0,0" HorizontalContentAlignment="Left" AutomationProperties.Name="Cài đặt"
+                            ToolTip="Giao diện sáng tối, cỡ chữ, thông báo tác vụ">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" Text="&#xE713;" FontSize="13" Margin="0,2,9,0" VerticalAlignment="Top" />
+                            <StackPanel>
+                                <TextBlock Text="Cài đặt" />
+                                <TextBlock x:Name="SettingsSummary" FontSize="11" Foreground="{DynamicResource Faint}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DockPanel>
                     </Button>
 
                     <Button x:Name="AddWorkspaceButton" DockPanel.Dock="Bottom" Click="OnAddWorkspace" Margin="0,8,0,0"

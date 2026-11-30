@@ -66,6 +66,7 @@ namespace Toolbox
             OverviewPage.ItemActivated += OnHomeItem;
             OverviewPage.StepActivated += OnHomeStep;
             TasksPage.ShowLogRequested += ShowLog;
+            TasksPage.HomeRequested += () => GoTo(Area.Overview);
             AgentsPage.ConnectRequested += Library.OpenAgentWindow;
             // Rail: ghim lên đầu, còn lại theo tên; ô tìm lọc theo tên (hiện khi workspace nhiều).
             _rowsView = CollectionViewSource.GetDefaultView(_rows);
@@ -73,7 +74,7 @@ namespace Toolbox
             _rowsView.SortDescriptions.Add(new SortDescription(nameof(WorkspaceRow.Name), ListSortDirection.Ascending));
             _rowsView.Filter = o => MatchesSearch(o as WorkspaceRow);
             WorkspaceList.ItemsSource = _rowsView;
-            ThemeText.Text = Theme.Label(Theme.Mode);
+            SizeChanged += (s, e) => ApplyScale();
             VersionText.Text = "Toolbox " + Installer.Version;
             RestorePlacement();
             Views.Toasts.Host = ToastLayer;
@@ -370,7 +371,7 @@ namespace Toolbox
 
         private bool NotifyEnabled => !_settings.NotifyOff;
 
-        private void RefreshNotifyText() => NotifyText.Text = NotifyEnabled ? "Thông báo: Bật" : "Thông báo: Tắt";
+        private void RefreshNotifyText() => RefreshSettingsSummary();
 
         private void OnNotifyClick(object sender, RoutedEventArgs e)
         {
@@ -591,7 +592,36 @@ namespace Toolbox
             var index = SearchIndex.Build(null, _workspaces?.Workspaces, null, includeQuickCommands: true);
             // Tool còn file hay không lấy từ kết quả Thư viện đã kiểm ở nền, không đọc đĩa trên luồng giao diện.
             return HomeFeed.Build(_workspaces?.Workspaces ?? new List<Workspace>(), Library.Tools, _tasks.Snapshot(),
-                Views.AgentsView.PendingCount(), hasAgent, index.Entries, UsageStore.Shared, DateTime.UtcNow, p => !Library.IsKnownMissing(p), PendingRunRequests(), ReadinessCounts());
+                Views.AgentsView.PendingCount(), hasAgent, index.Entries, UsageStore.Shared, DateTime.UtcNow, p => !Library.IsKnownMissing(p), PendingRunRequests(), ReadinessCounts(),
+                blocked: BlockedCommands());
+        }
+
+        /// <summary>
+        /// Lệnh chưa chạy được của từng workspace (id bản đồ lệnh → mã lý do), để thẻ trên Trang chủ báo giống tab Chạy thay vì mời
+        /// bấm Chạy một lệnh chắc chắn lỗi. Tra PATH một lần cho mỗi tên chương trình trong cả lần dựng.
+        /// </summary>
+        private Func<Workspace, IReadOnlyDictionary<string, string>> BlockedCommands()
+        {
+            ToolStore library;
+            try { library = ToolStore.Peek(ToolStore.DefaultPath); }
+            catch (Exception ex) when (ex is InvalidDataException || ex is IOException || ex is UnauthorizedAccessException) { return null; }
+            var cache = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            Func<string, bool> exists = name =>
+            {
+                if (name == null)
+                    return Readiness.OnPath(null);
+                if (!cache.TryGetValue(name, out var found))
+                    cache[name] = found = Readiness.OnPath(name);
+                return found;
+            };
+            return workspace =>
+            {
+                var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var command in CommandMap.ForWorkspace(workspace, library, exists))
+                    if (!command.Ready && !map.ContainsKey(command.Id))
+                        map[command.Id] = command.Reason;
+                return map;
+            };
         }
 
         private void OnHomeItem(HomeItem item, bool secondary)
@@ -696,6 +726,9 @@ namespace Toolbox
                     handled = RunOrStopSelected(command == WindowCommand.Run);
                     break;
                 case WindowCommand.Help: Shortcuts.Toggle(); break;
+                case WindowCommand.ZoomIn: SetScale(UiScale.Larger(RootScale.ScaleX)); break;
+                case WindowCommand.ZoomOut: SetScale(UiScale.Smaller(RootScale.ScaleX)); break;
+                case WindowCommand.ZoomReset: SetScale(UiScale.Auto); break;
                 case WindowCommand.Escape:
                     handled = Palette.IsOpen ? CloseOverlay(Palette.Close)
                             : Shortcuts.IsOpen ? CloseOverlay(Shortcuts.Close)
@@ -734,15 +767,17 @@ namespace Toolbox
 
         private static IEnumerable<SearchEntry> PaletteActions()
         {
-            SearchEntry Act(string code, string title, string keywords = null) =>
-                new SearchEntry { Kind = SearchKind.Action, Key = UsageStore.Key("action", code), Title = title, Subtitle = "Hành động", TargetId = code, Keywords = keywords };
-            yield return Act("go-library", "Mở Thư viện", "tool danh sách");
-            yield return Act("go-overview", "Mở Trang chủ", "tổng quan việc cần làm");
-            yield return Act("go-tasks", "Mở Tác vụ", "đang chạy log");
-            yield return Act("go-agents", "Mở Agent", "duyệt đề xuất");
-            yield return Act("add-workspace", "Thêm workspace", "thư mục repo");
-            yield return Act("connect-agent", "Kết nối agent…", "claude cursor vscode copilot codex gemini windsurf mcp");
-            yield return Act("theme", "Đổi giao diện sáng/tối", "dark light theme");
+            // Dòng phụ nói thêm điều tiêu đề chưa nói (phím tắt, việc sẽ làm); nhãn "Hành động" đã có ở bên phải.
+            SearchEntry Act(string code, string title, string subtitle, string keywords = null) =>
+                new SearchEntry { Kind = SearchKind.Action, Key = UsageStore.Key("action", code), Title = title, Subtitle = subtitle, TargetId = code, Keywords = keywords };
+            yield return Act("go-library", "Mở Thư viện", "Ctrl+2", "tool danh sách");
+            yield return Act("go-overview", "Mở Trang chủ", "Ctrl+1", "tổng quan việc cần làm");
+            yield return Act("go-tasks", "Mở Tác vụ", "Ctrl+3", "đang chạy log");
+            yield return Act("go-agents", "Mở Agent", "Ctrl+4", "duyệt đề xuất");
+            yield return Act("add-workspace", "Thêm workspace", "Chọn thư mục repo để chạy lệnh tại đó", "thư mục repo");
+            yield return Act("connect-agent", "Kết nối agent…", "Claude Code, Cursor, VS Code, Codex… qua MCP", "claude cursor vscode copilot codex gemini windsurf mcp");
+            yield return Act("theme", "Đổi giao diện sáng/tối", "Theo hệ thống, sáng, tối", "dark light theme");
+            yield return Act("ui-scale", "Đổi cỡ chữ giao diện", "Tự động theo cửa sổ, hoặc 100% tới 150%. Ctrl+= / Ctrl+-", "zoom phóng to thu nhỏ cỡ chữ font");
         }
 
         private void ExecuteAction(string code)
@@ -756,6 +791,7 @@ namespace Toolbox
                 case "add-workspace": OnAddWorkspace(this, new RoutedEventArgs()); break;
                 case "connect-agent": Library.OpenAgentWindow(); break;
                 case "theme": OnThemeClick(this, new RoutedEventArgs()); break;
+                case "ui-scale": OnScaleClick(this, new RoutedEventArgs()); break;
             }
         }
 
@@ -800,10 +836,97 @@ namespace Toolbox
                 Dialogs.Error(this, $"Không tìm thấy \"{entry.Title}\" trong workspace. Có thể nó vừa bị xoá.");
         }
 
+        // ---- Cài đặt (menu ở chân thanh trái) ----
+
+        /// <summary>Dòng tóm tắt dưới nút Cài đặt, ví dụ "Sáng, cỡ 130%, thông báo bật"; đầy đủ hơn ở tooltip.</summary>
+        private void RefreshSettingsSummary()
+        {
+            var theme = Theme.Mode == ThemeMode.Light ? "Sáng" : Theme.Mode == ThemeMode.Dark ? "Tối" : "Theo hệ thống";
+            SettingsSummary.Text = $"{theme}, cỡ {UiScale.Percent(RootScale.ScaleX)}, thông báo {(NotifyEnabled ? "bật" : "tắt")}";
+            SettingsButton.ToolTip = "Giao diện: " + theme + ". " + UiScale.Label(_settings.UiScale, ActualWidth > 0 ? ActualWidth : Width)
+                                     + ". Thông báo tác vụ: " + (NotifyEnabled ? "bật" : "tắt") + ".";
+        }
+
+        /// <summary>Menu Cài đặt: chọn thẳng giao diện và cỡ chữ (đánh dấu mục đang dùng), bật tắt thông báo.</summary>
+        private void OnSettingsClick(object sender, RoutedEventArgs e)
+        {
+            var menu = new ContextMenu { PlacementTarget = SettingsButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+
+            var theme = new MenuItem { Header = "Giao diện" };
+            foreach (var mode in new[] { ThemeMode.System, ThemeMode.Light, ThemeMode.Dark })
+            {
+                var item = new MenuItem
+                {
+                    Header = mode == ThemeMode.Light ? "Sáng" : mode == ThemeMode.Dark ? "Tối" : "Theo hệ thống", IsChecked = Theme.Mode == mode,
+                };
+                var chosen = mode;
+                item.Click += (s, a) => SetTheme(chosen);
+                theme.Items.Add(item);
+            }
+            menu.Items.Add(theme);
+
+            var scale = new MenuItem { Header = "Cỡ chữ" };
+            var auto = new MenuItem { Header = "Tự động theo cửa sổ (" + UiScale.Percent(UiScale.ForWidth(ActualWidth)) + ")", IsChecked = _settings.UiScale <= 0, InputGestureText = "Ctrl+0" };
+            auto.Click += (s, a) => SetScale(UiScale.Auto);
+            scale.Items.Add(auto);
+            scale.Items.Add(new Separator());
+            foreach (var step in UiScale.Steps)
+            {
+                var item = new MenuItem { Header = UiScale.Percent(step), IsChecked = _settings.UiScale > 0 && Math.Abs(_settings.UiScale - step) < 0.001 };
+                var chosen = step;
+                item.Click += (s, a) => SetScale(chosen);
+                scale.Items.Add(item);
+            }
+            menu.Items.Add(scale);
+
+            var notify = new MenuItem
+            {
+                Header = "Thông báo khi tác vụ lâu kết thúc", IsChecked = NotifyEnabled,
+                ToolTip = "Thông báo Windows khi tác vụ chạy trên 30 giây kết thúc hoặc lỗi lúc cửa sổ không ở trước",
+            };
+            notify.Click += (s, a) => OnNotifyClick(s, a);
+            menu.Items.Add(notify);
+
+            menu.Items.Add(new Separator());
+            var keys = new MenuItem { Header = "Phím tắt", InputGestureText = "F1" };
+            keys.Click += (s, a) => Shortcuts.Toggle();
+            menu.Items.Add(keys);
+            menu.IsOpen = true;
+        }
+
+        private void SetTheme(ThemeMode mode)
+        {
+            Theme.SetMode(mode);
+            _settings.Theme = Settings.Update(s => s.Theme = Theme.Name(Theme.Mode)).Theme;
+            RefreshSettingsSummary();
+        }
+
+        // ---- Cỡ giao diện ----
+
+        private void OnScaleClick(object sender, RoutedEventArgs e) => SetScale(UiScale.Cycle(_settings.UiScale));
+
+        private void SetScale(double setting)
+        {
+            _settings.UiScale = Settings.Update(s => s.UiScale = setting).UiScale;
+            ApplyScale();
+        }
+
+        /// <summary>Đặt hệ số phóng cho cả nội dung theo mức đã chọn, hoặc theo bề rộng cửa sổ khi để Tự động.</summary>
+        private void ApplyScale()
+        {
+            var scale = UiScale.Effective(_settings.UiScale, ActualWidth > 0 ? ActualWidth : Width);
+            if (Math.Abs(RootScale.ScaleX - scale) > 0.001)
+            {
+                RootScale.ScaleX = scale;
+                RootScale.ScaleY = scale;
+            }
+            RefreshSettingsSummary();
+        }
+
         private void OnThemeClick(object sender, RoutedEventArgs e)
         {
             Theme.SetMode(Theme.Next(Theme.Mode));
-            ThemeText.Text = Theme.Label(Theme.Mode);
+            RefreshSettingsSummary();
             _settings.Theme = Settings.Update(s => s.Theme = Theme.Name(Theme.Mode)).Theme;
         }
 

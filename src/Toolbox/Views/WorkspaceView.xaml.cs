@@ -206,7 +206,28 @@ namespace Toolbox.Views
         private string ToolDir(ToolBinding binding) =>
             CommandBuilder.ToolCwd(_workspace, binding, ToolCatalog.FindEntry(binding.ToolId));
 
-        /// <summary>Tab Chạy: mọi workflow và profile của workspace (lọc theo ô tìm), dùng lại dòng của các tab khác.</summary>
+        /// <summary>Tên nhóm việc trên tab Chạy, theo thứ tự <see cref="CommandCategory.All"/>.</summary>
+        private static readonly Dictionary<string, string> CategoryTitles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [CommandCategory.Run] = "Chạy",
+            [CommandCategory.Test] = "Kiểm thử",
+            [CommandCategory.Build] = "Build",
+            [CommandCategory.Migrate] = "Dữ liệu",
+            [CommandCategory.Device] = "Thiết bị",
+            [CommandCategory.Script] = "Script",
+            [CommandCategory.Other] = "Khác",
+        };
+
+        /// <summary>Cách nhóm lệnh trên tab Chạy, nhớ trong phiên: theo việc (mặc định) hoặc theo tool như trước.</summary>
+        private static bool _groupByTool;
+
+        /// <summary>Chỉ hiện lệnh chưa chạy được trên máy này.</summary>
+        private bool _blockedOnly;
+
+        /// <summary>
+        /// Tab Chạy: workflow, rồi lệnh đã ghim, rồi mọi lệnh nhóm theo việc (chạy, kiểm thử, build...) hoặc theo tool. Mỗi dòng mang
+        /// trạng thái sẵn sàng của <see cref="CommandMap"/> (cùng mã lý do agent thấy qua overview) và nút sửa khớp với khung Chưa sẵn sàng.
+        /// </summary>
         private void BuildRun()
         {
             var ws = _workspace;
@@ -218,52 +239,196 @@ namespace Toolbox.Views
             RunStackList.ItemsSource = _stacks;
             NoRunStacks.Visibility = _stacks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-            // Lệnh đã ghim (profile) ở đầu.
+            var (issues, map, library) = ReadinessData(ws);
+
             _profiles = ws.Profiles
                 .Where(p => query.Length == 0 || Core.Text.Fold(p.Label ?? "").Contains(query))
                 .Select(p => new ProfileRow(ws, p) { IsNew = _newIds.Contains(p.Id) })
                 .ToList();
-            if (_profiles.Count > 0)
-            {
-                items.Add(new GroupRow("Lệnh đã ghim"));
-                items.AddRange(_profiles);
-            }
+            foreach (var row in _profiles)
+                ApplyReadiness(row, map, CommandMap.ProfilePrefix + ":" + row.Profile.Id, issues, quiet: row.Problem != null);
 
-            // Mỗi tool đã gắn một nhóm; khi đang tìm thì nhóm không khớp ẩn đi.
             _actions = new List<ActionRow>();
+            var toolGroups = new List<(ToolBinding Binding, ToolDef Tool, List<ActionRow> Rows)>();
             foreach (var binding in ws.Bindings)
             {
                 var tool = ToolCatalog.Find(binding.ToolId);
                 var rows = tool == null ? new List<ActionRow>() : ActionsOf(binding, tool);
+                foreach (var row in rows)
+                {
+                    if (string.IsNullOrEmpty(row.Action.Id))
+                        RootReadiness(ws, row, library, issues);
+                    else
+                        ApplyReadiness(row, map, CommandMap.ActionPrefix + ":" + binding.ToolId + ":" + row.Action.Id, issues);
+                }
                 _actions.AddRange(rows);
-                var shown = rows.Where(r => MatchesAction(r, query)).ToList();
-                if (query.Length > 0 && shown.Count == 0)
-                    continue;
-                items.Add(new GroupRow(tool?.Name ?? binding.ToolId, binding, query.Length == 0 ? ToolNote(binding, tool, rows.Count) : null));
-                items.AddRange(shown);
+                toolGroups.Add((binding, tool, rows));
             }
 
             _customs = ws.Customs
                 .Where(c => query.Length == 0 || Core.Text.Fold((c.Label ?? "") + " " + (c.CommandLine ?? "")).Contains(query))
                 .Select(c => new CustomRow(c))
                 .ToList();
-            if (_customs.Count > 0)
+            foreach (var row in _customs)
+                ApplyReadiness(row, map, CommandMap.CustomPrefix + ":" + row.Command.Id, issues);
+
+            bool Shown(RunRow row) => !_blockedOnly || row.IsBlocked;
+
+            var pinned = _profiles.Where(Shown).ToList();
+            if (pinned.Count > 0)
             {
-                items.Add(new GroupRow(QuickCommands.CustomGroup));
-                items.AddRange(_customs);
+                items.Add(new GroupRow("Lệnh đã ghim"));
+                items.AddRange(pinned);
+            }
+
+            if (_groupByTool)
+            {
+                // Như trước: mỗi tool đã gắn một nhóm có menu ⋯; khi đang tìm thì nhóm không khớp ẩn đi.
+                foreach (var (binding, tool, rows) in toolGroups)
+                {
+                    var shown = rows.Where(r => MatchesAction(r, query) && Shown(r)).ToList();
+                    if ((query.Length > 0 || _blockedOnly) && shown.Count == 0)
+                        continue;
+                    items.Add(new GroupRow(tool?.Name ?? binding.ToolId, binding, query.Length == 0 && !_blockedOnly ? ToolNote(binding, tool, rows.Count) : null));
+                    items.AddRange(shown);
+                }
+                var customs = _customs.Where(Shown).ToList();
+                if (customs.Count > 0)
+                {
+                    items.Add(new GroupRow(QuickCommands.CustomGroup));
+                    items.AddRange(customs);
+                }
+            }
+            else
+            {
+                // Theo việc: lệnh của mọi tool và lệnh riêng trộn chung, nguồn đọc được ở dòng lệnh bên dưới tên.
+                var all = toolGroups.SelectMany(g => g.Rows.Where(r => MatchesAction(r, query))).Cast<RunRow>()
+                    .Concat(_customs)
+                    .Where(Shown)
+                    .ToList();
+                foreach (var category in CommandCategory.All)
+                {
+                    var rows = all.Where(r => string.Equals(r.Category, category, StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (rows.Count == 0)
+                        continue;
+                    items.Add(new GroupRow(CategoryTitles[category], count: rows.Count));
+                    items.AddRange(rows);
+                }
+                // Tool cần xem lại (chưa đọc được lệnh, thư mục chạy mất…) giữ tiêu đề có menu ⋯ ở cuối, để vẫn sửa được từ đây.
+                if (query.Length == 0 && !_blockedOnly)
+                    foreach (var (binding, tool, rows) in toolGroups)
+                    {
+                        var note = ToolNote(binding, tool, rows.Count);
+                        if (note != null)
+                            items.Add(new GroupRow(tool?.Name ?? binding.ToolId, binding, note));
+                    }
             }
 
             RunList.ItemsSource = null;
             RunList.ItemsSource = items;
 
+            var blocked = _actions.Cast<RunRow>().Concat(_profiles).Concat(_customs).Count(r => r.IsBlocked);
+            BlockedOnlyToggle.Visibility = blocked > 0 || _blockedOnly ? Visibility.Visible : Visibility.Collapsed;
+            BlockedOnlyToggle.IsChecked = _blockedOnly;
+            BlockedOnlyToggle.Content = $"Chỉ lệnh chưa chạy được ({blocked})";
+            GroupByWork.IsChecked = !_groupByTool;
+            GroupByTool.IsChecked = _groupByTool;
+
             var anything = ws.Bindings.Count > 0 || ws.Customs.Count > 0 || ws.Profiles.Count > 0;
             NoRunItems.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             NoRunItems.Text = !anything
                 ? "Workspace chưa có lệnh nào. Mở \"Tool của workspace…\" để thêm tool hoặc lệnh riêng."
-                : $"Không có lệnh nào khớp \"{RunSearch.Text}\".";
-            RefreshReadiness();
+                : _blockedOnly && query.Length == 0
+                    ? "Mọi lệnh đều chạy được trên máy này."
+                    : $"Không có lệnh nào khớp \"{RunSearch.Text}\".";
+            ReadyPanel.Show(issues);
             AskSetupButton.Visibility = ws.Profiles.Count == 0 && ws.Stacks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             Refresh();
+        }
+
+        /// <summary>Việc cần làm của workspace và bản đồ lệnh (theo id), đọc một lần cho cả tab. Lỗi đọc thư viện thì coi như không biết gì.</summary>
+        private (List<ReadinessIssue> Issues, Dictionary<string, MapCommand> Map, ToolStore Library) ReadinessData(Workspace ws)
+        {
+            try
+            {
+                var library = ToolStore.Peek(ToolStore.DefaultPath);
+                var exists = MemoOnPath();
+                var issues = Readiness.Check(ws, library, exists);
+                var map = new Dictionary<string, MapCommand>(StringComparer.OrdinalIgnoreCase);
+                foreach (var command in CommandMap.ForWorkspace(ws, library, exists))
+                    if (!map.ContainsKey(command.Id))
+                        map[command.Id] = command;
+                return (issues, map, library);
+            }
+            catch (Exception ex) when (ex is InvalidDataException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return (null, new Dictionary<string, MapCommand>(StringComparer.OrdinalIgnoreCase), null);
+            }
+        }
+
+        /// <summary>Mỗi tên chương trình chỉ tra PATH một lần cho cả lần dựng tab.</summary>
+        private static Func<string, bool> MemoOnPath()
+        {
+            var cache = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            return name =>
+            {
+                if (name == null)
+                    return Readiness.OnPath(null);
+                if (!cache.TryGetValue(name, out var found))
+                    cache[name] = found = Readiness.OnPath(name);
+                return found;
+            };
+        }
+
+        /// <summary>Gán nhóm việc và trạng thái sẵn sàng của một dòng theo mục cùng id trong bản đồ lệnh.</summary>
+        private static void ApplyReadiness(RunRow row, Dictionary<string, MapCommand> map, string id, List<ReadinessIssue> issues, bool quiet = false)
+        {
+            if (!map.TryGetValue(id, out var command))
+            {
+                row.SetReadiness(null, null, null, null);
+                return;
+            }
+            row.Category = command.Category ?? CommandCategory.Other;
+            var fix = ReadinessText.FixFor(command.Reason, issues);
+            row.SetReadiness(command.Reason, quiet ? null : ReadinessText.Describe(command.Reason), fix, ReadinessText.FixLabel(command.Reason, fix));
+        }
+
+        /// <summary>Lệnh gốc của tool (không có trong bản đồ lệnh): kiểm như mọi lệnh của tool, xếp vào nhóm Khác.</summary>
+        private void RootReadiness(Workspace ws, ActionRow row, ToolStore library, List<ReadinessIssue> issues)
+        {
+            row.Category = CommandCategory.Other;
+            if (library == null)
+            {
+                row.SetReadiness(null, null, null, null);
+                return;
+            }
+            var entry = StackResolver.FindTool(row.Binding.ToolId, library);
+            var reason = Readiness.ForCommand(ws, entry, row.Binding.ToolId, ToolDir(row.Binding), row.Action.Default?.Template).Reason;
+            var fix = ReadinessText.FixFor(reason, issues);
+            row.SetReadiness(reason, ReadinessText.Describe(reason), fix, ReadinessText.FixLabel(reason, fix));
+        }
+
+        private void OnGroupMode(object sender, RoutedEventArgs e)
+        {
+            var byTool = ReferenceEquals(sender, GroupByTool);
+            if (_groupByTool == byTool || _workspace == null)
+                return;
+            _groupByTool = byTool;
+            BuildRun();
+        }
+
+        private void OnBlockedOnly(object sender, RoutedEventArgs e)
+        {
+            _blockedOnly = BlockedOnlyToggle.IsChecked == true;
+            if (_workspace != null)
+                BuildRun();
+        }
+
+        /// <summary>Nút sửa trên dòng lệnh bị chặn: làm đúng việc của nút cùng lý do trong khung Chưa sẵn sàng.</summary>
+        private void OnRowFix(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is RunRow row && row.FixIssue != null)
+                OnReadinessFix(row.FixIssue);
         }
 
         private void OnRunSearch(object sender, EventArgs e)
@@ -779,6 +944,12 @@ namespace Toolbox.Views
         {
             if (_workspace == null)
                 return;
+            if (_tab != null && _tab.IsRun)
+            {
+                // Dòng lệnh cũng mang trạng thái sẵn sàng: dựng lại cả tab để khung và từng dòng nói cùng một điều.
+                BuildRun();
+                return;
+            }
             try
             {
                 ReadyPanel.Show(Readiness.Check(_workspace, ToolStore.Peek(ToolStore.DefaultPath)));

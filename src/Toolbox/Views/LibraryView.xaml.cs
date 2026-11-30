@@ -253,17 +253,22 @@ namespace Toolbox.Views
             var items = _all.ToArray();
             if (items.Length == 0)
             {
-                ApplyProbe(items, new (bool, bool)[0]);
+                ApplyProbe(items, new (bool, bool)[0], new bool[0]);
                 return;
             }
 
             (bool Exists, bool CanInstall)[] states;
+            var commands = new bool[items.Length];
             try
             {
                 states = await Task.Run(() =>
                 {
                     var result = new (bool, bool)[items.Length];
-                    Parallel.For(0, items.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i => result[i] = ToolItem.Probe(items[i].Tool));
+                    Parallel.For(0, items.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+                    {
+                        result[i] = ToolItem.Probe(items[i].Tool);
+                        commands[i] = ToolItem.CommandFound(items[i].Tool);
+                    });
                     return result;
                 });
             }
@@ -273,16 +278,16 @@ namespace Toolbox.Views
             }
             // Danh sách đã nạp lại trong lúc kiểm: lượt kiểm mới hơn sẽ đẩy kết quả.
             if (version == _probeVersion)
-                ApplyProbe(items, states);
+                ApplyProbe(items, states, commands);
         }
 
-        private void ApplyProbe(ToolItem[] items, (bool Exists, bool CanInstall)[] states)
+        private void ApplyProbe(ToolItem[] items, (bool Exists, bool CanInstall)[] states, bool[] commands)
         {
             var changed = false;
             var missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < items.Length; i++)
             {
-                changed |= items[i].ApplyProbe(states[i].Exists, states[i].CanInstall);
+                changed |= items[i].ApplyProbe(states[i].Exists, states[i].CanInstall, commands[i]);
                 if (!states[i].Exists)
                     missing.Add(items[i].Tool.ResolvedPath);
             }
