@@ -812,7 +812,65 @@ namespace Toolbox.Views
                 case ReadinessFix.OpenWorkflow:
                     SelectTop(_topTabs.First(t => t.IsStacks));
                     break;
+                case ReadinessFix.AttachTool:
+                    AttachMissingTool(issue.TargetId);
+                    break;
+                case ReadinessFix.EnterVariables:
+                    OpenVariableGroup(issue.TargetId, focusMissing: true);
+                    break;
             }
+        }
+
+        /// <summary>
+        /// Máy này chưa có tool <paramref name="missingId"/>: cho chọn tool có sẵn hoặc đăng ký mới, rồi trỏ mọi chỗ dùng
+        /// (binding, profile, bước workflow) sang tool đó. Tool mới đăng ký thì lưu thư viện trước, rồi mới sửa workspace.
+        /// </summary>
+        private void AttachMissingTool(string missingId)
+        {
+            if (_workspace == null || string.IsNullOrEmpty(missingId))
+                return;
+            var library = LoadLibraryStore();
+            if (library == null)
+                return;
+            var name = _workspace.LibraryBindings.Find(b => string.Equals(b.ToolId, missingId, StringComparison.OrdinalIgnoreCase))?.Name;
+            var dialog = new AddToolWindow(_workspace, library, string.IsNullOrWhiteSpace(name) ? missingId : name) { Owner = Host };
+            if (dialog.ShowDialog() != true || dialog.Picks.Count == 0)
+                return;
+
+            var pick = dialog.Picks[0];
+            ToolEntry entry;
+            try
+            {
+                entry = pick.IsNew ? library.Add(pick.Entry) : pick.Entry;
+                if (pick.IsNew)
+                    library.Save();
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
+            {
+                Dialogs.Error(Host, "Không đăng ký được tool vào thư viện: " + ex.Message);
+                return;
+            }
+
+            var before = Json.Clone(_workspace);
+            string problem = null;
+            if (!Mutate(() => problem = WorkspaceEditor.ReplaceTool(_workspace, missingId, entry), () => RestoreFrom(before)))
+                return;
+            if (problem != null)
+            {
+                Dialogs.Error(Host, problem);
+                return;
+            }
+            Rebuild();
+            Dialogs.Success($"Đã gắn \"{entry.Name}\" thay cho \"{name ?? missingId}\".");
+        }
+
+        /// <summary>Hoàn tác ReplaceTool khi lưu lỗi: chép lại các danh sách bị sửa từ bản trước.</summary>
+        private void RestoreFrom(Workspace before)
+        {
+            _workspace.Bindings = before.Bindings;
+            _workspace.LibraryBindings = before.LibraryBindings;
+            _workspace.Profiles = before.Profiles;
+            _workspace.Stacks = before.Stacks;
         }
 
         // ---- Bàn phím ----
@@ -1507,7 +1565,7 @@ namespace Toolbox.Views
         }
 
         /// <summary>Chuyển sang tab Biến và mở nhóm. Nhóm không còn thì không làm gì (chip đã báo "nhóm đã xoá").</summary>
-        private void OpenVariableGroup(string groupId)
+        private void OpenVariableGroup(string groupId, bool focusMissing = false)
         {
             if (_workspace == null || VariableGroups.Find(_workspace, groupId) == null)
                 return;
@@ -1515,7 +1573,7 @@ namespace Toolbox.Views
             if (tab == null)
                 return;
             Select(tab);
-            VarsPage.Select(groupId);
+            VarsPage.Select(groupId, focusMissing);
         }
 
         private void OnOpenGroupChip(object sender, MouseButtonEventArgs e)

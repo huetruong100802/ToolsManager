@@ -137,8 +137,10 @@ Thử tay mọi luồng GUI hiện mới chỉ có test tự động. Danh sách
 
 Chưa có lỗi từ dùng thử thật. Hai lỗi dưới đây tìm thấy khi đánh giá UX cho ADR-008 (2026-11-30). Cả hai sửa trên `feature/tier1-polish`, không cần chờ 1D:
 
-- **U1:** Readiness ghi "Tool "x" không còn trong thư viện" cả khi máy này chưa từng có tool đó, ví dụ workspace nhận từ gói `.toolbox`. Nút sửa duy nhất là "Mở profile". Cần đổi chữ cho đúng hoàn cảnh, và thêm nút **Gắn tool…** (chọn từ thư viện, tìm trên máy theo tên file, hoặc đăng ký mới).
-- **U2:** Lỗi thiếu secret của nhóm biến có nút sửa "Mở profile" hoặc "Mở workflow". Nên mở thẳng tab **Biến** và đặt con trỏ vào biến cần nhập.
+- **U1 (đã sửa 2026-11-30, `feature/tier1-polish`):** Readiness ghi "không còn trong thư viện" cả khi máy chưa từng có tool, và nút sửa chỉ là "Mở profile". Nay mỗi tool thiếu chỉ có một dòng "Máy này chưa có tool X", kể các profile và workflow đang dùng nó, và không báo lặp ở từng profile hay workflow. Nút **Gắn tool…** mở hộp chọn một tool trong thư viện hoặc đăng ký mới, rồi `WorkspaceEditor.ReplaceTool` trỏ binding, profile và bước workflow sang tool đó. Chưa có "Tìm trên máy theo tên file", vì binding hiện không lưu tên file; việc này để 1D làm cùng trường `file`.
+- **U2 (đã sửa 2026-11-30):** mỗi nhóm biến đang được dùng mà còn secret chưa nhập có một dòng "Nhóm biến X cần nhập …", với nút **Nhập biến** mở tab Biến và đặt con trỏ vào ô giá trị của secret đầu tiên còn thiếu. Profile và workflow chỉ hỏng vì secret đó không bị báo lặp.
+
+Cả hai đã thử trên GUI bằng UI Automation (chuột thật, `TOOLBOX_DATA` tạm, máy B giả lập), với các bước: gắn tool → lỗi biến mất và workspace trỏ đúng tool mới, rồi bấm Nhập biến → con trỏ vào ô "Giá trị secret". Người dùng chưa tự bấm. Luồng "Đăng ký tool mới…" trong hộp Gắn tool chưa được thử.
 
 ## Nhắc cho agent phiên sau
 
