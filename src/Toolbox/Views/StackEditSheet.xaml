@@ -80,6 +80,16 @@
                                             <TextBox Text="{Binding PortText, UpdateSourceTrigger=PropertyChanged}" Width="90"
                                                      ToolTip="Để trống nếu lệnh đã có tham số cổng" AutomationProperties.Name="Cổng chờ" />
                                         </StackPanel>
+                                        <StackPanel Margin="0,0,12,4" Visibility="{Binding LogVisibility}">
+                                            <TextBlock Text="Dòng log chứa" Style="{StaticResource FieldLabel}" />
+                                            <TextBox Text="{Binding LogText, UpdateSourceTrigger=PropertyChanged}" Width="200"
+                                                     ToolTip="Không phân biệt hoa thường, vd: Now listening on" AutomationProperties.Name="Dòng log cần chờ" />
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,12,4" Visibility="{Binding TimeoutVisibility}">
+                                            <TextBlock Text="Hạn chờ (giây)" Style="{StaticResource FieldLabel}" />
+                                            <TextBox Text="{Binding TimeoutText, UpdateSourceTrigger=PropertyChanged}" Width="90"
+                                                     ToolTip="Để trống: cổng và log chờ 120 giây, chờ thoát không hạn" AutomationProperties.Name="Hạn chờ" />
+                                        </StackPanel>
                                     </WrapPanel>
 
                                     <TextBlock Text="{Binding Problem}" Visibility="{Binding ProblemVisibility}" TextWrapping="Wrap"

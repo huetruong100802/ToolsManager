@@ -40,6 +40,7 @@ namespace Toolbox
             new WaitOption { Kind = WaitKind.None, Text = "Bật rồi đi tiếp ngay" },
             new WaitOption { Kind = WaitKind.Port, Text = "Chờ cổng mở" },
             new WaitOption { Kind = WaitKind.Exit, Text = "Chờ lệnh thoát (mã 0)" },
+            new WaitOption { Kind = WaitKind.Log, Text = "Chờ dòng log" },
         };
 
         private readonly Workspace _workspace;
@@ -48,6 +49,8 @@ namespace Toolbox
         private VariantDef _variant;
         private WaitOption _wait = WaitChoices[0];
         private string _portText = "";
+        private string _logText = "";
+        private string _timeoutText = "";
         private string _problem;
         private int _number;
         private IReadOnlyList<ProfileOption> _profiles = new ProfileOption[0];
@@ -68,6 +71,8 @@ namespace Toolbox
                                                   && string.Equals(t.ActionId, actionId, StringComparison.OrdinalIgnoreCase));
             _wait = WaitChoices.FirstOrDefault(w => w.Kind == StackResolver.NormalizeWait(step.Wait)) ?? WaitChoices[0];
             _portText = step.Port > 0 ? step.Port.ToString() : "";
+            _logText = step.WaitLog ?? "";
+            _timeoutText = step.TimeoutSec > 0 ? step.TimeoutSec.ToString() : "";
             Rebuild();
             if (_target != null)
             {
@@ -160,6 +165,30 @@ namespace Toolbox
                 _wait = value ?? WaitChoices[0];
                 Raise(nameof(Wait));
                 Raise(nameof(PortVisibility));
+                Raise(nameof(LogVisibility));
+                Raise(nameof(TimeoutVisibility));
+            }
+        }
+
+        /// <summary>Chuỗi cần thấy trong output khi chờ dòng log.</summary>
+        public string LogText
+        {
+            get => _logText;
+            set
+            {
+                _logText = value ?? "";
+                Raise(nameof(LogText));
+            }
+        }
+
+        /// <summary>Hạn chờ (giây); để trống là mặc định.</summary>
+        public string TimeoutText
+        {
+            get => _timeoutText;
+            set
+            {
+                _timeoutText = value ?? "";
+                Raise(nameof(TimeoutText));
             }
         }
 
@@ -185,6 +214,11 @@ namespace Toolbox
 
         public Visibility PortVisibility => _wait.Kind == WaitKind.Port ? Visibility.Visible : Visibility.Collapsed;
 
+        public Visibility LogVisibility => _wait.Kind == WaitKind.Log ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>Bước không chờ gì thì hạn chờ vô nghĩa.</summary>
+        public Visibility TimeoutVisibility => _wait.Kind == WaitKind.None ? Visibility.Collapsed : Visibility.Visible;
+
         /// <summary>Bước theo lựa chọn hiện tại; null nếu chưa chọn lệnh hoặc cổng gõ sai (<paramref name="error"/> nói rõ).</summary>
         public StackStep ToStep(out string error)
         {
@@ -203,6 +237,18 @@ namespace Toolbox
                     return null;
                 }
             }
+            var timeout = 0;
+            if (_wait.Kind != WaitKind.None && _timeoutText.Trim().Length > 0
+                && (!int.TryParse(_timeoutText.Trim(), out timeout) || timeout < 0 || timeout > StackStep.MaxTimeoutSec))
+            {
+                error = $"hạn chờ phải là số giây từ 0 đến {StackStep.MaxTimeoutSec}.";
+                return null;
+            }
+            if (_wait.Kind == WaitKind.Log && _logText.Trim().Length == 0)
+            {
+                error = "chưa nhập chuỗi cần chờ trong log.";
+                return null;
+            }
             var byProfile = _profile?.Profile;
             return new StackStep
             {
@@ -213,6 +259,8 @@ namespace Toolbox
                 Wait = _wait.Kind == WaitKind.None ? null : _wait.Kind,
                 // Cổng chỉ có nghĩa khi chờ cổng.
                 Port = _wait.Kind == WaitKind.Port ? port : 0,
+                WaitLog = _wait.Kind == WaitKind.Log ? _logText.Trim() : null,
+                TimeoutSec = _wait.Kind == WaitKind.None ? 0 : timeout,
             };
         }
 

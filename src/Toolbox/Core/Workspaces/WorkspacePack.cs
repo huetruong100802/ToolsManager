@@ -257,11 +257,7 @@ namespace Toolbox.Core.Workspaces
                 var copy = new StackDef { Id = src.Id, Label = src.Label };
                 foreach (var step in src.Steps)
                 {
-                    copy.Steps.Add(new StackStep
-                    {
-                        Kind = step.Kind, ActionId = step.ActionId, VariantId = step.VariantId, ProfileId = step.ProfileId,
-                        Wait = step.Wait, Port = step.Port, Group = step.Group,
-                    });
+                    copy.Steps.Add(step.Clone());
                     if (!string.IsNullOrEmpty(step.ProfileId) && !resolved.ProfileIds.Contains(step.ProfileId, StringComparer.OrdinalIgnoreCase))
                         warnings.Add("Bộ chạy \"" + src.Label + "\" có bước trỏ profile không còn trong workspace; bước này sẽ mất profile.");
                 }

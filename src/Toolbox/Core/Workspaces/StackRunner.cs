@@ -89,6 +89,26 @@ namespace Toolbox.Core.Workspaces
         public static string NormalizeWait(string wait) =>
             string.IsNullOrWhiteSpace(wait) ? WaitKind.None : wait.Trim().ToLowerInvariant();
 
+        /// <summary>Lỗi của riêng bước (kiểu chờ, chuỗi log, hạn chờ), không cần tra workspace; null nếu ổn.</summary>
+        internal static string WaitProblem(StackStep step, string wait)
+        {
+            if (wait != WaitKind.None && wait != WaitKind.Port && wait != WaitKind.Exit && wait != WaitKind.Log)
+                return $"Kiểu chờ \"{step.Wait}\" không hợp lệ.";
+            if (wait == WaitKind.Log && string.IsNullOrWhiteSpace(step.WaitLog))
+                return "Bước chờ dòng log nhưng chưa khai báo chuỗi cần chờ (waitLog).";
+            if (step.TimeoutSec < 0 || step.TimeoutSec > StackStep.MaxTimeoutSec)
+                return $"Hạn chờ phải từ 0 đến {StackStep.MaxTimeoutSec} giây (đang là {step.TimeoutSec}).";
+            return null;
+        }
+
+        /// <summary>Kiểm sau khi đã có lệnh cụ thể: chờ log cần output, mà cửa sổ riêng không có output.</summary>
+        private static ResolvedStep CheckSpec(ResolvedStep result)
+        {
+            if (!result.IsBroken && result.Spec != null && result.Spec.Window && result.Wait == WaitKind.Log)
+                return Broken(result, "Lệnh chạy ở cửa sổ riêng nên không có log để chờ.");
+            return result;
+        }
+
         [ThreadStatic]
         private static ToolStore _ambientLibrary;
 
@@ -145,16 +165,17 @@ namespace Toolbox.Core.Workspaces
             result.Label = FallbackLabel(ws, step);
             answers = answers ?? step.Answers;
 
-            if (result.Wait != WaitKind.None && result.Wait != WaitKind.Port && result.Wait != WaitKind.Exit)
-                return Broken(result, $"Kiểu chờ \"{step.Wait}\" không hợp lệ.");
+            var waitProblem = WaitProblem(step, result.Wait);
+            if (waitProblem != null)
+                return Broken(result, waitProblem);
 
             // "custom" không kèm profile là bước lệnh riêng kiểu cũ (ActionId = id lệnh); có profile thì profile trỏ tới lệnh.
             // Mọi kind khác là toolId: một đường chạy chung (lệnh gốc + hậu tố + tham số).
             if (ProfileKind.IsCustom(step.Kind) && !string.IsNullOrEmpty(step.ProfileId))
-                return ResolveCustomProfile(ws, step, result, answers);
-            return string.Equals(step.Kind, TaskKey.Custom, StringComparison.OrdinalIgnoreCase)
+                return CheckSpec(ResolveCustomProfile(ws, step, result, answers));
+            return CheckSpec(string.Equals(step.Kind, TaskKey.Custom, StringComparison.OrdinalIgnoreCase)
                 ? ResolveCustomStep(ws, step, result, step.RunGroupId)
-                : ResolveAction(ws, step, result, library, null, answers);
+                : ResolveAction(ws, step, result, library, null, answers));
         }
 
         public static IReadOnlyList<ResolvedStep> ResolveAll(Workspace ws, StackDef stack, ToolStore library = null) =>
@@ -283,9 +304,10 @@ namespace Toolbox.Core.Workspaces
         {
             var result = new ResolvedStep { Index = 0, Step = step, Wait = NormalizeWait(step.Wait), Group = step.Group };
             result.Label = FallbackLabel(ws, step);
-            if (result.Wait != WaitKind.None && result.Wait != WaitKind.Port && result.Wait != WaitKind.Exit)
-                return Broken(result, $"Kiểu chờ \"{step.Wait}\" không hợp lệ.");
-            return ResolveCustomStep(ws, step, result, groupId);
+            var waitProblem = WaitProblem(step, result.Wait);
+            if (waitProblem != null)
+                return Broken(result, waitProblem);
+            return CheckSpec(ResolveCustomStep(ws, step, result, groupId));
         }
 
         /// <summary>
@@ -844,45 +866,59 @@ namespace Toolbox.Core.Workspaces
         {
             var resolved = step.Resolved;
             TaskInfo task;
-            lock (_startLock)
+            // Đăng ký nghe log TRƯỚC khi bật tác vụ để không bỏ sót dòng in ra ngay lúc khởi động.
+            using (var watch = resolved.Wait == WaitKind.Log ? new LogWatch(_host, resolved.Step.WaitLog) : null)
             {
-                task = FindRunning(resolved.Spec.Key);
-                if (task == null)
+                lock (_startLock)
                 {
-                    task = _host.Start(resolved.Spec.Clone());
-                    run.AddStarted(task.Id);
-                    // Stop() có thể đến đúng lúc đang bật: không để tác vụ vừa bật sót lại.
-                    if (run.Token.IsCancellationRequested)
-                        _host.Stop(task.Id);
-                    run.Token.ThrowIfCancellationRequested();
-                    run.Set(resolved.Index, StepStatus.Running, null);
+                    task = FindRunning(resolved.Spec.Key);
+                    if (task == null)
+                    {
+                        var spec = resolved.Spec.Clone();
+                        watch?.Target(spec);
+                        task = _host.Start(spec);
+                        run.AddStarted(task.Id);
+                        // Stop() có thể đến đúng lúc đang bật: không để tác vụ vừa bật sót lại.
+                        if (run.Token.IsCancellationRequested)
+                            _host.Stop(task.Id);
+                        run.Token.ThrowIfCancellationRequested();
+                        run.Set(resolved.Index, StepStatus.Running, null);
+                    }
+                    else
+                    {
+                        step.Reused = true;
+                        watch?.Reuse(task);
+                        run.Set(resolved.Index, StepStatus.Running, ReusedText);
+                    }
                 }
-                else
+
+                step.TaskId = task.Id;
+
+                switch (resolved.Wait)
                 {
-                    step.Reused = true;
-                    run.Set(resolved.Index, StepStatus.Running, ReusedText);
+                    case WaitKind.Port:
+                        return WaitPort(run, step, task);
+                    case WaitKind.Exit:
+                        return WaitExit(run, step, task);
+                    case WaitKind.Log:
+                        return WaitLogLine(run, step, task, watch);
+                    default:
+                        return null;
                 }
-            }
-
-            step.TaskId = task.Id;
-
-            switch (resolved.Wait)
-            {
-                case WaitKind.Port:
-                    return WaitPort(run, step, task);
-                case WaitKind.Exit:
-                    return WaitExit(run, step, task);
-                default:
-                    return null;
             }
         }
+
+        /// <summary>Hạn chờ của bước: <see cref="StackStep.TimeoutSec"/> nếu có, không thì <paramref name="fallback"/> (null = không hạn).</summary>
+        private static TimeSpan? Limit(StackStep step, TimeSpan? fallback) =>
+            step.TimeoutSec > 0 ? TimeSpan.FromSeconds(step.TimeoutSec) : fallback;
 
         private string WaitPort(StackRun run, StepProgress step, TaskInfo task)
         {
             var resolved = step.Resolved;
             var port = task.Port ?? resolved.Spec.Port ?? 0;
             run.Set(resolved.Index, StepStatus.Running, "đang chờ cổng " + port);
-            var deadline = DateTime.UtcNow + PortTimeout;
+            var limit = Limit(resolved.Step, PortTimeout).Value;
+            var deadline = DateTime.UtcNow + limit;
             while (true)
             {
                 if (_isListening(task.Port ?? port))
@@ -892,7 +928,7 @@ namespace Toolbox.Core.Workspaces
                         ? "tác vụ bị dừng trước khi mở cổng " + port + "."
                         : $"tác vụ đã thoát (mã {task.ExitCode?.ToString() ?? "?"}) trước khi mở cổng {port}.";
                 if (DateTime.UtcNow >= deadline)
-                    return $"hết {PortTimeout.TotalSeconds:0} giây chờ cổng {port} mở.";
+                    return $"hết {limit.TotalSeconds:0} giây chờ cổng {port} mở.";
                 Pause(run.Token);
             }
         }
@@ -900,8 +936,14 @@ namespace Toolbox.Core.Workspaces
         private string WaitExit(StackRun run, StepProgress step, TaskInfo task)
         {
             run.Set(step.Resolved.Index, StepStatus.Running, "đang chờ lệnh kết thúc");
+            var limit = Limit(step.Resolved.Step, null);
+            var deadline = limit.HasValue ? DateTime.UtcNow + limit.Value : (DateTime?)null;
             while (task.IsRunning)
+            {
+                if (deadline.HasValue && DateTime.UtcNow >= deadline.Value)
+                    return $"hết {limit.Value.TotalSeconds:0} giây chờ lệnh kết thúc.";
                 Pause(run.Token);
+            }
             switch (task.State)
             {
                 case TaskState.Done:
@@ -911,6 +953,79 @@ namespace Toolbox.Core.Workspaces
                 default:
                     return $"lệnh thoát với mã {task.ExitCode?.ToString() ?? "?"}.";
             }
+        }
+
+        private string WaitLogLine(StackRun run, StepProgress step, TaskInfo task, LogWatch watch)
+        {
+            var resolved = step.Resolved;
+            var needle = resolved.Step.WaitLog.Trim();
+            run.Set(resolved.Index, StepStatus.Running, $"đang chờ dòng log \"{needle}\"");
+            var limit = Limit(resolved.Step, PortTimeout).Value;
+            var deadline = DateTime.UtcNow + limit;
+            while (true)
+            {
+                if (watch.Found)
+                    return null;
+                // Tác vụ dùng lại có bộ đệm log đã đầy: dòng cần tìm có thể đã trôi mất, coi như đã sẵn sàng.
+                if (watch.BufferWasFull)
+                    return null;
+                if (!task.IsRunning)
+                    return watch.Found
+                        ? null
+                        : task.State == TaskState.Stopped
+                            ? $"tác vụ bị dừng trước khi thấy dòng log \"{needle}\"."
+                            : $"tác vụ đã thoát (mã {task.ExitCode?.ToString() ?? "?"}) trước khi thấy dòng log \"{needle}\".";
+                if (DateTime.UtcNow >= deadline)
+                    return $"hết {limit.TotalSeconds:0} giây chờ dòng log \"{needle}\".";
+                Pause(run.Token);
+            }
+        }
+
+        /// <summary>
+        /// Nghe output của một tác vụ để tìm chuỗi. Phải tạo TRƯỚC khi bật tác vụ; với tác vụ dùng lại thì quét thêm bộ đệm đã có.
+        /// </summary>
+        private sealed class LogWatch : IDisposable
+        {
+            private readonly TaskHost _host;
+            private readonly string _needle;
+            private volatile object _target;
+            private volatile bool _found;
+
+            public LogWatch(TaskHost host, string needle)
+            {
+                _host = host;
+                _needle = (needle ?? "").Trim();
+                host.LineReceived += OnLine;
+            }
+
+            public bool Found => _found;
+
+            /// <summary>Tác vụ dùng lại đã chạy lâu, bộ đệm đầy mà không thấy chuỗi.</summary>
+            public bool BufferWasFull { get; private set; }
+
+            /// <summary>Tác vụ sắp bật bằng chính đối tượng <paramref name="spec"/> này.</summary>
+            public void Target(TaskSpec spec) => _target = spec;
+
+            public void Reuse(TaskInfo task)
+            {
+                _target = task.Spec;
+                var lines = task.Lines();
+                if (lines.Any(Matches))
+                    _found = true;
+                else if (lines.Length >= TaskHost.MaxLines)
+                    BufferWasFull = true;
+            }
+
+            private bool Matches(string line) =>
+                _needle.Length > 0 && line != null && line.IndexOf(_needle, StringComparison.OrdinalIgnoreCase) >= 0;
+
+            private void OnLine(TaskInfo info, string line)
+            {
+                if (ReferenceEquals(info.Spec, _target) && Matches(line))
+                    _found = true;
+            }
+
+            public void Dispose() => _host.LineReceived -= OnLine;
         }
 
         private void Pause(CancellationToken token)

@@ -151,7 +151,8 @@ namespace Toolbox.Mcp
             Tool("delete_custom", "Xoá lệnh riêng. Từ chối nếu bộ chạy còn dùng.",
                 Props(("id", "string", "Id lệnh riêng.")), "id"),
             Tool("create_stack", "Tạo bộ chạy: các bước theo thứ tự. Mỗi bước: kind (loại tool, hoặc custom), action (id lệnh; khi kind=custom là id lệnh riêng), "
-                    + "variant, profile, wait (none|port|exit), port. Bước hỏng thì từ chối cả bộ.",
+                    + "variant, profile, wait (none|port|exit|log), port, waitLog (chuỗi cần thấy trong output khi wait=log, không phân biệt hoa thường), "
+                    + "timeout (hạn chờ, giây; bỏ trống = cổng và log 120 giây, exit không hạn). Bước hỏng thì từ chối cả bộ.",
                 Props(("label", "string", "Tên bộ chạy."), ("steps", "array", "Các bước, mỗi bước là object như mô tả ở trên.")), "label", "steps"),
             Tool("update_stack", "Sửa tên hoặc các bước của bộ chạy. Truyền steps thì thay toàn bộ các bước.",
                 Props(("id", "string", "Id bộ chạy."), ("label", "string", "Tên mới."), ("steps", "array", "Các bước mới (thay toàn bộ).")), "id"),
@@ -239,6 +240,8 @@ namespace Toolbox.Mcp
                         ["index"] = r.Index + 1,
                         ["label"] = r.Label,
                         ["wait"] = r.Wait,
+                        ["waitLog"] = r.Step.WaitLog ?? "",
+                        ["timeout"] = r.Step.TimeoutSec,
                         ["group"] = r.Group,
                         ["problem"] = r.Problem ?? "",
                     }).ToArray(),
@@ -675,6 +678,8 @@ namespace Toolbox.Mcp
                     Wait = GetString(d, "wait"),
                     Port = IntArg(d, "port"),
                     Group = IntArg(d, "group"),
+                    WaitLog = GetString(d, "waitLog"),
+                    TimeoutSec = IntArg(d, "timeout"),
                 });
             }
             return steps;

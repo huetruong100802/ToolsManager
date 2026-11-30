@@ -14,6 +14,8 @@ namespace Toolbox.Core.Workspaces
         public const string Port = "port";
         /// <summary>Chờ tiến trình thoát với mã 0.</summary>
         public const string Exit = "exit";
+        /// <summary>Chờ một dòng output chứa chuỗi cho trước (<see cref="StackStep.WaitLog"/>).</summary>
+        public const string Log = "log";
     }
 
     /// <summary>Tool từ catalog được gắn vào workspace. Lệnh lấy từ <c>ToolCatalog</c>, không lưu lại ở đây.</summary>
@@ -212,6 +214,23 @@ namespace Toolbox.Core.Workspaces
         /// </summary>
         [DataMember(Name = "group", Order = 6, EmitDefaultValue = false)]
         public int Group { get; set; }
+
+        /// <summary>Chuỗi cần thấy trong output khi <see cref="Wait"/> là log (không phân biệt hoa thường).</summary>
+        [DataMember(Name = "waitLog", Order = 7, EmitDefaultValue = false)]
+        public string WaitLog { get; set; }
+
+        /// <summary>Hạn chờ của bước, giây; 0 = mặc định (cổng và log 120 giây, thoát không hạn). Tối đa <see cref="MaxTimeoutSec"/>.</summary>
+        [DataMember(Name = "timeout", Order = 8, EmitDefaultValue = false)]
+        public int TimeoutSec { get; set; }
+
+        public const int MaxTimeoutSec = 86400;
+
+        /// <summary>Bản sao mọi trường được lưu (không gồm <see cref="Answers"/>, <see cref="RunGroupId"/>); nơi chép bước nên dùng hàm này để không sót trường mới.</summary>
+        public StackStep Clone() => new StackStep
+        {
+            Kind = Kind, ActionId = ActionId, VariantId = VariantId, ProfileId = ProfileId,
+            Wait = Wait, Port = Port, Group = Group, WaitLog = WaitLog, TimeoutSec = TimeoutSec,
+        };
 
         /// <summary>
         /// Giá trị cho các cặp "hỏi lúc chạy" của profile (theo thứ tự), do người chạy nhập. Chỉ sống trong lần chạy này, không lưu.

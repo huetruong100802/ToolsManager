@@ -51,7 +51,7 @@ namespace Toolbox.Mcp
                         ("action", "string", "Profile: hậu tố (id lệnh); bỏ trống = chạy lệnh gốc của tool."), ("variant", "string", "Profile: id biến thể."), ("vals", "object", "Profile: tham số theo key."),
                         ("pairs", "array", "Profile: Tham số dạng cặp theo thứ tự: [{\"key\":\"--project\",\"value\":\"A.csproj\"},{\"key\":\"--dry-run\"},{\"key\":\"\",\"value\":\"all\"},{\"key\":\"--name\",\"ask\":true}]. key rỗng = đối số vị trí; value rỗng = công tắc; key lặp được; key \"--\" tách tham số của app; ask=true: hỏi giá trị lúc chạy."),
                         ("variableGroup", "string", VariableGroupLinkDoc),
-                        ("steps", "array", "Bộ chạy: các bước (kind, action, variant, profile, wait, port, group). group > 0: các bước liền nhau cùng số chạy song song; bước sau nhóm chờ mọi bước trong nhóm đạt wait."),
+                        ("steps", "array", "Bộ chạy: các bước (kind, action, variant, profile, wait, port, group, waitLog, timeout). wait: none|port|exit|log; log chờ dòng output chứa waitLog (không phân biệt hoa thường); timeout là hạn chờ (giây). group > 0: các bước liền nhau cùng số chạy song song; bước sau nhóm chờ mọi bước trong nhóm đạt wait."),
                         ("commandLine", "string", "Lệnh riêng: dòng lệnh."), ("cwd", "string", "Thư mục chạy, tương đối so với workspace."), ("window", "boolean", "Lệnh riêng: chạy trong cửa sổ riêng."),
                         ("name", "string", "Tool: tên hiển thị."), ("path", "string", "Tool mới: đường dẫn tuyệt đối."), ("args", "string", "Tool: tham số mặc định."),
                         ("description", "string", "Tool: mô tả."), ("tags", "array", "Tool: tag."), ("notes", "string", "Tool: ghi chú."),
@@ -401,9 +401,13 @@ namespace Toolbox.Mcp
                             ["steps"] = s.Steps.Select(t =>
                             {
                                 var step = new Dictionary<string, object>
-                                    { ["kind"] = t.Kind, ["action"] = t.ActionId, ["variant"] = t.VariantId, ["profile"] = t.ProfileId, ["wait"] = t.Wait.ToString().ToLowerInvariant(), ["port"] = t.Port };
+                                    { ["kind"] = t.Kind, ["action"] = t.ActionId, ["variant"] = t.VariantId, ["profile"] = t.ProfileId, ["wait"] = StackResolver.NormalizeWait(t.Wait), ["port"] = t.Port };
                                 if (t.Group > 0)
                                     step["group"] = t.Group;
+                                if (!string.IsNullOrEmpty(t.WaitLog))
+                                    step["waitLog"] = t.WaitLog;
+                                if (t.TimeoutSec > 0)
+                                    step["timeout"] = t.TimeoutSec;
                                 return (object)step;
                             }).ToArray(),
                         };

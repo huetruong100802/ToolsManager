@@ -225,11 +225,7 @@ namespace Toolbox.Core
                 var steps = new List<StackStep>();
                 foreach (var step in src.Steps)
                 {
-                    var copy = new StackStep
-                    {
-                        Kind = step.Kind, ActionId = step.ActionId, VariantId = step.VariantId, ProfileId = step.ProfileId,
-                        Wait = step.Wait, Port = step.Port, Group = step.Group,
-                    };
+                    var copy = step.Clone();
                     var legacyTool = ProfileKind.IsLibrary(copy.Kind);
                     if (!string.IsNullOrEmpty(copy.ProfileId))
                     {

@@ -56,11 +56,7 @@ namespace Toolbox.Views
             }
         }
 
-        private static StackStep Clone(StackStep s) => new StackStep
-        {
-            Kind = s.Kind, ActionId = s.ActionId, VariantId = s.VariantId, ProfileId = s.ProfileId,
-            Wait = s.Wait, Port = s.Port, Group = s.Group,
-        };
+        private static StackStep Clone(StackStep s) => s.Clone();
 
         private static StackStep NewStep(Profile profile)
         {
@@ -388,7 +384,9 @@ namespace Toolbox.Views
 
             var wait = new ComboBox
             {
-                ItemsSource = StepEditRow.WaitChoices, DisplayMemberPath = "Text", MinWidth = 150, FontSize = 12,
+                // Sơ đồ không có ô nhập chuỗi log: chỉ hiện "Chờ dòng log" cho bước đã dùng nó (sửa ở form).
+                ItemsSource = step.Wait == WaitKind.Log ? StepEditRow.WaitChoices : StepEditRow.WaitChoices.Where(w => w.Kind != WaitKind.Log).ToList(),
+                DisplayMemberPath = "Text", MinWidth = 150, FontSize = 12,
                 Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
             };
             System.Windows.Automation.AutomationProperties.SetName(wait, "Điều kiện sang bước sau");

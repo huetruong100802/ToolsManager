@@ -683,6 +683,8 @@ namespace Toolbox.Views
                     return port.HasValue ? "chờ cổng :" + port.Value : "chờ cổng";
                 case WaitKind.Exit:
                     return "chờ lệnh thoát";
+                case WaitKind.Log:
+                    return "chờ log \"" + r.Step.WaitLog + "\"";
                 default:
                     return "";
             }
