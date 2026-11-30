@@ -18,6 +18,9 @@
             <TextBox x:Name="LabelBox" TextChanged="OnLabelChanged" AutomationProperties.Name="Tên workflow" />
             <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,12"
                        Text="vd: Dev full stack. Các bước chạy lần lượt từ trên xuống." />
+            <CheckBox x:Name="GraphBox" Content="Chạy theo phụ thuộc" Click="OnGraphToggled" AutomationProperties.Name="Chạy theo phụ thuộc" />
+            <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,12" TextWrapping="Wrap"
+                       Text="Bật: mỗi bước chờ các bước ghi ở ô &quot;Chạy sau bước&quot;; bước để trống chạy ngay, nên các nhánh độc lập chạy song song. Tắt: các bước chạy lần lượt." />
             <DockPanel>
                 <Button x:Name="AddStepButton" DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Click="OnAddStep"
                         AutomationProperties.Name="Thêm bước">
@@ -79,6 +82,11 @@
                                             <TextBlock Text="Cổng chờ" Style="{StaticResource FieldLabel}" />
                                             <TextBox Text="{Binding PortText, UpdateSourceTrigger=PropertyChanged}" Width="90"
                                                      ToolTip="Để trống nếu lệnh đã có tham số cổng" AutomationProperties.Name="Cổng chờ" />
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,12,4" Visibility="{Binding NeedsVisibility}">
+                                            <TextBlock Text="Chạy sau bước" Style="{StaticResource FieldLabel}" />
+                                            <TextBox Text="{Binding NeedsText, UpdateSourceTrigger=PropertyChanged}" Width="110"
+                                                     ToolTip="Số các bước phải xong trước, vd: 1, 3. Để trống: chạy ngay khi workflow bắt đầu" AutomationProperties.Name="Chạy sau bước" />
                                         </StackPanel>
                                         <StackPanel Margin="0,0,12,4" Visibility="{Binding LogVisibility}">
                                             <TextBlock Text="Dòng log chứa" Style="{StaticResource FieldLabel}" />

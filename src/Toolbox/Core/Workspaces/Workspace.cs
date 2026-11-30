@@ -225,11 +225,37 @@ namespace Toolbox.Core.Workspaces
 
         public const int MaxTimeoutSec = 86400;
 
+        /// <summary>Id của bước trong workflow (a-z, 0-9, _, -; tối đa 40 ký tự); chỉ cần khi bước khác trỏ tới bằng <see cref="Needs"/>.</summary>
+        [DataMember(Name = "id", Order = 9, EmitDefaultValue = false)]
+        public string Id { get; set; }
+
+        /// <summary>
+        /// Id các bước phải đạt điều kiện chờ trước khi bước này bắt đầu (workflow chạy theo phụ thuộc, ADR-009 D3).
+        /// Chỉ được trỏ tới bước đứng trước trong danh sách. Rỗng: bước bắt đầu ngay khi workflow chạy (chế độ đồ thị) hoặc theo đợt (chế độ cũ).
+        /// </summary>
+        [IgnoreDataMember]
+        public List<string> Needs { get; set; } = new List<string>();
+
+        /// <summary>Dạng ghi/đọc JSON của <see cref="Needs"/>: null khi rỗng để file của người không dùng phụ thuộc không đổi.</summary>
+        [DataMember(Name = "needs", Order = 10, EmitDefaultValue = false)]
+        private List<string> NeedsJson
+        {
+            get => Needs == null || Needs.Count == 0 ? null : Needs;
+            set => Needs = value ?? new List<string>();
+        }
+
+        [OnDeserialized]
+        private void OnDeserialized(StreamingContext context)
+        {
+            if (Needs == null) Needs = new List<string>();
+        }
+
         /// <summary>Bản sao mọi trường được lưu (không gồm <see cref="Answers"/>, <see cref="RunGroupId"/>); nơi chép bước nên dùng hàm này để không sót trường mới.</summary>
         public StackStep Clone() => new StackStep
         {
             Kind = Kind, ActionId = ActionId, VariantId = VariantId, ProfileId = ProfileId,
             Wait = Wait, Port = Port, Group = Group, WaitLog = WaitLog, TimeoutSec = TimeoutSec,
+            Id = Id, Needs = Needs == null ? new List<string>() : new List<string>(Needs),
         };
 
         /// <summary>
@@ -258,6 +284,13 @@ namespace Toolbox.Core.Workspaces
 
         [DataMember(Name = "steps", Order = 2)]
         public List<StackStep> Steps { get; set; } = new List<StackStep>();
+
+        /// <summary>
+        /// Chạy theo phụ thuộc (ADR-009 D3): mỗi bước bắt đầu khi mọi bước trong <see cref="StackStep.Needs"/> đã đạt điều kiện chờ.
+        /// Workflow có bước nào có Needs cũng chạy theo phụ thuộc, dù cờ này tắt (xem <see cref="StackPlan.IsGraph(StackDef)"/>).
+        /// </summary>
+        [DataMember(Name = "graph", Order = 3, EmitDefaultValue = false)]
+        public bool Graph { get; set; }
 
         [OnDeserialized]
         private void OnDeserialized(StreamingContext context)

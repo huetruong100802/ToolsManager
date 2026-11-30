@@ -70,6 +70,84 @@ namespace Toolbox.Core.Workspaces
             }
             return batches;
         }
+
+        private static readonly System.Text.RegularExpressions.Regex IdPattern =
+            new System.Text.RegularExpressions.Regex("^[a-z0-9][a-z0-9_-]{0,39}$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>Workflow chạy theo phụ thuộc: cờ <see cref="StackDef.Graph"/> bật, hoặc có bước nào có <see cref="StackStep.Needs"/>.</summary>
+        public static bool IsGraph(StackDef stack) =>
+            stack != null && (stack.Graph || (stack.Steps ?? new List<StackStep>()).Any(s => s != null && s.Needs != null && s.Needs.Count > 0));
+
+        /// <summary>
+        /// Lỗi cấu hình của cả workflow (nhóm song song, id bước, phụ thuộc); null nếu hợp lệ. Chế độ đồ thị: không dùng
+        /// <c>group</c>, id đúng dạng và duy nhất, mỗi <c>needs</c> trỏ tới id của một bước đứng TRƯỚC (nên không có chu trình).
+        /// </summary>
+        public static string Validate(StackDef stack)
+        {
+            var steps = stack.Steps ?? new List<StackStep>();
+            var index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < steps.Count; i++)
+            {
+                var id = steps[i].Id?.Trim();
+                if (string.IsNullOrEmpty(id))
+                    continue;
+                if (!IdPattern.IsMatch(id))
+                    return $"Bước {i + 1}: id \"{id}\" không hợp lệ (chỉ dùng chữ không dấu, số, _ và -, tối đa 40 ký tự).";
+                if (index.TryGetValue(id, out var other))
+                    return $"Bước {i + 1}: id \"{id}\" trùng với bước {other + 1}.";
+                index[id] = i;
+            }
+
+            if (!IsGraph(stack))
+                return Validate(steps);
+
+            for (var i = 0; i < steps.Count; i++)
+            {
+                if (steps[i].Group != 0)
+                    return $"Bước {i + 1}: workflow chạy theo phụ thuộc không dùng nhóm song song (group); bước nào không cần chờ ai thì để trống needs.";
+                foreach (var raw in steps[i].Needs ?? new List<string>())
+                {
+                    var need = raw?.Trim();
+                    if (string.IsNullOrEmpty(need))
+                        return $"Bước {i + 1}: có phụ thuộc rỗng trong needs.";
+                    if (!index.TryGetValue(need, out var target))
+                        return $"Bước {i + 1}: chạy sau \"{need}\" nhưng không có bước nào có id đó.";
+                    if (target >= i)
+                        return $"Bước {i + 1}: chỉ được chạy sau bước đứng trước nó; \"{need}\" là bước {target + 1}. Hãy đưa bước đó lên trước.";
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Chỉ số các bước mỗi bước phải chờ, theo <see cref="StackStep.Needs"/> (chế độ đồ thị). Chỉ gọi với workflow đã qua
+        /// <see cref="Validate(StackDef)"/>.
+        /// </summary>
+        public static List<int>[] GraphNeeds(StackDef stack)
+        {
+            var steps = stack.Steps ?? new List<StackStep>();
+            var index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < steps.Count; i++)
+                if (!string.IsNullOrWhiteSpace(steps[i].Id))
+                    index[steps[i].Id.Trim()] = i;
+            return steps.Select(s => (s.Needs ?? new List<string>())
+                .Select(n => index[n.Trim()]).Distinct().OrderBy(n => n).ToList()).ToArray();
+        }
+
+        /// <summary>
+        /// Phụ thuộc ngầm của chế độ cũ: mỗi bước chờ mọi bước của đợt liền trước. Dùng khi chuyển workflow sang chạy theo phụ thuộc
+        /// mà hành vi không đổi. Nhóm sai thì ném <see cref="ArgumentException"/>.
+        /// </summary>
+        public static List<int>[] LegacyNeeds(IEnumerable<StackStep> steps)
+        {
+            var list = steps.ToList();
+            var result = list.Select(s => new List<int>()).ToArray();
+            var batches = Batches(list);
+            for (var b = 1; b < batches.Count; b++)
+                foreach (var i in batches[b])
+                    result[i].AddRange(batches[b - 1]);
+            return result;
+        }
     }
 
     /// <summary>Đổi <see cref="StackStep"/> (chỉ giữ id) thành lệnh cụ thể theo workspace hiện tại.</summary>
@@ -583,11 +661,18 @@ namespace Toolbox.Core.Workspaces
             WorkspaceId = workspaceId;
             StackId = stack.Id;
             Label = stack.Label;
+            Def = stack;
             Steps = steps.Select(s => new StepProgress(s)).ToList();
         }
 
         public string WorkspaceId { get; }
         public string StackId { get; }
+
+        /// <summary>Workflow lúc bắt đầu chạy (sửa workflow giữa chừng không đổi lần chạy này).</summary>
+        internal StackDef Def { get; }
+
+        /// <summary>Chạy theo phụ thuộc (<see cref="StackPlan.IsGraph(StackDef)"/>).</summary>
+        internal bool IsGraph => StackPlan.IsGraph(Def);
 
         /// <summary>Chỉ số bước đầu tiên được chạy (0 nếu chạy từ đầu). Các bước trước đó coi như đã xong ở lần chạy trước.</summary>
         public int StartedFrom { get; internal set; }
@@ -721,7 +806,7 @@ namespace Toolbox.Core.Workspaces
             var steps = run.Steps;
             if (steps.Count == 0)
                 return "Bộ chạy chưa có bước nào.";
-            var groupProblem = StackPlan.Validate(steps.Select(s => s.Resolved.Step));
+            var groupProblem = StackPlan.Validate(run.Def);
             if (groupProblem != null)
                 return groupProblem;
             if (!ws.PathExists)
@@ -768,6 +853,11 @@ namespace Toolbox.Core.Workspaces
 
         private void Execute(StackRun run)
         {
+            if (run.IsGraph)
+            {
+                ExecuteGraph(run);
+                return;
+            }
             var current = 0;
             try
             {
@@ -805,6 +895,92 @@ namespace Toolbox.Core.Workspaces
                 run.Set(current, StepStatus.Failed, ex.Message);
                 run.Finish(RunState.Failed, $"Dừng ở bước {current + 1} \"{label}\": không chạy được lệnh: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// Chạy theo phụ thuộc (ADR-009 D3): bước nào mọi <see cref="StackStep.Needs"/> đã đạt điều kiện chờ thì bắt đầu, các bước sẵn sàng
+        /// cùng lúc chạy song song. Bước lỗi thì không bật thêm bước nào; các bước đã bật chờ nốt rồi workflow dừng (như ranh giới nhóm).
+        /// </summary>
+        private void ExecuteGraph(StackRun run)
+        {
+            var count = run.Steps.Count;
+            var needs = StackPlan.GraphNeeds(run.Def);
+            var state = new GraphState[count];
+            for (var i = 0; i < run.StartedFrom; i++)
+                state[i] = GraphState.Done;
+            var running = new Dictionary<int, Task<string>>();
+            var failures = new List<int>();
+            try
+            {
+                while (true)
+                {
+                    run.Token.ThrowIfCancellationRequested();
+                    if (failures.Count == 0)
+                    {
+                        for (var i = 0; i < count; i++)
+                        {
+                            if (state[i] != GraphState.Pending || needs[i].Any(n => state[n] != GraphState.Done))
+                                continue;
+                            state[i] = GraphState.Running;
+                            var step = run.Steps[i];
+                            running[i] = Task.Run(() => RunStepGuarded(run, step));
+                        }
+                    }
+                    if (running.Count == 0)
+                        break;
+
+                    Task.WaitAny(running.Values.Cast<Task>().ToArray(), run.Token);
+                    foreach (var pair in running.Where(p => p.Value.IsCompleted).ToList())
+                    {
+                        running.Remove(pair.Key);
+                        string failure;
+                        try
+                        {
+                            failure = pair.Value.Result;
+                        }
+                        catch (AggregateException ex) when (ex.InnerException is OperationCanceledException)
+                        {
+                            throw new OperationCanceledException(run.Token);
+                        }
+                        if (failure == null)
+                        {
+                            state[pair.Key] = GraphState.Done;
+                            run.Set(pair.Key, StepStatus.Done, run.Steps[pair.Key].Reused ? ReusedText : null);
+                        }
+                        else
+                        {
+                            state[pair.Key] = GraphState.Failed;
+                            failures.Add(pair.Key);
+                            run.Set(pair.Key, StepStatus.Failed, failure);
+                        }
+                    }
+                }
+
+                if (failures.Count == 0)
+                {
+                    run.Finish(RunState.Succeeded, "Đã chạy xong " + count + " bước.");
+                    return;
+                }
+                failures.Sort();
+                var first = failures[0];
+                var message = $"Dừng ở bước {first + 1} \"{run.Steps[first].Resolved.Label}\": {run.Steps[first].Detail}";
+                if (failures.Count > 1)
+                    message += $" (và {failures.Count - 1} bước khác cũng lỗi)";
+                run.Finish(RunState.Failed, message);
+            }
+            catch (OperationCanceledException)
+            {
+                var active = running.Keys.OrderBy(k => k).Select(k => (k + 1).ToString()).ToList();
+                run.Finish(RunState.Cancelled, active.Count == 0 ? "Đã dừng." : "Đã dừng khi đang chạy bước " + string.Join(", ", active) + ".");
+            }
+        }
+
+        private enum GraphState
+        {
+            Pending,
+            Running,
+            Done,
+            Failed,
         }
 
         /// <summary>

@@ -189,7 +189,7 @@ namespace Toolbox.Core.Workspaces
         {
             var steps = StackResolver.ResolveAll(ws, stack, library);
             string reason = null;
-            if (steps.Any(s => s.IsBroken))
+            if (steps.Any(s => s.IsBroken) || StackPlan.Validate(stack) != null)
                 reason = ws.PathExists ? ReadinessCodes.Of(ReadinessCodes.BrokenWorkflow, stack.Id) : ReadinessCodes.MissingWorkspace;
             else
                 foreach (var step in steps)

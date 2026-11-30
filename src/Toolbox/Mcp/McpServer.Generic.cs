@@ -51,7 +51,8 @@ namespace Toolbox.Mcp
                         ("action", "string", "Profile: hậu tố (id lệnh); bỏ trống = chạy lệnh gốc của tool."), ("variant", "string", "Profile: id biến thể."), ("vals", "object", "Profile: tham số theo key."),
                         ("pairs", "array", "Profile: Tham số dạng cặp theo thứ tự: [{\"key\":\"--project\",\"value\":\"A.csproj\"},{\"key\":\"--dry-run\"},{\"key\":\"\",\"value\":\"all\"},{\"key\":\"--name\",\"ask\":true}]. key rỗng = đối số vị trí; value rỗng = công tắc; key lặp được; key \"--\" tách tham số của app; ask=true: hỏi giá trị lúc chạy."),
                         ("variableGroup", "string", VariableGroupLinkDoc),
-                        ("steps", "array", "Bộ chạy: các bước (kind, action, variant, profile, wait, port, group, waitLog, timeout). wait: none|port|exit|log; log chờ dòng output chứa waitLog (không phân biệt hoa thường); timeout là hạn chờ (giây). group > 0: các bước liền nhau cùng số chạy song song; bước sau nhóm chờ mọi bước trong nhóm đạt wait."),
+                        ("steps", "array", "Bộ chạy: các bước (kind, action, variant, profile, wait, port, group, waitLog, timeout). wait: none|port|exit|log; log chờ dòng output chứa waitLog (không phân biệt hoa thường); timeout là hạn chờ (giây). group > 0: các bước liền nhau cùng số chạy song song; bước sau nhóm chờ mọi bước trong nhóm đạt wait. Chạy theo phụ thuộc: id (a-z, 0-9, _, -) và needs (mảng id các bước đứng trước), kèm graph=true ở bộ chạy; không dùng cùng group."),
+                        ("graph", "boolean", "Bộ chạy: chạy theo phụ thuộc (needs); bỏ trống khi sửa là giữ nguyên."),
                         ("commandLine", "string", "Lệnh riêng: dòng lệnh."), ("cwd", "string", "Thư mục chạy, tương đối so với workspace."), ("window", "boolean", "Lệnh riêng: chạy trong cửa sổ riêng."),
                         ("name", "string", "Tool: tên hiển thị."), ("path", "string", "Tool mới: đường dẫn tuyệt đối."), ("args", "string", "Tool: tham số mặc định."),
                         ("description", "string", "Tool: mô tả."), ("tags", "array", "Tool: tag."), ("notes", "string", "Tool: ghi chú."),
@@ -397,7 +398,7 @@ namespace Toolbox.Mcp
                     if (s != null)
                         view = new Dictionary<string, object>
                         {
-                            ["id"] = s.Id, ["label"] = s.Label,
+                            ["id"] = s.Id, ["label"] = s.Label, ["graph"] = StackPlan.IsGraph(s),
                             ["steps"] = s.Steps.Select(t =>
                             {
                                 var step = new Dictionary<string, object>
@@ -408,6 +409,10 @@ namespace Toolbox.Mcp
                                     step["waitLog"] = t.WaitLog;
                                 if (t.TimeoutSec > 0)
                                     step["timeout"] = t.TimeoutSec;
+                                if (!string.IsNullOrEmpty(t.Id))
+                                    step["id"] = t.Id;
+                                if (t.Needs != null && t.Needs.Count > 0)
+                                    step["needs"] = t.Needs.ToArray();
                                 return (object)step;
                             }).ToArray(),
                         };

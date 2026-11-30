@@ -51,6 +51,9 @@ namespace Toolbox
         private string _portText = "";
         private string _logText = "";
         private string _timeoutText = "";
+        private string _needsText = "";
+        private bool _graphMode;
+        private int _group;
         private string _problem;
         private int _number;
         private IReadOnlyList<ProfileOption> _profiles = new ProfileOption[0];
@@ -71,6 +74,9 @@ namespace Toolbox
                                                   && string.Equals(t.ActionId, actionId, StringComparison.OrdinalIgnoreCase));
             _wait = WaitChoices.FirstOrDefault(w => w.Kind == StackResolver.NormalizeWait(step.Wait)) ?? WaitChoices[0];
             _portText = step.Port > 0 ? step.Port.ToString() : "";
+            _group = step.Group;
+            StepId = step.Id;
+            NeedsIds.AddRange(step.Needs ?? new List<string>());
             _logText = step.WaitLog ?? "";
             _timeoutText = step.TimeoutSec > 0 ? step.TimeoutSec.ToString() : "";
             Rebuild();
@@ -86,6 +92,77 @@ namespace Toolbox
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
+
+        /// <summary>Id của bước trong workflow (lưu vào <see cref="StackStep.Id"/>); người dùng không thấy, form tự cấp khi bật chạy theo phụ thuộc.</summary>
+        public string StepId { get; set; }
+
+        /// <summary>Id các bước mà bước này chờ. Nguồn thật; <see cref="NeedsText"/> chỉ là cách hiện bằng số bước.</summary>
+        public List<string> NeedsIds { get; } = new List<string>();
+
+        /// <summary>Nhóm song song của workflow cũ; form chỉ giữ nguyên để không làm mất khi sửa.</summary>
+        public int Group
+        {
+            get => _group;
+            set => _group = value;
+        }
+
+        /// <summary>Workflow đang chạy theo phụ thuộc: hiện ô "Chạy sau bước".</summary>
+        public bool GraphMode
+        {
+            get => _graphMode;
+            set
+            {
+                _graphMode = value;
+                Raise(nameof(GraphMode));
+                Raise(nameof(NeedsVisibility));
+            }
+        }
+
+        public Visibility NeedsVisibility => _graphMode ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>Số các bước phải xong trước, ví dụ "1, 3". Để trống: bắt đầu ngay khi workflow chạy.</summary>
+        public string NeedsText
+        {
+            get => _needsText;
+            set
+            {
+                _needsText = value ?? "";
+                Raise(nameof(NeedsText));
+            }
+        }
+
+        /// <summary>
+        /// Đọc <see cref="NeedsText"/> theo số bước hiện tại của <paramref name="rows"/> và ghi vào <see cref="NeedsIds"/>.
+        /// Chỉ nhận số của các bước đứng trước. Phải gọi trước khi đổi thứ tự hay xoá bước, kẻo số trỏ sai bước.
+        /// </summary>
+        public bool CommitNeeds(IReadOnlyList<StepEditRow> rows, out string error)
+        {
+            error = null;
+            var ids = new List<string>();
+            foreach (var token in _needsText.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!int.TryParse(token, out var n) || n < 1 || n >= _number || n > rows.Count)
+                {
+                    error = _number <= 1
+                        ? "bước đầu tiên không có bước nào đứng trước để chờ; xoá số ở ô \"Chạy sau bước\"."
+                        : $"\"Chạy sau bước\" chỉ nhận số của các bước đứng trước (từ 1 đến {_number - 1}), đang là \"{token}\".";
+                    return false;
+                }
+                var id = rows[n - 1].StepId;
+                if (!string.IsNullOrEmpty(id) && !ids.Contains(id))
+                    ids.Add(id);
+            }
+            NeedsIds.Clear();
+            NeedsIds.AddRange(ids);
+            return true;
+        }
+
+        /// <summary>Hiện lại <see cref="NeedsIds"/> bằng số bước hiện tại; phụ thuộc vào bước đã xoá thì bỏ.</summary>
+        public void RefreshNeedsText(IReadOnlyList<StepEditRow> rows)
+        {
+            NeedsIds.RemoveAll(id => !rows.Any(r => r.StepId == id));
+            NeedsText = string.Join(", ", NeedsIds.Select(id => rows.First(r => r.StepId == id).Number).OrderBy(n => n));
+        }
 
         public IReadOnlyList<StepTarget> Targets { get; }
 
@@ -261,6 +338,10 @@ namespace Toolbox
                 Port = _wait.Kind == WaitKind.Port ? port : 0,
                 WaitLog = _wait.Kind == WaitKind.Log ? _logText.Trim() : null,
                 TimeoutSec = _wait.Kind == WaitKind.None ? 0 : timeout,
+                // Chế độ phụ thuộc không dùng nhóm song song; chế độ cũ giữ nhóm để sửa workflow không làm mất nó.
+                Group = _graphMode ? 0 : _group,
+                Id = string.IsNullOrEmpty(StepId) ? null : StepId,
+                Needs = _graphMode ? new List<string>(NeedsIds) : new List<string>(),
             };
         }
 
