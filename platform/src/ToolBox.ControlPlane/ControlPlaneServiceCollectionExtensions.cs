@@ -3,6 +3,7 @@ using ToolBox.ControlPlane.Execution;
 using ToolBox.ControlPlane.Persistence;
 using ToolBox.ControlPlane.Security;
 using ToolBox.ControlPlane.Workers;
+using ToolBox.ControlPlane.Workflows;
 
 namespace ToolBox.ControlPlane;
 
@@ -33,6 +34,10 @@ public static class ControlPlaneServiceCollectionExtensions
         services.AddSingleton<PolicyEngine>();
         services.AddSingleton<WorkerSessions>();
         services.AddSingleton<ExecutionCoordinator>();
+        services.AddSingleton<WorkflowStore>();
+        services.AddSingleton<RunStore>();
+        services.AddSingleton<WorkerSelector>();
+        services.AddSingleton<WorkflowCoordinator>();
         services.AddHostedService<ExecutionDispatcher>();
         return services;
     }

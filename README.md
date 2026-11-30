@@ -392,7 +392,7 @@ Tiến độ chi tiết và các bước đã xong nằm ở [docs/design.md](do
 
 ## ToolBox Platform (preview)
 
-Thư mục [platform/](platform/README.md) chứa sản phẩm song song với app WPF: Control Plane (.NET) điều phối và Worker (Rust) chạy tiến trình thật, đang ở bản preview G1 trên một máy. Hướng dẫn chạy và kiểm tra: [platform/README.md](platform/README.md). Trạng thái nghiệm thu: [docs/architecture/ACCEPTANCE_G1.md](docs/architecture/ACCEPTANCE_G1.md).
+Thư mục [platform/](platform/README.md) chứa sản phẩm song song với app WPF: Control Plane (.NET) điều phối và Worker (Rust) chạy tiến trình thật, đang ở bản preview G1 trên một máy. G3 thêm workflow: một DAG có version, các bước độc lập chạy song song trên nhiều Worker, mỗi bước là một execution thật (`tbx wf run <id> --wait`, tab **Runs** trên dashboard; xem [docs/plan-platform-g3.md](docs/plan-platform-g3.md)). Hướng dẫn chạy và kiểm tra: [platform/README.md](platform/README.md). Trạng thái nghiệm thu: [docs/architecture/ACCEPTANCE_G1.md](docs/architecture/ACCEPTANCE_G1.md).
 
 ## Tài liệu liên quan
 

@@ -1,19 +1,25 @@
+using ToolBox.ControlPlane.Workflows;
+
 namespace ToolBox.ControlPlane.Execution;
 
 /// <summary>
 /// Nền: khi khởi động chuyển execution đang bay sang ReconciliationRequired, rồi mỗi 500 ms chạy
-/// <see cref="ExecutionCoordinator.TickAsync"/> (expiry, accept-timeout, dispatch).
+/// <see cref="ExecutionCoordinator.TickAsync"/> (expiry, accept-timeout, dispatch), sau đó
+/// <see cref="WorkflowCoordinator.TickAsync"/> (đọc kết quả bước, lan phụ thuộc, submit bước sẵn sàng).
+/// Workflow không cần bước phục hồi riêng: mọi trạng thái nằm trong SQLite và được suy lại từ execution.
 /// </summary>
 public sealed class ExecutionDispatcher : BackgroundService
 {
     public static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(500);
 
     private readonly ExecutionCoordinator _coordinator;
+    private readonly WorkflowCoordinator _workflows;
     private readonly ILogger<ExecutionDispatcher> _log;
 
-    public ExecutionDispatcher(ExecutionCoordinator coordinator, ILogger<ExecutionDispatcher> log)
+    public ExecutionDispatcher(ExecutionCoordinator coordinator, WorkflowCoordinator workflows, ILogger<ExecutionDispatcher> log)
     {
         _coordinator = coordinator;
+        _workflows = workflows;
         _log = log;
     }
 
@@ -36,6 +42,7 @@ public sealed class ExecutionDispatcher : BackgroundService
                 try
                 {
                     await _coordinator.TickAsync(stoppingToken);
+                    await _workflows.TickAsync(stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {

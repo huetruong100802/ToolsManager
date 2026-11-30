@@ -4,16 +4,20 @@
 
   const POLL_MS = 1500;
   const KEY_STORE = 'toolbox.key';
-  const TABS = ['workers', 'enrollments', 'executions', 'audit'];
+  const TABS = ['workers', 'enrollments', 'executions', 'workflows', 'runs', 'audit'];
   const PILL = {
     Requested: 'wait', AwaitingApproval: 'wait', Queued: 'wait', Cancelled: 'wait', Expired: 'wait',
     Dispatched: 'run', Accepted: 'run', Running: 'run', CancelRequested: 'run',
     Succeeded: 'ok',
     Failed: 'bad', Denied: 'bad', Rejected: 'bad', TimedOut: 'bad',
     DispatchUncertain: 'uncertain', ReconciliationRequired: 'uncertain', ManualReview: 'uncertain',
+    // run và bước workflow (G3)
+    Pending: 'wait', Waiting: 'wait', Scheduling: 'wait', Skipped: 'wait', Submitted: 'run', Cancelling: 'run',
+    NeedsAttention: 'uncertain',
   };
+  const RUN_TERMINAL = ['Succeeded', 'Failed', 'Cancelled', 'NeedsAttention'];
 
-  const state = { tab: 'workers', selected: null, principal: null, lastPanelId: null };
+  const state = { tab: 'workers', selected: null, principal: null, lastPanelId: null, run: null, runStep: null };
 
   // ---------- helpers ----------
   const $ = (id) => document.getElementById(id);
@@ -226,6 +230,128 @@
     } catch { return a.detailJson; }
   }
 
+  // ---------- workflows (G3) ----------
+  async function renderWorkflows() {
+    const list = await api('GET', '/workflows?limit=200');
+    const head = el('tr', {}, ['Workflow', 'Name', 'Latest', 'Last run', ''].map((h) => el('th', { text: h })));
+    const rows = list.map((w) => el('tr', {},
+      el('td', { class: 'mono', text: w.id }),
+      el('td', { text: w.name }),
+      el('td', { class: 'mono', text: 'v' + w.latestVersion }),
+      el('td', {}, w.lastRun ? el('a', { href: '#', onclick: (ev) => { ev.preventDefault(); openRun(w.lastRun.id); } }, pill(w.lastRun.state)) : el('span', { class: 'sub', text: 'never' })),
+      el('td', {}, el('button', { type: 'button', class: 'primary', text: 'Run…', onclick: () => startRun(w) }))));
+    $('tab-workflows').replaceChildren(list.length === 0
+      ? el('p', { class: 'empty', text: 'No workflows yet. Publish one with: tbx wf publish <file.json>' })
+      : el('div', {},
+        el('div', { class: 'tablewrap' }, el('table', {}, el('thead', {}, head), el('tbody', {}, rows))),
+        el('p', { class: 'sub', text: isHuman() ? 'Publishing is done with tbx wf publish. Every change becomes a new version.'
+          : 'Only a Human principal can publish workflows. You can start runs; each step still goes through policy.' })));
+  }
+
+  async function startRun(w) {
+    const detail = await api('GET', `/workflows/${encodeURIComponent(w.id)}`);
+    const declared = Object.keys((detail.definition.spec && detail.definition.spec.inputs) || {});
+    const inputs = {};
+    if (declared.length) {
+      const text = window.prompt(`Inputs for ${w.id} v${w.latestVersion} as k=v, separated by spaces (${declared.join(', ')}):`, declared.map((k) => k + '=').join(' '));
+      if (text == null) return;
+      for (const part of text.split(/\s+/).filter(Boolean)) {
+        const eq = part.indexOf('=');
+        if (eq > 0 && part.slice(eq + 1) !== '') inputs[part.slice(0, eq)] = part.slice(eq + 1);
+      }
+    }
+    await act('start run', async () => {
+      const run = await api('POST', '/runs', { workflowId: w.id, inputs });
+      state.run = run.id;
+      state.runStep = null;
+      selectTab('runs');
+    });
+  }
+
+  function openRun(id) {
+    state.run = id;
+    state.runStep = null;
+    selectTab('runs');
+  }
+
+  // ---------- runs (G3) ----------
+  async function renderRuns() {
+    if (state.run) return renderRunDetail(state.run);
+    const list = await api('GET', '/runs?limit=100');
+    const head = el('tr', {}, ['Time', 'Run', 'Workflow', 'Started by', 'Steps', 'State'].map((h) => el('th', { text: h })));
+    const rows = list.map((r) => el('tr', { class: 'clickable', onclick: () => openRun(r.id) },
+      el('td', { text: fmtTime(r.createdAt) }),
+      el('td', { class: 'mono', text: r.id.slice(0, 12) }),
+      el('td', { class: 'mono', text: `${r.workflowId} v${r.workflowVersion}` }),
+      el('td', { text: r.requestedBy }),
+      el('td', { text: `${r.stepsDone}/${r.stepCount}` }),
+      el('td', {}, pill(r.state))));
+    $('tab-runs').replaceChildren(list.length === 0
+      ? el('p', { class: 'empty', text: 'No runs yet. Start one from the Workflows tab or with: tbx wf run <id> --wait' })
+      : el('div', { class: 'tablewrap' }, el('table', {}, el('thead', {}, head), el('tbody', {}, rows))));
+  }
+
+  async function renderRunDetail(id) {
+    const r = await api('GET', `/runs/${encodeURIComponent(id)}`);
+    const done = RUN_TERMINAL.includes(r.state);
+    const head = el('tr', {}, ['Step', 'Action', 'Waits for', 'Worker', 'Try', 'State', 'Execution'].map((h) => el('th', { text: h })));
+    const rows = r.steps.map((s) => {
+      const e = s.execution;
+      const stateCell = el('td', {}, pill(s.state));
+      if (s.state === 'Submitted' && e) stateCell.append(el('span', { class: 'sub', text: e.state }));
+      if (s.state === 'Submitted' && e && e.state === 'AwaitingApproval' && isHuman()) {
+        stateCell.append(' ', el('button', { type: 'button', class: 'primary', text: 'Approve',
+          onclick: (ev) => { ev.stopPropagation(); act('approve', () => api('POST', `/executions/${e.id}/approve`)); } }));
+      }
+      if (['Waiting', 'Skipped', 'Failed', 'NeedsAttention', 'Scheduling'].includes(s.state) && s.stateReason) {
+        stateCell.append(el('span', { class: 'sub', text: s.stateReason }));
+      }
+      return el('tr', { class: 'clickable' + (s.id === state.runStep ? ' selected' : ''), onclick: () => { state.runStep = s.id; refresh(); } },
+        el('td', {}, el('b', { text: s.id })),
+        el('td', { class: 'mono', text: s.action || '-' }),
+        el('td', { class: 'sub', text: s.dependsOn.length ? s.dependsOn.join(', ') : '-' }),
+        el('td', { class: 'mono', text: e ? e.workerId.slice(0, 12) : '-' }),
+        el('td', { class: 'mono', text: s.attempt ? `${s.attempt}/${s.maxAttempts}` : '-' }),
+        stateCell,
+        el('td', {}, e ? el('a', { href: '#', class: 'mono', text: e.id.slice(0, 10) + ' ↗',
+          onclick: (ev) => { ev.preventDefault(); ev.stopPropagation(); openPanel(e.id); } }) : el('span', { class: 'sub', text: '-' })));
+    });
+
+    const inputs = Object.entries(r.inputs || {}).map(([k, v]) => `${k}=${v}`).join(' ') || '-';
+    $('tab-runs').replaceChildren(
+      el('div', { class: 'backlink' }, el('button', { type: 'button', class: 'ghost', text: '← All runs', onclick: () => { state.run = null; refresh(); } })),
+      el('div', { class: 'runhead' },
+        el('h3', {}, el('span', { text: 'Run ' }), el('span', { class: 'mono', text: r.id })),
+        pill(r.state),
+        el('div', { class: 'spacer' }, done ? null : el('button', { type: 'button', class: 'danger', text: 'Cancel run',
+          onclick: () => window.confirm('Cancel this run? Running steps are stopped on their Workers.') && act('cancel run', () => api('POST', `/runs/${r.id}/cancel`)) }))),
+      el('div', { class: 'meta' },
+        el('span', { text: `workflow ${r.workflowId} v${r.workflowVersion}` }),
+        el('span', { text: `started by ${r.requestedBy} (${r.principalKind})` }),
+        el('span', { text: `inputs ${inputs}` }),
+        el('span', { text: `parallel limit ${r.maxParallel}` }),
+        el('span', { text: `started ${fmtDateTime(r.createdAt)}` }),
+        r.endedAt ? el('span', { text: `ended ${fmtDateTime(r.endedAt)}` }) : null,
+        r.stateReason ? el('span', { text: r.stateReason }) : null),
+      el('div', { class: 'tablewrap' }, el('table', {}, el('thead', {}, head), el('tbody', {}, rows))),
+      selectionBox(r.steps.find((s) => s.id === state.runStep)));
+  }
+
+  function selectionBox(step) {
+    if (!step) return el('p', { class: 'sub', text: 'Click a step to see which Workers were considered and why.' });
+    const attempts = step.attempts || [];
+    return el('div', { class: 'selection' },
+      el('h4', { text: `Step ${step.id} · ${step.action || ''} · ${attempts.length} attempt(s)` }),
+      step.worker ? el('div', { class: 'mono', text: 'rule: ' + JSON.stringify(step.worker) }) : el('div', { class: 'sub', text: 'rule: any worker' }),
+      attempts.length === 0 ? el('p', { class: 'sub', text: 'No Worker has been chosen yet.' }) : null,
+      attempts.map((a) => el('div', {},
+        el('h4', { text: `attempt ${a.attempt}` + (a.executionId ? ` · execution ${a.executionId.slice(0, 10)}` : ' · not submitted') }),
+        ((a.selection && a.selection.candidates) || []).map((c) => el('div', { class: 'cand' },
+          el('span', { class: c.eligible ? 'y' : 'n', text: c.eligible ? '✓' : '✗' }),
+          el('span', { class: 'mono', text: c.workerId }),
+          el('span', { text: c.reason }))))));
+  }
+
   // ---------- audit ----------
   async function renderAudit() {
     const root = $('tab-audit');
@@ -249,7 +375,8 @@
     try {
       await refreshHeader();
       if (!state.principal) return;
-      const render = { workers: renderWorkers, enrollments: renderEnrollments, executions: renderExecutions, audit: renderAudit }[state.tab];
+      const render = { workers: renderWorkers, enrollments: renderEnrollments, executions: renderExecutions,
+        workflows: renderWorkflows, runs: renderRuns, audit: renderAudit }[state.tab];
       await render();
       await renderPanel();
       if ($('notice').textContent.startsWith('refresh:')) notice('');
@@ -260,7 +387,10 @@
     }
   }
 
-  for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => selectTab(b.dataset.tab));
+  for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => {
+    if (b.dataset.tab === 'runs') state.run = null; // bấm tab Runs: về danh sách
+    selectTab(b.dataset.tab);
+  });
   $('change-key').addEventListener('click', () => { askKey(); refresh(); });
   if (!getKey()) askKey();
   refresh();

@@ -7,6 +7,9 @@ using ToolBox.ControlPlane.Persistence;
 using ToolBox.ControlPlane.Security;
 
 var builder = WebApplication.CreateBuilder(args);
+// Bản build (không publish) không chép wwwroot ra bin; manifest static web assets trỏ về wwwroot nguồn nhưng
+// mặc định chỉ được đọc ở Development. dev-up.ps1 và e2e.ps1 chạy DLL ở Production, nên bật luôn để dashboard có file.
+builder.WebHost.UseStaticWebAssets();
 builder.Services.AddControlPlaneCore(builder.Configuration);
 builder.Services.AddGrpc(o => o.MaxReceiveMessageSize = 4 * 1024 * 1024);
 
@@ -40,6 +43,7 @@ api.MapSystemEndpoints();
 api.MapEnrollmentEndpoints();
 api.MapWorkerEndpoints();
 api.MapExecutionEndpoints(app.Services.GetRequiredService<ControlPlaneOptions>());
+api.MapWorkflowEndpoints();
 
 app.MapGrpcService<WorkerGatewayService>();
 

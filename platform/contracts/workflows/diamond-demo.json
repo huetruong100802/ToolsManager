@@ -1,0 +1,18 @@
+{
+  "apiVersion": "toolbox.io/workflow/v1",
+  "kind": "Workflow",
+  "metadata": { "id": "diamond-demo", "name": "Diamond demo", "description": "a, then b and c in parallel on two Workers, then d" },
+  "spec": {
+    "maxParallel": 4,
+    "inputs": { "code": { "type": "int", "default": "0" } },
+    "steps": [
+      { "id": "a", "action": "probe.identity", "actionVersion": 1 },
+      { "id": "b", "action": "probe.sleep", "actionVersion": 1, "dependsOn": ["a"],
+        "inputs": { "seconds": "4" }, "worker": { "context": "background" } },
+      { "id": "c", "action": "probe.sleep", "actionVersion": 1, "dependsOn": ["a"],
+        "inputs": { "seconds": "4" }, "worker": { "context": "interactive" } },
+      { "id": "d", "action": "probe.exit", "actionVersion": 1, "dependsOn": ["b", "c"],
+        "inputs": { "code": "${inputs.code}" }, "timeoutSeconds": 30 }
+    ]
+  }
+}

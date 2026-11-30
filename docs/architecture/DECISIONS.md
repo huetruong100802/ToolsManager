@@ -48,3 +48,9 @@ Do not block the first process-execution slice on every long-term question. Reso
 
 - P-002, P-003, P-005, P-007, P-009 are **Accepted for G1** only (see ADR-005, ADR-006).
 - There is no Machine B in G1: a remote Worker is simulated by a separate process with its own identity, data dir and socket connection. A-07 is local-equivalent; two-machine G1 remains open.
+
+## G3 assumptions (2026-11-28)
+
+- The workflow engine is a Control Plane module in front of the G1 execution engine; each step is one ordinary execution (ADR-007). `worker.proto` is unchanged.
+- Workflow definitions are JSON only for G3; P-004 (JSON Schema + YAML) stays Proposed.
+- P-008 holds: G3 ships API, `tbx` and a read-only Runs tab; no canvas, no MCP.
