@@ -880,6 +880,8 @@ namespace Toolbox.Views
                     var edit = MenuEntry("Sửa dạng danh sách…", OnEditStack, context);
                     var delete = MenuEntry("Xoá", OnDeleteStack, context);
                     diagram.IsEnabled = edit.IsEnabled = delete.IsEnabled = stack.CanEdit;
+                    menu.Items.Add(MenuEntry("Xem sơ đồ chạy…", OnStackGraph, context));
+                    menu.Items.Add(new Separator());
                     menu.Items.Add(diagram);
                     menu.Items.Add(edit);
                     menu.Items.Add(new Separator());
@@ -1513,16 +1515,61 @@ namespace Toolbox.Views
                 ShowLogRequested?.Invoke(task);
         }
 
-        private void StartStack(StackRow row, int fromIndex = 0)
+        private void StartStack(StackRow row, int fromIndex = 0, IReadOnlyCollection<int> to = null)
         {
-            if (!row.CanRun && fromIndex == 0 || row.Run?.IsActive == true)
+            if (!row.CanRun && fromIndex == 0 && to == null || row.Run?.IsActive == true)
                 return;
             Used("workflow", row.Stack.Id);
-            var run = _runner.Start(_workspace, row.Stack, fromIndex);
+            StackRun run;
+            try
+            {
+                run = to == null ? _runner.Start(_workspace, row.Stack, fromIndex) : _runner.StartTo(_workspace, row.Stack, to);
+            }
+            catch (ArgumentException ex)
+            {
+                Dialogs.Error(Host, ex.Message);
+                return;
+            }
             _runs[RunKey(row.Stack.Id)] = run;
             // Tiến độ đến từ luồng nền: chuyển về luồng giao diện.
             run.Changed += () => Dispatcher.BeginInvoke(new Action(Refresh));
             Refresh();
+        }
+
+        /// <summary>Mở sơ đồ chạy của workflow (ADR-010): xem trạng thái từng bước, chạy tới một bước.</summary>
+        private void OnStackGraph(object sender, RoutedEventArgs e)
+        {
+            if (!((sender as FrameworkElement)?.DataContext is StackRow row))
+                return;
+            var workspace = _workspace;
+            var stackId = row.Stack.Id;
+            var window = new StackGraphWindow(Host, workspace, row.Stack,
+                () => _workspace == workspace ? workspace.Stacks.FirstOrDefault(s => s.Id == stackId) : null,
+                () => _runs.TryGetValue(workspace.Id + "|" + stackId, out var run) ? run : null,
+                () =>
+                {
+                    var current = _stacks.FirstOrDefault(r => r.Stack.Id == stackId);
+                    if (_workspace == workspace && current != null)
+                        StartStack(current);
+                },
+                targets =>
+                {
+                    var current = _stacks.FirstOrDefault(r => r.Stack.Id == stackId);
+                    if (_workspace == workspace && current != null)
+                        StartStack(current, 0, targets);
+                },
+                () =>
+                {
+                    if (_runs.TryGetValue(workspace.Id + "|" + stackId, out var run))
+                        run.Stop();
+                },
+                taskId =>
+                {
+                    var task = _tasks.Find(taskId);
+                    if (task != null)
+                        ShowLogRequested?.Invoke(task);
+                });
+            window.Show();
         }
 
         private void OnStopStack(object sender, RoutedEventArgs e)

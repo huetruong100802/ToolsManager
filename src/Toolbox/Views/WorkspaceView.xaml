@@ -92,6 +92,8 @@
                                     <StackPanel>
                                         <DockPanel>
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">
+                                                <Button Style="{StaticResource SoftButton}" Content="Sơ đồ" Click="OnStackGraph" Margin="0,0,6,0"
+                                                        AutomationProperties.Name="Xem sơ đồ chạy" ToolTip="Xem các bước thành sơ đồ, chạy tới một bước" />
                                                 <Button Style="{StaticResource PrimaryButton}" Content="Chạy" Click="OnRunStack" MinWidth="72"
                                                         IsEnabled="{Binding CanRun}" ToolTip="{Binding RunTip}" Visibility="{Binding RunVisibility}" />
                                                 <Button Style="{StaticResource DangerButton}" Content="Dừng" Click="OnStopStack" MinWidth="72"

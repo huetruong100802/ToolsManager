@@ -92,3 +92,14 @@ Nghiệm thu:
 Kiểm tay: dùng UI Automation trên Toolbox.exe thật với dữ liệu tạm (`TOOLBOX_DATA`): mở form sửa, thấy đủ ô mới (Khi workflow lỗi, Chạy theo phụ thuộc, Dòng log chứa, Hạn chờ, Xuất biến, Chạy sau bước), bật tắt `graph` không đổi số bước, bấm Chạy hiện trạng thái từng bước, bấm Dừng. Trong lần thử đó bước API "chờ dòng log" bị dừng thì ghi "tác vụ đã thoát mà chưa xuất API_URL" (đã sửa thành báo "bị dừng"). Người dùng chưa tự bấm thử.
 
 Ghi chú cho 1D (`.toolbox/workspace.json`, ADR-008): khi làm phải mang đủ `graph`, `onFail` và các trường bước mới (`waitLog`, `timeout`, `id`, `needs`, `exports`); `StackStep.Clone()` là chỗ chép.
+
+## Giai đoạn giao diện U1–U2 (ADR-010, 2026-11-30)
+
+Sau W1–W4, phần giao diện theo artifact "Workflow theo chặng" được làm một phần. Thiết kế ở `docs/architecture/ADR/ADR-010-workflow-graph-ui.md`.
+
+| Giai đoạn | Nội dung | Trạng thái |
+|---|---|---|
+| U1 | `StackGraphLayout` (bố cục cột/làn, có test), `StackGraphWindow` (canvas WPF, trạng thái sống 500 ms, panel chi tiết, mở log), nút **Sơ đồ** trên thẻ workflow | Xong; test bố cục tự động, đã mở và bấm bằng UI Automation |
+| U2 | `StackRunner.StartTo`, `StepStatus.Skipped`, "Chạy tới bước này" kèm xem trước khi rê chuột, MCP `run to` | Xong; test chạy tiến trình thật và qua MCP |
+
+Chưa làm (cần ADR riêng): sửa trực tiếp trên sơ đồ (nối dây, panel thay form), đổi profile theo bước và preset, quy tắc "Khi… thì…" kèm agent, timeline nhiều giờ, lần chạy sống qua lúc đóng app. Dây nối hai bước cách xa nhau có thể đi sau nút ở cột giữa. Người dùng chưa tự bấm thử sơ đồ.

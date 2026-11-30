@@ -164,6 +164,14 @@ Thiết kế ở [ADR-009](docs/architecture/ADR/ADR-009-workflow-v2.md), kế h
 - **Chia sẻ:** gói `.toolbox` và nhập vào workspace mang đủ các trường trên.
 - **MCP:** vẫn 12 công cụ. `save type=stack` nhận `graph`, `onFail` và mỗi bước nhận `waitLog`, `timeout`, `id`, `needs`, `exports`; `get type=stack` trả lại các trường đó, `run_status` hiện biến đã xuất.
 
+#### Sơ đồ chạy và chạy một phần
+
+Thiết kế ở [ADR-010](docs/architecture/ADR/ADR-010-workflow-graph-ui.md). Mỗi thẻ workflow có nút **Sơ đồ** (hoặc menu ⋯ › *Xem sơ đồ chạy…*). Cửa sổ sơ đồ vẽ các bước thành nút nối theo phụ thuộc, mỗi nhánh một làn; workflow theo đợt cũ cũng vẽ được. Trong lúc chạy, nút đổi màu theo trạng thái (chờ, đang chạy kèm thời gian, xong, lỗi) và dây sáng theo bước đã xong.
+
+- **Chạy tới bước này:** bấm một nút rồi bấm nút cùng tên ở panel bên phải (hoặc chuột phải vào nút). Chỉ bước đó và các bước nó cần chạy; phần còn lại báo *không thuộc phần chạy* và không bị kiểm cổng hay thư mục. Rê chuột lên một nút để xem trước phần sẽ chạy (phần còn lại mờ đi).
+- **Mở log** của bước từ panel. Sơ đồ chỉ xem và chạy; sửa workflow vẫn bằng form hoặc sơ đồ cũ (dấu +).
+- **MCP:** `run type=stack` (và `run_stack`) nhận `to`: danh sách id hoặc số bước (bắt đầu từ 1); `run_status` trả `skipped` cho bước không chạy.
+
 Tab **Chạy** là tab đầu của mỗi workspace: các workflow hiện kèm các bước, bên dưới là mọi profile (tìm theo tên). Workspace nhiều tool và profile thì không phải mở từng tab tool để tìm lệnh cần chạy.
 
 ![Tab Chạy: lệnh nhóm theo tool, mỗi dòng có Chạy, ghim và menu …](docs/images/workspace-run.png)
@@ -419,7 +427,9 @@ Có một project duy nhất để build ra đúng một file exe, và test tham
   - Profile hỏi giá trị lúc chạy được kiểm với giá trị tạm, nên tham số sai kiểu (ví dụ cổng) chỉ lộ ra khi chạy thật.
 - **Đợt sửa giao diện 2026-11-30** (nhánh `feature/run-tab-readiness`): tab **Chạy** nhóm lệnh theo việc (hoặc theo tool), mỗi lệnh bị chặn tự báo lý do và có nút sửa ngay trên dòng; ô Chưa sẵn sàng thu gọn còn một dòng. Thẻ workspace trên **Trang chủ** báo lệnh bị chặn giống vậy. **Thư viện** báo tool lệnh không có trên PATH và hiện lệnh hoặc tên file khi tool không có mô tả. **Tác vụ** và **Agent** có trạng thái trống kèm nút. Ba nút cài đặt ở thanh trái gom thành menu **Cài đặt**. **Cỡ chữ** phóng cả cửa sổ: tự động theo bề rộng (100% ở 1180, tối đa 140%), hoặc cố định 100–150% (Ctrl+= / Ctrl+- / Ctrl+0). Mới kiểm bằng test tự động và ảnh chụp `tools/shoot.ps1`; chưa ai bấm tay các nút mới (sửa trên dòng, Vẫn chạy, Theo tool, Chỉ lệnh chưa chạy được, menu Cài đặt). Menu chuột phải và tooltip không phóng theo cỡ chữ. Kiểm PATH chỉ theo PATH của chính Toolbox, nên lệnh có trong PATH của terminal khác vẫn có thể bị báo thiếu (vì vậy luôn có nút **Vẫn chạy**).
 - **Workflow v2** (`docs/plan-workflow-v2.md`, ADR-009): logic chạy, kiểm tra, MCP, chia sẻ gói có test tự động (xUnit, gồm các test chạy tiến trình thật). Form sửa workflow đã được mở bằng UI Automation trên GUI thật (dữ liệu tạm): hiện đủ các ô mới, bật tắt *Chạy theo phụ thuộc* giữ nguyên số bước, bấm Chạy rồi Dừng. Người dùng **chưa tự bấm thử**; chưa thử tay với workflow nhiều nhánh lớn, và chưa thử với agent thật. Giới hạn:
-  - Sơ đồ không vẽ được phụ thuộc: workflow bật `graph` chỉ sửa bằng form. Không có `dependsOn` ở mức profile.
+  - Sơ đồ chạy (ADR-010) chỉ để xem và chạy, không kéo thả, không nối dây: workflow bật `graph` vẫn sửa bằng form. Sơ đồ cũ (dấu +) vẫn không vẽ được phụ thuộc. Không có `dependsOn` ở mức profile.
+  - Sơ đồ chạy: dây nối hai bước cách xa nhau có thể đi phía sau nút ở cột giữa (bố cục không tránh giao cắt). Chưa có làn có tên, timeline nhiều giờ, đổi profile theo bước lúc chạy, preset, quy tắc "Khi… thì…" hay bước agent; đó là phần artifact "Workflow theo chặng" chưa làm, cần ADR riêng. Lần chạy vẫn dừng khi đóng app.
+  - Sơ đồ chạy đã được mở và bấm bằng UI Automation trên GUI thật (dữ liệu tạm): bố cục, trạng thái đang chạy, xong, lỗi, rê chuột xem trước, chạy tới một bước. Người dùng chưa tự bấm thử.
   - Không có chuyển giá trị bằng tên nhóm secret; `exports` chỉ truyền chuỗi thường qua `%TÊN%`, nên không dùng cho secret.
   - Không giám sát sau khi chạy xong: dịch vụ chết sau đó không kích hoạt gì. `onFail=stop` chỉ áp dụng lúc workflow kết thúc lỗi.
   - Bản cũ của Toolbox mở file `workspaces.json` có trường mới sẽ lặng lẽ bỏ qua và ghi mất khi lưu lại.

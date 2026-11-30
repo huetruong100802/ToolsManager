@@ -25,6 +25,7 @@
 | P-008 | CLI before MCP; Canvas last | Validate API and execution before UI complexity | CLI UX requirements |
 | P-009 | Process execution as first adapter  (Accepted for G1) | Smallest end-to-end proof | Safe allowlist/action model |
 | P-011 | Toolbox WPF: workflow v2 — chờ dòng log, hạn chờ từng bước, `needs` (đồ thị), `exports` qua `::toolbox-set-env::`, `onFail` (ADR-009, Accepted 2026-11-30) | Workflow dựng được môi trường nhiều dịch vụ có phụ thuộc, không cần agent trông | Đã code W1–W4; chưa ai dùng tay |
+| P-012 | Toolbox WPF: sơ đồ chạy dạng đồ thị chỉ xem và chạy, chạy tới một bước (`StartTo`, MCP `run to`); chưa làm preset, quy tắc, bước agent, lần chạy sống qua lúc đóng app (ADR-010, Accepted 2026-11-30) | Người dùng thấy hình dạng workflow và chạy một nhánh mà không đổi dữ liệu lưu | Đã code U1+U2; người dùng chưa bấm tay |
 | P-010 | Toolbox WPF: `.toolbox/workspace.json` chia sẻ trong repo, khoá tool `key`, không có lớp đè Local (ADR-008, Accepted 2026-11-30) | Clone repo sang máy khác không phải dựng lại workspace | Code 1D vẫn chờ dùng thử lần 1 |
 
 ## Unresolved questions

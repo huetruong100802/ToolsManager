@@ -192,6 +192,30 @@ namespace Toolbox.Core.Workspaces
                 .Select(n => index[n.Trim()]).Distinct().OrderBy(n => n).ToList()).ToArray();
         }
 
+        /// <summary>Phụ thuộc của mọi bước: theo <see cref="StackStep.Needs"/> (chế độ đồ thị) hoặc ngầm theo đợt (chế độ cũ). Chỉ gọi khi <see cref="Validate(StackDef)"/> báo null.</summary>
+        public static List<int>[] NeedsOf(StackDef stack) =>
+            IsGraph(stack) ? GraphNeeds(stack) : LegacyNeeds(stack.Steps ?? new List<StackStep>());
+
+        /// <summary>
+        /// Phần chạy khi chỉ muốn tới các bước <paramref name="targets"/>: chính các bước đó cùng mọi bước chúng cần (ADR-010 D4), tăng dần.
+        /// Chỉ số ngoài khoảng thì ném <see cref="ArgumentException"/>.
+        /// </summary>
+        public static SortedSet<int> RunTo(StackDef stack, IEnumerable<int> targets)
+        {
+            var count = (stack.Steps ?? new List<StackStep>()).Count;
+            var needs = NeedsOf(stack);
+            var result = new SortedSet<int>();
+            foreach (var target in targets)
+            {
+                if (target < 0 || target >= count)
+                    throw new ArgumentException($"Không có bước {target + 1} (workflow có {count} bước).");
+                result.Add(target);
+                foreach (var ancestor in Ancestors(needs, target))
+                    result.Add(ancestor);
+            }
+            return result;
+        }
+
         /// <summary>Mọi bước đứng trước (trực tiếp hoặc gián tiếp) của bước <paramref name="index"/>, theo <paramref name="needs"/>, tăng dần.</summary>
         internal static List<int> Ancestors(List<int>[] needs, int index)
         {
@@ -694,6 +718,8 @@ namespace Toolbox.Core.Workspaces
         Running,
         Done,
         Failed,
+        /// <summary>Chạy một phần (ADR-010): bước không thuộc phần được chạy, không bật và không kiểm.</summary>
+        Skipped,
     }
 
     public enum RunState
@@ -782,7 +808,7 @@ namespace Toolbox.Core.Workspaces
                 if (_exports.Count == 0)
                     return result;
                 if (_prerequisites == null)
-                    _prerequisites = IsGraph ? StackPlan.GraphNeeds(Def) : StackPlan.LegacyNeeds(Def.Steps);
+                    _prerequisites = StackPlan.NeedsOf(Def);
                 foreach (var ancestor in StackPlan.Ancestors(_prerequisites, index))
                     if (_exports.TryGetValue(ancestor, out var values))
                         foreach (var pair in values)
@@ -790,6 +816,15 @@ namespace Toolbox.Core.Workspaces
             }
             return result;
         }
+
+        /// <summary>Chạy một phần: các bước thuộc phần chạy; null nếu chạy cả workflow.</summary>
+        internal SortedSet<int> Only { get; set; }
+
+        /// <summary>Chạy một phần (<see cref="StackRunner.StartTo"/>).</summary>
+        public bool IsPartial => Only != null;
+
+        /// <summary>Bước <paramref name="index"/> thuộc phần chạy (luôn đúng khi chạy cả workflow).</summary>
+        public bool Includes(int index) => Only == null || Only.Contains(index);
 
         /// <summary>Chỉ số bước đầu tiên được chạy (0 nếu chạy từ đầu). Các bước trước đó coi như đã xong ở lần chạy trước.</summary>
         public int StartedFrom { get; internal set; }
@@ -893,9 +928,35 @@ namespace Toolbox.Core.Workspaces
         /// Chạy từ bước <paramref name="fromIndex"/> (chỉ số 0): các bước trước đó coi như đã xong (không chạy, không kiểm lại cổng).
         /// Bước rơi vào giữa một nhóm song song thì lùi về đầu nhóm.
         /// </summary>
-        public StackRun Start(Workspace ws, StackDef stack, int fromIndex)
+        public StackRun Start(Workspace ws, StackDef stack, int fromIndex) => StartCore(ws, stack, fromIndex, null);
+
+        /// <summary>
+        /// Chạy tới các bước <paramref name="targets"/> (chỉ số 0): chỉ các bước đó và mọi bước chúng cần chạy, bước còn lại ở trạng thái
+        /// <see cref="StepStatus.Skipped"/> (ADR-010 D4). Chỉ số ngoài khoảng thì ném <see cref="ArgumentException"/>.
+        /// </summary>
+        public StackRun StartTo(Workspace ws, StackDef stack, IEnumerable<int> targets)
+        {
+            if (targets == null)
+                throw new ArgumentNullException(nameof(targets));
+            var list = targets.ToList();
+            if (list.Count == 0)
+                throw new ArgumentException("Chưa chọn bước nào để chạy tới.");
+            return StartCore(ws, stack, 0, list);
+        }
+
+        private StackRun StartCore(Workspace ws, StackDef stack, int fromIndex, List<int> targets)
         {
             var run = new StackRun(_host, ws.Id, stack, StackResolver.ResolveAll(ws, stack));
+            if (targets != null && StackPlan.Validate(stack) == null)
+            {
+                run.Only = StackPlan.RunTo(stack, targets);
+                for (var i = 0; i < run.Steps.Count; i++)
+                    if (!run.Only.Contains(i))
+                    {
+                        run.Steps[i].Status = StepStatus.Skipped;
+                        run.Steps[i].Detail = "không thuộc phần chạy";
+                    }
+            }
             run.StartedFrom = StartIndex(run, fromIndex);
             for (var i = 0; i < run.StartedFrom; i++)
             {
@@ -939,7 +1000,7 @@ namespace Toolbox.Core.Workspaces
             if (!ws.PathExists)
                 return "Không tìm thấy thư mục workspace: " + ws.Path + ". Hãy trỏ lại thư mục trước khi chạy.";
 
-            var broken = steps.Where(s => s.Resolved.Index >= run.StartedFrom && s.Resolved.IsBroken).ToList();
+            var broken = steps.Where(s => s.Resolved.Index >= run.StartedFrom && run.Includes(s.Resolved.Index) && s.Resolved.IsBroken).ToList();
             if (broken.Count > 0)
             {
                 foreach (var s in broken)
@@ -954,7 +1015,7 @@ namespace Toolbox.Core.Workspaces
             var used = _host.UsedPorts();
             var claimed = new Dictionary<int, string>();
             var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var s in steps.Where(x => x.Resolved.Index >= run.StartedFrom))
+            foreach (var s in steps.Where(x => x.Resolved.Index >= run.StartedFrom && run.Includes(x.Resolved.Index)))
             {
                 var spec = s.Resolved.Spec;
                 var n = s.Resolved.Index + 1;
@@ -991,7 +1052,7 @@ namespace Toolbox.Core.Workspaces
 
         private void Execute(StackRun run)
         {
-            if (run.IsGraph)
+            if (run.IsGraph || run.IsPartial)
             {
                 ExecuteGraph(run);
                 return;
@@ -1042,10 +1103,13 @@ namespace Toolbox.Core.Workspaces
         private void ExecuteGraph(StackRun run)
         {
             var count = run.Steps.Count;
-            var needs = StackPlan.GraphNeeds(run.Def);
+            var needs = StackPlan.NeedsOf(run.Def);
             var state = new GraphState[count];
             for (var i = 0; i < run.StartedFrom; i++)
                 state[i] = GraphState.Done;
+            for (var i = 0; i < count; i++)
+                if (!run.Includes(i))
+                    state[i] = GraphState.Done;   // không thuộc phần chạy: không bật, và không ai trong phần chạy chờ nó
             var running = new Dictionary<int, Task<string>>();
             var failures = new List<int>();
             try
@@ -1096,7 +1160,9 @@ namespace Toolbox.Core.Workspaces
 
                 if (failures.Count == 0)
                 {
-                    run.Finish(RunState.Succeeded, "Đã chạy xong " + count + " bước.");
+                    run.Finish(RunState.Succeeded, run.IsPartial
+                        ? $"Đã chạy xong {run.Only.Count}/{count} bước (chỉ phần được chọn)."
+                        : "Đã chạy xong " + count + " bước.");
                     return;
                 }
                 failures.Sort();

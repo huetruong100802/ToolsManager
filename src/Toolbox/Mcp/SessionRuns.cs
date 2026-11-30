@@ -76,12 +76,14 @@ namespace Toolbox.Mcp
         }
 
         /// <summary>Chạy một bộ chạy. Trả về id để theo dõi bằng <see cref="Status"/>.</summary>
-        public string StartStack(Workspace workspace, StackDef stack)
+        public string StartStack(Workspace workspace, StackDef stack, IReadOnlyCollection<int> to = null)
         {
+            // Chạy một phần (ADR-010): chỉ kiểm cổng của các bước thuộc phần chạy.
+            ISet<int> only = to != null && StackPlan.Validate(stack) == null ? StackPlan.RunTo(stack, to) : null;
             foreach (var step in StackResolver.ResolveAll(workspace, stack))
-                if (!step.IsBroken)
+                if (!step.IsBroken && (only == null || only.Contains(step.Index)))
                     EnsurePortFree(step.Spec);
-            var run = _stacks.Start(workspace, stack);
+            var run = to == null ? _stacks.Start(workspace, stack) : _stacks.StartTo(workspace, stack, to);
             var id = RunPrefix + WorkspaceStore.NewId();
             lock (_sync)
                 _runs[id] = run;

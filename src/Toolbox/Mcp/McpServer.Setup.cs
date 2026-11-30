@@ -59,10 +59,12 @@ namespace Toolbox.Mcp
             {
                 ["name"] = "run_stack",
                 ["description"] = "Chạy một bộ chạy: các bước theo thứ tự, mỗi bước chờ theo cấu hình của bước (cổng hoặc thoát). "
-                    + "Trả về id lần chạy; dùng run_status để xem bước nào đang chờ, xong hay hỏng.",
+                    + "Trả về id lần chạy; dùng run_status để xem bước nào đang chờ, xong hay hỏng. "
+                    + "Chỉ cần một nhánh thì truyền to: chỉ các bước đó và các bước chúng cần chạy, bước còn lại báo skipped.",
                 ["inputSchema"] = Schema(new Dictionary<string, object>
                 {
                     ["id"] = Property("string", "Id bộ chạy (lấy từ list_setup)."),
+                    ["to"] = ArrayProperty(RunToDoc),
                 }, "id"),
             },
             new Dictionary<string, object>
@@ -382,7 +384,43 @@ namespace Toolbox.Mcp
             var stack = workspace.Stacks.Find(s => string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase));
             if (stack == null)
                 return ToolResult($"Không có bộ chạy \"{id}\". Dùng list_setup để xem id.", isError: true);
-            return LaunchStack(workspace, stack);
+            List<int> to = null;
+            if (arguments.TryGetValue("to", out var rawTo) && rawTo != null)
+            {
+                to = ParseRunTo(stack, rawTo, out var problem);
+                if (problem != null)
+                    return ToolResult(problem, isError: true);
+            }
+            return LaunchStack(workspace, stack, to);
+        }
+
+        private const string RunToDoc = "Chỉ chạy tới các bước này (id bước hoặc số thứ tự bắt đầu từ 1) cùng các bước chúng cần; bước còn lại không chạy (skipped). Bỏ trống: chạy cả bộ chạy.";
+
+        /// <summary>Đổi danh sách id hoặc số bước thành chỉ số 0; lỗi thì <paramref name="problem"/> nêu bước nào sai.</summary>
+        private static List<int> ParseRunTo(StackDef stack, object raw, out string problem)
+        {
+            problem = null;
+            var result = new List<int>();
+            var items = raw is IEnumerable list && !(raw is string) ? list.Cast<object>().ToList() : new List<object> { raw };
+            if (items.Count == 0)
+            {
+                problem = "to rỗng: truyền ít nhất một id hoặc số bước, hoặc bỏ to để chạy cả bộ chạy.";
+                return null;
+            }
+            foreach (var item in items)
+            {
+                var text = Convert.ToString(item, CultureInfo.InvariantCulture)?.Trim() ?? "";
+                var index = stack.Steps.FindIndex(s => !string.IsNullOrEmpty(s.Id) && string.Equals(s.Id.Trim(), text, StringComparison.OrdinalIgnoreCase));
+                if (index < 0 && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number >= 1 && number <= stack.Steps.Count)
+                    index = number - 1;
+                if (index < 0)
+                {
+                    problem = $"to: không có bước \"{text}\" (dùng id bước hoặc số từ 1 đến {stack.Steps.Count}).";
+                    return null;
+                }
+                result.Add(index);
+            }
+            return result;
         }
 
         private object RunAction(Dictionary<string, object> arguments, Workspace workspace)
@@ -755,7 +793,7 @@ namespace Toolbox.Mcp
             return ToolResult(_json.Serialize(view), isError: !report.Ok || !installOk);
         }
 
-        private object LaunchStack(Workspace workspace, StackDef stack)
+        private object LaunchStack(Workspace workspace, StackDef stack, List<int> to = null)
         {
             var refused = BlockedGroupMessage(workspace, stack);
             if (refused != null)
@@ -764,7 +802,7 @@ namespace Toolbox.Mcp
             try
             {
                 using (LibraryScope())
-                    id = Session.StartStack(workspace, stack);
+                    id = Session.StartStack(workspace, stack, to);
             }
             catch (Exception ex) when (ex is InvalidOperationException || ex is ArgumentException || ex is Win32Exception)
             {
