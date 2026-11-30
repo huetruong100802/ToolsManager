@@ -1,6 +1,7 @@
 using System.Windows.Input;
+using Toolbox.Core;
 
-namespace Toolbox.Core
+namespace Toolbox.Ui
 {
     public enum WindowCommand { None, Palette, GoHome, GoLibrary, GoTasks, GoAgents, NextTab, PrevTab, Run, Stop, Help, Escape }
 

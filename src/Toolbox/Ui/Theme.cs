@@ -5,8 +5,9 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using Microsoft.Win32;
+using Toolbox.Core;
 
-namespace Toolbox.Core
+namespace Toolbox.Ui
 {
     public enum ThemeMode { System, Light, Dark }
 

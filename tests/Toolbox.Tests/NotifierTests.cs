@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Toolbox.Core;
+using Toolbox.Ui;
 using Toolbox.Core.Workspaces;
 using Xunit;
 

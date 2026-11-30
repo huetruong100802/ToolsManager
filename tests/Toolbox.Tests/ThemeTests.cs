@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Toolbox.Core;
+using Toolbox.Ui;
 using Xunit;
 
 namespace Toolbox.Tests

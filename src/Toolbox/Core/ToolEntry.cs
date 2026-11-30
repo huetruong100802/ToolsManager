@@ -55,6 +55,13 @@ namespace Toolbox.Core
         public bool IsCommand => !string.IsNullOrWhiteSpace(Command);
 
         /// <summary>
+        /// Tool chỉ là nguồn lệnh đọc từ repo (script, task VS Code, launchSettings): không có lệnh gốc hay file riêng, mỗi lệnh
+        /// tự đủ và chạy tại thư mục workspace. Không có gì trên đĩa để mất, nên thư viện không báo thiếu file.
+        /// </summary>
+        [IgnoreDataMember]
+        public bool IsSourceOnly => !IsCommand && string.IsNullOrWhiteSpace(Path) && SuffixSource != null;
+
+        /// <summary>
         /// Lệnh gốc để ghép hậu tố: <see cref="Command"/> nếu tool là lệnh, ngược lại file chạy đặt trong ngoặc kép;
         /// null nếu tool không có cả hai.
         /// </summary>
@@ -205,10 +212,29 @@ namespace Toolbox.Core
         [DataMember(Name = "template", Order = 4, EmitDefaultValue = false)]
         public string Template { get; set; }
 
+        /// <summary>Tên bộ đọc viết bằng code (xem <c>SourceReaders</c>); mỗi mục có lệnh riêng nên không cần template.</summary>
+        [DataMember(Name = "reader", Order = 5, EmitDefaultValue = false)]
+        public string Reader { get; set; }
+
+        /// <summary>Mẫu tên file (vd. <c>*.ps1</c>); mỗi file khớp là một mục có lệnh riêng.</summary>
+        [DataMember(Name = "glob", Order = 6, EmitDefaultValue = false)]
+        public List<string> Glob { get; set; }
+
+        /// <summary>Thư mục (tương đối với thư mục chạy) mà <see cref="Glob"/> tìm file; trống là chính thư mục chạy.</summary>
+        [DataMember(Name = "folders", Order = 7, EmitDefaultValue = false)]
+        public List<string> Folders { get; set; }
+
+        /// <summary>Nguồn chỉ chỉnh được trong tools.json (pattern, values, glob, bộ đọc), không phải dạng file + jsonPath của form.</summary>
+        public bool IsAdvanced =>
+            !string.IsNullOrEmpty(Pattern) || (Values != null && Values.Count > 0)
+            || !string.IsNullOrEmpty(Reader) || (Glob != null && Glob.Count > 0);
+
         public SuffixSource Clone()
         {
             var copy = (SuffixSource)MemberwiseClone();
             copy.Values = Values == null ? null : new List<string>(Values);
+            copy.Glob = Glob == null ? null : new List<string>(Glob);
+            copy.Folders = Folders == null ? null : new List<string>(Folders);
             return copy;
         }
     }

@@ -124,19 +124,90 @@ namespace Toolbox.Core.Workspaces
         }
 
         /// <summary>
-        /// Catalog cũ (schemaVersion thấp hơn bản mặc định) theo mô hình đã bỏ. Sao lưu thành <c>catalog.json.v{n}.bak</c>
-        /// rồi ghi lại bản mặc định; trả về văn bản mới, hoặc đúng chuỗi cũ nếu không cần.
-        /// File không có schemaVersion được coi là do bạn tự viết theo định dạng hiện tại, không đụng tới.
+        /// Từ schemaVersion này trở đi định dạng preset không đổi nữa, nên nâng cấp chỉ cộng thêm preset mới
+        /// (<see cref="AddNewPresets"/>) thay vì ghi đè file của bạn.
         /// </summary>
-        internal static string UpgradeOutdated(string path, string text)
+        internal const int AdditiveFrom = 4;
+
+        /// <summary>
+        /// Nâng catalog cũ (schemaVersion thấp hơn bản mặc định) lên bản mặc định; trả về văn bản mới, hoặc đúng chuỗi cũ nếu không cần.
+        /// Trước <see cref="AdditiveFrom"/>: mô hình đã bỏ, nên ghi lại toàn bộ bản mặc định. Từ <see cref="AdditiveFrom"/>: giữ mọi
+        /// preset bạn đang có (kể cả đã sửa) và chỉ thêm preset mới ra đời sau bản của bạn. Cả hai đều sao lưu thành
+        /// <c>catalog.json.v{n}.bak</c>. File không có schemaVersion được coi là do bạn tự viết theo định dạng hiện tại, không đụng tới.
+        /// </summary>
+        internal static string UpgradeOutdated(string path, string text) => UpgradeOutdated(path, text, DefaultJson());
+
+        internal static string UpgradeOutdated(string path, string text, string fresh)
         {
             var found = SchemaOf(text);
-            var fresh = DefaultJson();
-            if (found <= 0 || found >= SchemaOf(fresh))
+            var latest = SchemaOf(fresh);
+            if (found <= 0 || found >= latest)
                 return text;
+            var upgraded = found >= AdditiveFrom ? AddNewPresets(text, fresh, found, latest) : fresh;
+            if (upgraded == null)
+                return text;   // không ghép được an toàn: để nguyên, lỗi (nếu có) hiện như trước khi bạn sửa file
             File.Copy(path, path + ".v" + found + ".bak", true);
-            File.WriteAllText(path, fresh, new UTF8Encoding(false));
-            return fresh;
+            File.WriteAllText(path, upgraded, new UTF8Encoding(false));
+            return upgraded;
+        }
+
+        /// <summary>
+        /// Catalog của bạn cộng thêm các preset mặc định có <c>since</c> lớn hơn <paramref name="found"/> mà file chưa có kind đó.
+        /// Preset cũ bạn đã xoá thì không thêm lại (nó không có <c>since</c> mới). Trả về null nếu file của bạn không đúng dạng
+        /// (không có mảng <c>tools</c>) hoặc kết quả không đọc được, để người gọi giữ nguyên file.
+        /// </summary>
+        internal static string AddNewPresets(string mine, string fresh, int found, int latest)
+        {
+            var root = Deserialize(mine);
+            var tools = root == null ? null : Get(root, "tools") as object[];
+            var freshRoot = Deserialize(fresh);
+            var freshTools = freshRoot == null ? null : Get(freshRoot, "tools") as object[];
+            if (tools == null || freshTools == null)
+                return null;
+
+            var kinds = new HashSet<string>(
+                tools.OfType<Dictionary<string, object>>().Select(t => Text(t, "kind")).Where(k => k != null),
+                StringComparer.OrdinalIgnoreCase);
+            var added = freshTools.OfType<Dictionary<string, object>>()
+                .Where(t => Since(t) > found && Text(t, "kind") is string kind && !kinds.Contains(kind));
+
+            root["schemaVersion"] = latest;
+            root["tools"] = tools.Concat(added).ToList();
+            var json = AgentClients.JsonConfig.Write(root) + Environment.NewLine;
+            try
+            {
+                Parse(json);
+            }
+            catch (Exception ex) when (ex is InvalidDataException || ex is ArgumentException || ex is InvalidOperationException || ex is FormatException || ex is InvalidCastException)
+            {
+                return null;
+            }
+            return json;
+        }
+
+        /// <summary>Bản catalog đầu tiên có preset này (<c>since</c>); 0 nếu không ghi, tức đã có từ trước khi nâng cấp cộng thêm.</summary>
+        private static int Since(Dictionary<string, object> tool)
+        {
+            try
+            {
+                return Get(tool, "since") is object v ? Convert.ToInt32(v, CultureInfo.InvariantCulture) : 0;
+            }
+            catch (Exception ex) when (ex is FormatException || ex is InvalidCastException || ex is OverflowException)
+            {
+                return 0;
+            }
+        }
+
+        private static Dictionary<string, object> Deserialize(string json)
+        {
+            try
+            {
+                return new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>;
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+            {
+                return null;
+            }
         }
 
         /// <summary>Nội dung mặc định nhúng sẵn của <c>catalog.json</c>.</summary>
@@ -162,6 +233,9 @@ namespace Toolbox.Core.Workspaces
                 JsonPath = source.Kind == SourceKind.Json ? source.JsonPath : null,
                 Pattern = source.Kind == SourceKind.Pattern ? source.Pattern : null,
                 Values = source.Kind == SourceKind.Values ? source.Items.ToList() : null,
+                Reader = source.Kind == SourceKind.Reader ? source.Reader : null,
+                Glob = source.Kind == SourceKind.Glob ? source.Globs.ToList() : null,
+                Folders = source.Kind == SourceKind.Glob ? source.Folders.ToList() : null,
                 Template = from.Template,
             };
         }
@@ -226,8 +300,8 @@ namespace Toolbox.Core.Workspaces
             if (patterns.Length == 0 || patterns.Any(p => string.IsNullOrWhiteSpace(p) || p.Contains("..") || Path.IsPathRooted(p)))
                 throw new InvalidDataException($"\"{kind}\": detect.patterns phải là tên file tương đối, không rỗng.");
             var depth = Get(detect, "depth") == null ? 0 : Convert.ToInt32(Get(detect, "depth"), CultureInfo.InvariantCulture);
-            if (depth < 0 || depth > 1)
-                throw new InvalidDataException($"\"{kind}\": detect.depth chỉ nhận 0 hoặc 1.");
+            if (depth < 0 || depth > WorkspaceDetector.MaxDepth)
+                throw new InvalidDataException($"\"{kind}\": detect.depth chỉ nhận từ 0 tới {WorkspaceDetector.MaxDepth}.");
             return new DetectRule(patterns, depth, Get(detect, "requireActions") is bool require && require);
         }
 
@@ -235,21 +309,32 @@ namespace Toolbox.Core.Workspaces
         {
             if (from == null)
                 return null;
+            var source = ParseSource(from, kind);
             var template = Text(from, "template");
-            if (template == null || !template.Contains("{id}"))
+            // Glob và bộ đọc tự sinh lệnh cho từng mục, nên template là tuỳ chọn; các nguồn khác chỉ cho tên, cần template có {id}.
+            if (!source.HasOwnCommands && (template == null || !template.Contains("{id}")))
                 throw new InvalidDataException($"\"{kind}\": actionsFrom.template phải có {{id}}.");
-            return new ActionsFromDef(ParseSource(from, kind), template, Text(from, "variant") ?? "run");
+            if (source.HasOwnCommands && template != null)
+                throw new InvalidDataException($"\"{kind}\": nguồn glob hoặc reader tự sinh lệnh, không dùng template.");
+            return new ActionsFromDef(source, template, Text(from, "variant") ?? "run");
         }
 
         /// <summary>
-        /// Một nguồn: <c>values</c> (danh sách ghi sẵn), hoặc <c>file</c> + <c>pattern</c> (nhóm 1 của regex),
-        /// hoặc <c>file</c> + <c>jsonPath</c>. Kiểm cấu trúc ngay khi đọc catalog để lỗi hiện một lần, không rơi vào lúc chạy.
+        /// Một nguồn: <c>reader</c> (bộ đọc viết bằng code), <c>glob</c> (+ <c>folders</c>), <c>values</c> (danh sách ghi sẵn),
+        /// <c>file</c> + <c>pattern</c> (nhóm 1 của regex), hoặc <c>file</c> + <c>jsonPath</c>. Kiểm cấu trúc ngay khi đọc catalog
+        /// để lỗi hiện một lần, không rơi vào lúc chạy.
         /// </summary>
         private static ValueSource ParseSource(Dictionary<string, object> source, string kind)
         {
-            var values = (Get(source, "values") as object[])?.Select(v => Convert.ToString(v, CultureInfo.InvariantCulture));
-            return ValueSource.Create(Text(source, "file"), Text(source, "jsonPath"), Text(source, "pattern"), values, kind);
+            var values = Strings(source, "values");
+            if (Get(source, "glob") is string || Get(source, "folders") is string)
+                throw new InvalidDataException($"\"{kind}\": glob và folders phải là mảng.");
+            return ValueSource.Create(Text(source, "file"), Text(source, "jsonPath"), Text(source, "pattern"), values, kind,
+                Strings(source, "glob"), Strings(source, "folders"), Text(source, "reader"));
         }
+
+        private static IEnumerable<string> Strings(Dictionary<string, object> map, string key) =>
+            (Get(map, key) as object[])?.Select(v => Convert.ToString(v, CultureInfo.InvariantCulture));
 
         private static object Get(Dictionary<string, object> map, string key) =>
             map.TryGetValue(key, out var value) ? value : null;

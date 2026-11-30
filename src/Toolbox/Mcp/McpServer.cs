@@ -174,7 +174,8 @@ namespace Toolbox.Mcp
         {
             if (!Scoped)
                 return "Toolbox chứa danh sách tool người dùng đã đăng ký trên máy. "
-                    + "Dùng list_tools để tìm tool trước khi tự viết script mới; dùng run_tool để chạy.";
+                    + "Dùng list_tools để tìm tool trước khi tự viết script mới; dùng run_tool để chạy. "
+                    + "overview path=<thư mục repo> cho bản đồ lệnh của repo đó (chỉ xem; muốn chạy thì kết nối agent với workspace của repo).";
             var workspace = CurrentWorkspace(out var error);
             if (error != null)
                 return error;
@@ -186,7 +187,15 @@ namespace Toolbox.Mcp
                 + "Tác vụ do agent khởi chạy dừng khi phiên kết thúc.";
         }
 
-        private object[] ToolDefinitions() => Scoped && HasAgentContext ? GenericToolDefinitions() : CoreToolDefinitions().Concat(Scoped ? SetupToolDefinitions().Concat(ManageToolDefinitions()).ToArray() : new object[0]).ToArray();
+        private object[] ToolDefinitions() => Scoped && HasAgentContext
+            ? GenericToolDefinitions()
+            : CoreToolDefinitions().Concat(Scoped ? SetupToolDefinitions().Concat(ManageToolDefinitions()).ToArray() : new object[] { MachineOverviewDefinition() }).ToArray();
+
+        /// <summary>overview cho phiên toàn máy: chỉ xem bản đồ lệnh của một thư mục, bắt buộc path.</summary>
+        private static object MachineOverviewDefinition() =>
+            Tool("overview", OverviewDoc + " Phiên toàn máy chỉ xem, không chạy: thư mục chưa đăng ký cho id detected:..., "
+                    + "thư mục đã là workspace thì cho bản đồ của workspace đó; muốn chạy thì kết nối agent với workspace.",
+                OverviewProps("Đường dẫn tuyệt đối tới thư mục repo cần xem."), "path");
 
         private static object[] CoreToolDefinitions() => new object[]
         {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Toolbox.Core;
 using Toolbox.Core.Agents;
@@ -34,8 +35,8 @@ namespace Toolbox.Mcp
                 + "variablegroup (nhóm biến do người dùng tạo; chỉ đọc, không có giá trị biến).";
             var generic = new object[]
             {
-                Tool("overview", "Tóm tắt workspace: số tool, profile, bộ chạy, lệnh riêng, nhóm biến agent được dùng, đề xuất đang chờ duyệt, quyền chạy của agent. Gọi đầu tiên; không liệt kê chi tiết.",
-                    Props()),
+                Tool("overview", OverviewDoc + " Kèm số lượng, đề xuất đang chờ duyệt và quyền chạy của agent.",
+                    OverviewProps("Thư mục con của workspace (tương đối hoặc tuyệt đối) để xem lệnh tự phát hiện ở đó, chỉ đọc. Bỏ trống: cả workspace.")),
                 Tool("search", "Tìm trong workspace hoặc thư viện, có phân trang. Dùng thay vì đọc cả danh sách: workspace có thể có hàng trăm profile.",
                     Props(("type", "string", typeDoc + " Bỏ trống: tìm trong profile, stack, custom, tool (nhóm biến chỉ hiện khi type=variablegroup)."), ("query", "string", "Từ khoá, không phân biệt dấu. Bỏ trống: liệt kê."),
                         ("limit", "integer", $"Số dòng tối đa. Mặc định {DefaultSearchLimit}, tối đa {MaxSearchLimit}."), ("offset", "integer", "Bỏ qua bao nhiêu dòng đầu, để xem trang tiếp."))),
@@ -77,9 +78,22 @@ namespace Toolbox.Mcp
             return generic.Concat(kept).ToArray();
         }
 
+        private const int MaxOverviewCommands = 50;
+
+        private static readonly string OverviewDoc =
+            "Bản đồ lệnh: mọi profile, bộ chạy, lệnh riêng, tool và lệnh tự phát hiện trong repo (npm, make, script, launchSettings, compose, VS Code task), "
+            + $"nhóm theo loại (run, test, build, migrate, device, script, other). Mỗi mục có id để gọi run, trạng thái ready/blocked và mã lý do khi bị chặn. "
+            + $"Tối đa {MaxOverviewCommands} mục, ưu tiên profile, bộ chạy, lệnh riêng; quá thì truncated=true, lọc bằng category.";
+
+        private static Dictionary<string, object> OverviewProps(string pathDoc) => Props(
+            ("category", "string", "Chỉ lấy một nhóm: " + string.Join(", ", CommandCategory.All) + "."),
+            ("includeBlocked", "boolean", "false: bỏ lệnh đang bị chặn. Mặc định true."),
+            ("path", "string", pathDoc));
+
         private string GenericInstructions(Workspace workspace) =>
             $"Toolbox đang giới hạn trong workspace \"{workspace.Name}\". Bạn thêm, sửa, xoá tool riêng, profile, bộ chạy, lệnh riêng trong workspace này tuỳ ý. "
-            + "Bắt đầu bằng overview, rồi search để tìm theo từ khoá thay vì đọc hết. Muốn dùng tool có sẵn trong thư viện: search type=library rồi attach. "
+            + "Bắt đầu bằng overview: nó trả bản đồ lệnh, mỗi lệnh có id chạy thẳng bằng run (vd run id=action:npm:dev) và lý do nếu bị chặn. "
+            + "Dùng search để tìm theo từ khoá khi bản đồ bị cắt (truncated). Muốn dùng tool có sẵn trong thư viện: search type=library rồi attach. "
             + "Tool dùng chung trong thư viện thì không sửa trực tiếp: dùng propose, người dùng duyệt trong Toolbox. "
             + "Nhóm biến (biến môi trường, secret) do người dùng tự tạo ở tab Biến: bạn chỉ liệt kê được (search type=variablegroup, không thấy giá trị nào), "
             + "gắn vào profile bằng variableGroup, hoặc chạy lệnh kèm nhóm; không tạo, sửa, xoá nhóm. "
@@ -87,12 +101,14 @@ namespace Toolbox.Mcp
 
         private object GenericCall(string name, Dictionary<string, object> a, Workspace workspace, AgentRecord record)
         {
+            if (workspace == null && name == "overview")
+                return MachineOverview(a);
             if (workspace == null)
                 return ToolResult("Chỉ dùng được khi kết nối agent với một workspace (toolbox --mcp --workspace <id>).", isError: true);
 
             switch (name)
             {
-                case "overview": return GOverview(workspace);
+                case "overview": return GOverview(a, workspace);
                 case "search": return GSearch(a, workspace);
                 case "get": return GGet(a, workspace);
                 case "save": return GSave(a, workspace, record);
@@ -112,8 +128,22 @@ namespace Toolbox.Mcp
             return type;
         }
 
-        private object GOverview(Workspace ws)
+        /// <summary>Hàm kiểm chương trình có trên máy không; test thay để không phụ thuộc PATH.</summary>
+        internal Func<string, bool> CommandExists { get; set; }
+
+        private object GOverview(Dictionary<string, object> a, Workspace ws)
         {
+            var filter = OverviewFilter(a);
+            var path = GetString(a, "path");
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                var folder = FullFolder(path, ws.ResolvedPath);
+                if (!IsUnder(folder, ws.ResolvedPath))
+                    return ToolResult("path nằm ngoài workspace này. Agent của workspace chỉ xem được thư mục bên trong nó.", isError: true);
+                if (!SamePath(folder, ws.ResolvedPath))
+                    return FolderOverview(folder, filter, insideOf: ws);
+            }
+
             var pending = 0;
             if (!string.IsNullOrEmpty(_agent?.ProposalsPath))
                 pending = ProposalStore.Load(_agent.ProposalsPath).Pending.Count(p => string.IsNullOrEmpty(_agent.AgentId) || p.AgentId == _agent.AgentId);
@@ -121,9 +151,62 @@ namespace Toolbox.Mcp
             if (!string.IsNullOrEmpty(_agent?.AgentId))
                 runMode = RunModes.Normalize(AgentStore.Load(_agent.AgentsPath).Find(_agent.AgentId)?.RunMode);
 
-            return ToolResult(_json.Serialize(new Dictionary<string, object>
+            var view = WorkspaceMap(ws, filter);
+            view["pendingProposals"] = pending;
+            view["runMode"] = runMode;
+            view["hint"] = "Chạy bằng run id=<id> (vd run id=action:npm:dev). Mục blocked có reason: missing_command:x là thiếu chương trình trên máy, "
+                + "missing_secret:x là nhóm biến chưa có giá trị, missing_tool:x là tool không còn trong thư viện; nhờ người dùng sửa trong Toolbox. "
+                + (view.ContainsKey("suggestions") ? "suggestions là nguồn lệnh tìm thấy trong repo mà chưa gắn: attach kind=<kind> cwd=<cwd> để dùng. " : "")
+                + "Bản đồ bị cắt (truncated) thì lọc bằng category hoặc dùng search.";
+            return ToolResult(_json.Serialize(view), isError: false);
+        }
+
+        /// <summary>Agent toàn máy: chỉ xem bản đồ của một thư mục (đã hay chưa đăng ký), không chạy được gì từ đây.</summary>
+        private object MachineOverview(Dictionary<string, object> a)
+        {
+            var filter = OverviewFilter(a);
+            var path = GetString(a, "path");
+            if (string.IsNullOrWhiteSpace(path))
+                return ToolResult("Truyền path: đường dẫn tuyệt đối tới thư mục repo cần xem.", isError: true);
+            var folder = FullFolder(path, null);
+
+            var registered = _loadWorkspaces?.Invoke().Workspaces.FirstOrDefault(w => SamePath(w.ResolvedPath, folder));
+            if (registered == null)
+                return FolderOverview(folder, filter, insideOf: null);
+
+            var view = WorkspaceMap(registered, filter);
+            view["workspaceId"] = registered.Id;
+            view["hint"] = $"Thư mục này là workspace \"{registered.Name}\". Phiên toàn máy chỉ xem được; để chạy lệnh, kết nối agent với workspace này "
+                + "(Toolbox, trang Agent, hoặc toolbox --mcp --workspace " + registered.Id + ").";
+            return ToolResult(_json.Serialize(view), isError: false);
+        }
+
+        private sealed class MapFilter
+        {
+            public string Category;
+            public bool IncludeBlocked = true;
+        }
+
+        private static MapFilter OverviewFilter(Dictionary<string, object> a)
+        {
+            var category = (GetString(a, "category") ?? "").Trim().ToLowerInvariant();
+            if (category.Length > 0 && !CommandCategory.All.Contains(category))
+                throw new ArgumentException("category phải là một trong: " + string.Join(", ", CommandCategory.All) + ".");
+            return new MapFilter { Category = category.Length > 0 ? category : null, IncludeBlocked = BoolArg(a, "includeBlocked") ?? true };
+        }
+
+        /// <summary>Bản đồ của workspace đã đăng ký: số lượng, tóm tắt Readiness, lệnh theo nhóm, nguồn lệnh trong repo chưa gắn.</summary>
+        private Dictionary<string, object> WorkspaceMap(Workspace ws, MapFilter filter)
+        {
+            var store = _loadStore();
+            var exists = CommandExists ?? Readiness.OnPath;
+            var all = CommandMap.ForWorkspace(ws, store, exists);
+            var issues = Readiness.Check(ws, store, exists);
+
+            var view = new Dictionary<string, object>
             {
                 ["workspace"] = ws.Name,
+                ["registered"] = true,
                 ["counts"] = new Dictionary<string, object>
                 {
                     ["tools"] = ws.Bindings.Count,
@@ -132,10 +215,107 @@ namespace Toolbox.Mcp
                     ["customs"] = ws.Customs.Count,
                     ["variableGroups"] = ws.VariableGroups.Count(g => g.AllowAgent),
                 },
-                ["pendingProposals"] = pending,
-                ["runMode"] = runMode,
-                ["hint"] = "Dùng search để tìm theo từ khoá; không có công cụ nào liệt kê hết.",
-            }), isError: false);
+                ["readinessSummary"] = new Dictionary<string, object>
+                {
+                    ["ready"] = issues.Count == 0 && all.All(c => c.Ready),
+                    ["blocked"] = all.Count(c => !c.Ready),
+                    ["issues"] = issues.Select(i => i.Code).Where(c => c != null).Distinct().ToArray(),
+                },
+            };
+            AddCommands(view, all, filter);
+
+            if (ws.PathExists)
+            {
+                var scan = WorkspaceDetector.DetectAll(ws.ResolvedPath);
+                var unbound = scan.Detections.Where(d => ws.Binding(d.Kind) == null).ToList();
+                if (unbound.Count > 0)
+                    view["suggestions"] = unbound.Select(d => (object)new Dictionary<string, object>
+                    {
+                        ["kind"] = d.Kind, ["cwd"] = d.Cwd ?? "", ["why"] = d.Reason ?? "",
+                    }).ToArray();
+            }
+            return view;
+        }
+
+        /// <summary>Bản đồ chỉ đọc của thư mục chưa đăng ký (hoặc thư mục con của workspace): quét ngay lúc gọi, mọi mục bị chặn.</summary>
+        private object FolderOverview(string folder, MapFilter filter, Workspace insideOf)
+        {
+            if (!Directory.Exists(folder))
+                return ToolResult("Không có thư mục này trên máy.", isError: true);
+            var map = CommandMap.ForFolder(folder, CommandExists ?? Readiness.OnPath);
+            var view = new Dictionary<string, object>
+            {
+                ["workspace"] = WorkspaceDetector.SuggestName(folder),
+                ["registered"] = false,
+                ["scanTruncated"] = map.Truncated,
+            };
+            AddCommands(view, map.Commands, filter);
+            view["hint"] = insideOf != null
+                ? "Thư mục con này chưa được gắn vào workspace nên lệnh chỉ để xem (id detected:...), run không chạy được. "
+                    + "Để dùng: attach kind=<source> cwd=<đường dẫn tương đối của thư mục này>, rồi gọi lại overview."
+                : "Thư mục chưa đăng ký làm workspace nên lệnh chỉ để xem (id detected:...), không chạy được. "
+                    + "Nhờ người dùng thêm thư mục này làm workspace trong Toolbox rồi kết nối agent với workspace đó.";
+            return ToolResult(_json.Serialize(view), isError: false);
+        }
+
+        /// <summary>Lọc, cắt còn <see cref="MaxOverviewCommands"/> mục theo thứ tự ưu tiên, rồi nhóm theo loại. Mỗi mục 5 trường.</summary>
+        private static void AddCommands(Dictionary<string, object> view, IEnumerable<MapCommand> all, MapFilter filter)
+        {
+            var wanted = all.Where(c => (filter.Category == null || c.Category == filter.Category) && (filter.IncludeBlocked || c.Ready)).ToList();
+            var shown = wanted.Take(MaxOverviewCommands).ToList();
+            var groups = new Dictionary<string, object>();
+            foreach (var category in CommandCategory.All)
+            {
+                var items = shown.Where(c => c.Category == category).Select(c =>
+                {
+                    var row = new Dictionary<string, object>
+                    {
+                        ["id"] = c.Id, ["source"] = c.Source, ["desc"] = c.Description, ["status"] = c.Ready ? "ready" : "blocked",
+                    };
+                    if (!c.Ready)
+                        row["reason"] = c.Reason;
+                    return (object)row;
+                }).ToArray();
+                if (items.Length > 0)
+                    groups[category] = items;
+            }
+            view["commands"] = groups;
+            view["total"] = wanted.Count;
+            view["truncated"] = wanted.Count > shown.Count;
+        }
+
+        private static string FullFolder(string path, string root)
+        {
+            var text = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+            try
+            {
+                if (!Path.IsPathRooted(text))
+                {
+                    if (string.IsNullOrEmpty(root))
+                        throw new ArgumentException("path phải là đường dẫn tuyệt đối.");
+                    text = Path.Combine(root, text);
+                }
+                return Path.GetFullPath(text).TrimEnd('\\', '/');
+            }
+            catch (Exception ex) when (ex is NotSupportedException || ex is PathTooLongException)
+            {
+                throw new ArgumentException("path không hợp lệ: " + ex.Message);
+            }
+        }
+
+        private static string Normal(string path)
+        {
+            try { return Path.GetFullPath(path ?? "").TrimEnd('\\', '/'); }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException) { return path ?? ""; }
+        }
+
+        private static bool SamePath(string a, string b) =>
+            !string.IsNullOrEmpty(a) && !string.IsNullOrEmpty(b) && string.Equals(Normal(a), Normal(b), StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsUnder(string folder, string root)
+        {
+            var r = Normal(root);
+            return r.Length > 0 && (SamePath(folder, r) || Normal(folder).StartsWith(r + "\\", StringComparison.OrdinalIgnoreCase));
         }
 
         private object GSearch(Dictionary<string, object> a, Workspace ws)
@@ -308,9 +488,38 @@ namespace Toolbox.Mcp
 
         private object GRun(Dictionary<string, object> a, Workspace ws, AgentRecord record)
         {
+            a = WithMapId(a);
             var type = TypeArg(a, "profile", "stack", "custom", "tool", "action");
             var legacy = type == "tool" ? "run_tool" : "run_" + type;
             return Dispatch(legacy, a, ws, record);
+        }
+
+        /// <summary>
+        /// run nhận thẳng id của overview (<c>profile:x</c>, <c>action:npm:dev</c>...): đổi sang type/id/kind/action như cách gọi cũ.
+        /// Id <c>detected:...</c> là lệnh của thư mục chưa gắn: từ chối, để không lách phạm vi và chế độ hỏi trước.
+        /// </summary>
+        private static Dictionary<string, object> WithMapId(Dictionary<string, object> a)
+        {
+            var id = GetString(a, "id");
+            if (!CommandMap.TryParseId(id, out var type, out var kind, out var rest))
+                return a;
+            if (type == CommandMap.DetectedPrefix)
+                throw new ArgumentException("Lệnh detected:... thuộc thư mục chưa gắn vào workspace nên không chạy được. "
+                    + "Gắn bằng attach kind=" + kind + " cwd=<thư mục>, hoặc nhờ người dùng thêm workspace, rồi dùng id mới trong overview.");
+            var given = (GetString(a, "type") ?? "").Trim().ToLowerInvariant();
+            if (given.Length > 0 && given != type)
+                return a;   // type nói khác: giữ nguyên, id có dấu ":" là id thật
+
+            var copy = new Dictionary<string, object>(a) { ["type"] = type };
+            if (type == CommandMap.ActionPrefix)
+            {
+                copy.Remove("id");
+                copy["kind"] = kind;
+                copy["action"] = rest;
+            }
+            else
+                copy["id"] = rest;
+            return copy;
         }
 
         private object GLogs(Dictionary<string, object> a)

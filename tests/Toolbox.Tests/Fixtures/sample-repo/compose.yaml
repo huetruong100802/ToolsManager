@@ -1,0 +1,10 @@
+# Compose cho môi trường dev
+services:
+  api:
+    build: ./src/Api
+    ports:
+      - "5000:5000"
+  db:
+    image: postgres:16
+volumes:
+  data:
