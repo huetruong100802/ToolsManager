@@ -103,6 +103,16 @@ Chưa thử: người dùng tự bấm, nhánh Không/Huỷ của hộp hỏi, n
 
 ### 3. ADR-shared-spec: viết nháp, người dùng duyệt
 
+**Đã chốt (2026-11-30):** `docs/architecture/ADR/ADR-008-shared-workspace-spec.md` chuyển sang **Accepted**. Agent quyết định sau khi đánh giá UX trên app thật, theo uỷ quyền của người dùng. Tóm tắt:
+
+- Thêm `key` vào `ToolEntry`. Mỗi máy gắn tool một lần, dùng cho mọi repo.
+- Không có lớp đè Local. Giá trị riêng từng máy đi qua nhóm biến và `%NAME%`.
+- Agent sửa mục Chung như mục Riêng, có ghi nhật ký và toast.
+- Có chia sẻ workflow.
+- Không thêm `${NAME}`.
+
+Code 1D vẫn chờ dùng thử lần 1.
+
 - Tạo `docs/architecture/ADR/ADR-008-shared-workspace-spec.md` với trạng thái **Proposed**. ADR này trả lời 7 câu ở mục 3.5 của technote.
 - Không viết code 1D trước khi người dùng duyệt.
 - Không tự chuyển ADR sang Accepted.
@@ -125,7 +135,10 @@ Thử tay mọi luồng GUI hiện mới chỉ có test tự động. Danh sách
 
 ## Lỗi từ dùng thử
 
-Chưa có.
+Chưa có lỗi từ dùng thử thật. Hai lỗi dưới đây tìm thấy khi đánh giá UX cho ADR-008 (2026-11-30). Cả hai sửa trên `feature/tier1-polish`, không cần chờ 1D:
+
+- **U1:** Readiness ghi "Tool "x" không còn trong thư viện" cả khi máy này chưa từng có tool đó, ví dụ workspace nhận từ gói `.toolbox`. Nút sửa duy nhất là "Mở profile". Cần đổi chữ cho đúng hoàn cảnh, và thêm nút **Gắn tool…** (chọn từ thư viện, tìm trên máy theo tên file, hoặc đăng ký mới).
+- **U2:** Lỗi thiếu secret của nhóm biến có nút sửa "Mở profile" hoặc "Mở workflow". Nên mở thẳng tab **Biến** và đặt con trỏ vào biến cần nhập.
 
 ## Nhắc cho agent phiên sau
 
