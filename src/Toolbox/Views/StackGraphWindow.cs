@@ -52,7 +52,10 @@ namespace Toolbox.Views
         private readonly Action<string> _openLog;
         private readonly Action<List<int>, IDictionary<int, string>> _startBackground;   // chạy nền, sống tiếp khi đóng Toolbox (ADR-012 D3)
         private readonly Func<string, string[]> _readLog;                               // các dòng log của một tác vụ hoặc file log, để nhờ agent phân tích
-        private Button _backgroundButton, _rulesButton, _analyzeButton;
+        private Button _backgroundButton, _rulesButton, _analyzeButton, _runsButton;
+        private readonly Func<List<DetachedStatus>> _listRuns;
+        private readonly Action<DetachedStatus> _showRun;
+        private readonly Action<string> _stopRun;
         private int _notesShown;
         private IReadOnlyList<ResolvedStep> _resolved;
         private string _problem;
@@ -77,8 +80,12 @@ namespace Toolbox.Views
 
         public StackGraphWindow(Window owner, Workspace workspace, StackDef stack, Func<StackDef> current, Func<StackRun> getRun,
             Action<List<int>, IDictionary<int, string>> start, Action stop, Action<string> openLog, Func<StackDef, bool> save = null,
-            Action<List<int>, IDictionary<int, string>> startBackground = null, Func<string, string[]> readLog = null)
+            Action<List<int>, IDictionary<int, string>> startBackground = null, Func<string, string[]> readLog = null,
+            Func<List<DetachedStatus>> listRuns = null, Action<DetachedStatus> showRun = null, Action<string> stopRun = null)
         {
+            _listRuns = listRuns;
+            _showRun = showRun;
+            _stopRun = stopRun;
             _startBackground = startBackground;
             _readLog = readLog;
             _save = save;
@@ -119,6 +126,7 @@ namespace Toolbox.Views
             _presetBox.SelectionChanged += (s, e) => { if (IsLoaded) Tick(); };
             _backgroundButton = HeaderButton("Chạy nền", "SoftButton", "Chạy nền, sống tiếp khi đóng Toolbox", () => RunAll(true));
             _backgroundButton.ToolTip = "Chạy bằng một tiến trình riêng: đóng Toolbox không dừng, mở lại sẽ thấy tiếp";
+            _runsButton = HeaderButton("Lần chạy nền…", "SoftButton", "Các lần chạy nền", ShowRuns, listRuns == null ? Visibility.Collapsed : Visibility.Visible);
             _rulesButton = HeaderButton("Quy tắc…", "SoftButton", "Quy tắc Khi… thì…", EditRules);
             _savePresetButton = HeaderButton("Lưu preset…", "SoftButton", "Lưu thành preset", SavePreset);
             _deletePresetButton = HeaderButton("Xoá preset", "SoftButton", "Xoá preset", DeletePreset);
@@ -145,7 +153,7 @@ namespace Toolbox.Views
             title.Children.Add(new TextBlock { Text = _stack.Label, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Res("Ink"), TextTrimming = TextTrimming.CharacterEllipsis });
             title.Children.Add(_subtitle);
 
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _addButton, _cancelEditButton, _saveButton, _viewButton, _rulesButton, _presetBox, _deletePresetButton, _savePresetButton, _editButton, _backgroundButton, _runButton, _stopButton } };
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _addButton, _cancelEditButton, _saveButton, _viewButton, _runsButton, _rulesButton, _presetBox, _deletePresetButton, _savePresetButton, _editButton, _backgroundButton, _runButton, _stopButton } };
             var header = new DockPanel { Margin = new Thickness(20, 14, 20, 6) };
             DockPanel.SetDock(buttons, Dock.Right);
             header.Children.Add(buttons);
@@ -318,6 +326,7 @@ namespace Toolbox.Views
             _runButton.Visibility = canStop || _editing ? Visibility.Collapsed : Visibility.Visible;
             _backgroundButton.Visibility = canStop || _editing || _startBackground == null ? Visibility.Collapsed : Visibility.Visible;
             _backgroundButton.IsEnabled = !stale && _problem == null && !_resolved.Any(r => r.IsBroken) && _workspace.PathExists;
+            _runsButton.Visibility = _listRuns == null || _editing ? Visibility.Collapsed : Visibility.Visible;
             _rulesButton.Visibility = _save == null || _editing || canStop ? Visibility.Collapsed : Visibility.Visible;
             _rulesButton.IsEnabled = !stale;
             var noteCount = run?.Notes.Count ?? 0;
@@ -504,6 +513,13 @@ namespace Toolbox.Views
         }
 
         // ---- quy tắc và agent (ADR-012) ----
+
+        private void ShowRuns()
+        {
+            if (_listRuns == null)
+                return;
+            new StackRunsWindow(this, _listRuns, status => { _showRun?.Invoke(status); Tick(); }, id => _stopRun?.Invoke(id)).ShowDialog();
+        }
 
         private void EditRules()
         {

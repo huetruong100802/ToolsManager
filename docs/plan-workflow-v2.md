@@ -127,4 +127,6 @@ Bổ sung cùng đợt: sự kiện `exited` và việc `stopdeps` (tự dừng 
 
 Bổ sung tiếp: việc `run` (bật bước khác từ quy tắc), hiện lại kết quả lần chạy nền gần nhất trong 24 giờ khi mở Toolbox, tiến trình nền chờ agent xong mới thoát (`HasPendingWork`); quy tắc `agent` đã chạy với `claude -p` thật.
 
-Chưa làm: lần chạy nền sống qua đăng xuất hoặc khởi động lại máy, nhiều lần chạy nền cùng workflow, danh sách nhiều lần chạy nền. Người dùng chưa tự bấm thử.
+Thêm cửa sổ "Lần chạy nền…" (danh sách tối đa 30 lần, xem kết quả hoặc dừng).
+
+Chưa làm: lần chạy nền sống qua đăng xuất hoặc khởi động lại máy, chạy song song nhiều lần nền của cùng workflow. Người dùng chưa tự bấm thử.

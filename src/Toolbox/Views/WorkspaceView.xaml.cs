@@ -1598,7 +1598,27 @@ namespace Toolbox.Views
                     if (taskId.StartsWith(DetachedRuns.LogPrefix, StringComparison.Ordinal))
                         return ReadLogTail(taskId.Substring(DetachedRuns.LogPrefix.Length));
                     return _tasks.Find(taskId)?.Lines();
-                });
+                },
+                () => DetachedRuns.List(TaskHost.DefaultRunsDir)
+                    .Where(s => string.Equals(s.WorkspaceId, workspace.Id, StringComparison.OrdinalIgnoreCase) && string.Equals(s.StackId, stackId, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(s => s.StartedAt).Take(30).ToList(),
+                status =>
+                {
+                    // Xem một lần chạy nền: chỉ khi workflow không đang chạy ở đây; lần đang chạy thì gắn để theo dõi, lần đã xong thì chỉ hiện kết quả.
+                    var current = workspace.Stacks.FirstOrDefault(s => s.Id == stackId);
+                    if (_workspace != workspace || current == null)
+                        return;
+                    var existing = RunOf(stackId);
+                    if (existing != null && (existing.IsActive || existing.HasRunningTasks))
+                    {
+                        Dialogs.Error(Host, "Workflow đang chạy; dừng nó trước khi xem một lần chạy nền khác.");
+                        return;
+                    }
+                    var live = (!status.Finished || status.TasksRunning > 0) && DetachedRuns.IsAlive(status);
+                    AttachBackground(status, current, history: !live);
+                    Refresh();
+                },
+                runId => DetachedRuns.RequestStop(TaskHost.DefaultRunsDir, runId));
             window.Show();
         }
 
