@@ -184,6 +184,110 @@ namespace Toolbox.Tests
             }
         }
 
+        // Bản mặc định giả lập lên v5: dotnet, npm có từ trước; make ra đời ở v5.
+        private const string FreshV5 = @"{
+  ""schemaVersion"": 5,
+  ""tools"": [
+    { ""kind"": ""dotnet"", ""name"": "".NET"", ""command"": ""dotnet"" },
+    { ""kind"": ""npm"", ""name"": ""npm"", ""command"": ""npm"",
+      ""actionsFrom"": { ""file"": ""package.json"", ""jsonPath"": ""scripts"", ""template"": ""npm run {id}"" } },
+    { ""kind"": ""make"", ""name"": ""make"", ""command"": ""make"", ""since"": 5,
+      ""detect"": { ""patterns"": [ ""Makefile"" ], ""depth"": 0 },
+      ""actionsFrom"": { ""file"": ""Makefile"", ""pattern"": ""^([A-Za-z0-9][A-Za-z0-9_.-]*)\\s*:(?!=)"", ""template"": ""make {id}"" } }
+  ]
+}";
+
+        [Fact]
+        public void Upgrade_TuV4_GiuPresetCuaBanVaChiThemPresetMoi()
+        {
+            using (var dir = new TempDir())
+            {
+                // Bạn đã sửa template của npm, thêm flutter và xoá dotnet.
+                const string mine = @"{ ""schemaVersion"": 4, ""tools"": [
+  { ""kind"": ""npm"", ""name"": ""npm"", ""command"": ""npm"",
+    ""actionsFrom"": { ""file"": ""package.json"", ""jsonPath"": ""scripts"", ""template"": ""pnpm run {id}"" } },
+  { ""kind"": ""flutter"", ""name"": ""Flutter"", ""command"": ""flutter"" } ] }";
+                var path = dir.WriteFile("catalog.json", mine);
+
+                var text = ToolPresets.UpgradeOutdated(path, mine, FreshV5);
+
+                var tools = ToolPresets.Parse(text);
+                Assert.Equal(new[] { "npm", "flutter", "make" }, tools.Select(t => t.Kind).ToArray());
+                Assert.Equal("pnpm run {id}", tools.Single(t => t.Kind == "npm").ActionsFrom.Template);
+                Assert.Equal(@"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:(?!=)", tools.Single(t => t.Kind == "make").ActionsFrom.Source.Pattern);
+                Assert.Contains("\"schemaVersion\": 5", text);
+                Assert.Equal(text, File.ReadAllText(path));
+                Assert.Equal(mine, File.ReadAllText(path + ".v4.bak"));
+            }
+        }
+
+        [Fact]
+        public void Upgrade_TuV4_BanDaTuCoKindTrungThiGiuBanCuaBan()
+        {
+            using (var dir = new TempDir())
+            {
+                const string mine = @"{ ""schemaVersion"": 4, ""tools"": [ { ""kind"": ""Make"", ""name"": ""Make của tôi"", ""command"": ""mingw32-make"" } ] }";
+                var path = dir.WriteFile("catalog.json", mine);
+
+                var tools = ToolPresets.Parse(ToolPresets.UpgradeOutdated(path, mine, FreshV5));
+
+                var make = Assert.Single(tools);
+                Assert.Equal("mingw32-make", make.Command);
+            }
+        }
+
+        [Fact]
+        public void Upgrade_TuV4_FileSaiDangThiDeNguyen()
+        {
+            using (var dir = new TempDir())
+            {
+                const string mine = @"{ ""schemaVersion"": 4, ""tools"": { ""npm"": {} } }";
+                var path = dir.WriteFile("catalog.json", mine);
+
+                Assert.Same(mine, ToolPresets.UpgradeOutdated(path, mine, FreshV5));
+                Assert.Equal(mine, File.ReadAllText(path));
+                Assert.False(File.Exists(path + ".v4.bak"));
+            }
+        }
+
+        [Fact]
+        public void Upgrade_TuV4_PresetCuaBanLoiThiDeNguyen()
+        {
+            using (var dir = new TempDir())
+            {
+                const string mine = @"{ ""schemaVersion"": 4, ""tools"": [ { ""kind"": ""x"", ""name"": ""X"" } ] }";   // thiếu command và actionsFrom
+                var path = dir.WriteFile("catalog.json", mine);
+
+                Assert.Same(mine, ToolPresets.UpgradeOutdated(path, mine, FreshV5));
+                Assert.False(File.Exists(path + ".v4.bak"));
+            }
+        }
+
+        [Fact]
+        public void Upgrade_CungBan_KhongDungToi()
+        {
+            using (var dir = new TempDir())
+            {
+                var path = dir.WriteFile("catalog.json", FreshV5);
+                Assert.Same(FreshV5, ToolPresets.UpgradeOutdated(path, FreshV5, FreshV5));
+            }
+        }
+
+        [Fact]
+        public void Upgrade_DuoiV4_VanGhiDeBanMacDinh()
+        {
+            using (var dir = new TempDir())
+            {
+                const string old = @"{ ""schemaVersion"": 3, ""tools"": [ { ""kind"": ""flutter"", ""name"": ""Flutter"", ""command"": ""flutter"" } ] }";
+                var path = dir.WriteFile("catalog.json", old);
+
+                var text = ToolPresets.UpgradeOutdated(path, old, FreshV5);
+
+                Assert.Equal(FreshV5, text);
+                Assert.Equal(old, File.ReadAllText(path + ".v3.bak"));
+            }
+        }
+
         [Fact]
         public void ToEntry_PresetCoNguon_SinhToolThuVienCoSuffixSource()
         {
