@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.Serialization;
 using System.Text;
 using System.Threading;
@@ -143,8 +144,9 @@ namespace Toolbox.Core
         }
 
         /// <summary>
-        /// Gộp bản trên đĩa vào bộ nhớ theo từng tool, so với ảnh chụp lần đọc/ghi trước: bên nào đổi tool thì bên đó thắng,
-        /// cả hai cùng đổi thì giữ bản trong bộ nhớ (thao tác của người dùng). Tool đã xoá ở đây không bị thêm lại.
+        /// Gộp bản trên đĩa vào bộ nhớ, so với ảnh chụp lần đọc/ghi trước, chi tiết tới từng trường của tool: bên nào đổi tool
+        /// thì bên đó thắng; cả hai cùng đổi một tool thì trộn theo trường (<see cref="MergeFields"/>), chỉ trường cả hai cùng đổi
+        /// mới giữ bản trong bộ nhớ (thao tác của người dùng). Tool đã xoá ở đây không bị thêm lại.
         /// </summary>
         private bool MergeFrom(ToolStore fresh)
         {
@@ -168,6 +170,10 @@ namespace Toolbox.Core
                     _tools[_tools.IndexOf(tool)] = onDisk;
                     changed = true;
                 }
+                else if (!unchangedHere && before != null)
+                {
+                    changed |= MergeFields(tool, Json.Parse<ToolEntry>(before), onDisk);
+                }
             }
             foreach (var onDisk in fresh._tools)
             {
@@ -181,6 +187,37 @@ namespace Toolbox.Core
             _snapshot = fresh._snapshot;
             return changed;
         }
+
+        /// <summary>Các trường được lưu của <see cref="ToolEntry"/>: trường mới thêm [DataMember] tự tham gia trộn, không cần sửa ở đây.</summary>
+        internal static readonly PropertyInfo[] PersistedFields = typeof(ToolEntry)
+            .GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Where(p => p.IsDefined(typeof(DataMemberAttribute), inherit: true) && p.CanRead && p.CanWrite)
+            .ToArray();
+
+        /// <summary>
+        /// Trộn ba chiều một tool cả hai bên cùng sửa, sửa tại chỗ trên <paramref name="mine"/> (form đang mở vẫn trỏ đúng):
+        /// trường chỉ file đổi so với <paramref name="before"/> thì lấy giá trị của file; trường ở đây đã đổi thì giữ, kể cả khi file
+        /// cũng đổi. Trường là danh sách hay đối tượng (tags, suffixSource...) được coi là một giá trị nguyên khối.
+        /// Trả về true nếu có trường lấy từ file.
+        /// </summary>
+        internal static bool MergeFields(ToolEntry mine, ToolEntry before, ToolEntry disk)
+        {
+            var changed = false;
+            foreach (var field in PersistedFields)
+            {
+                var was = FieldJson(field, before);
+                if (FieldJson(field, mine) != was)
+                    continue;
+                var onDisk = FieldJson(field, disk);
+                if (onDisk == was)
+                    continue;
+                field.SetValue(mine, Json.Parse(field.PropertyType, onDisk));
+                changed = true;
+            }
+            return changed;
+        }
+
+        private static string FieldJson(PropertyInfo field, ToolEntry tool) => Json.Canonical(field.PropertyType, field.GetValue(tool));
 
         /// <summary>
         /// Khoá ghi tools.json giữa GUI và MCP server. Load/Save tự khoá; gọi trực tiếp khi cần đọc-sửa-ghi liền mạch.

@@ -308,7 +308,7 @@
                                     </Button>
                                     <Button Style="{StaticResource SoftButton}" Click="OnRelocate" Tag="{Binding}" Padding="14,4"
                                             Visibility="{Binding RelocateVisibility}" AutomationProperties.Name="{Binding Tool.Name, StringFormat=Trỏ lại đường dẫn của {0}}"
-                                            ToolTip="File đã bị di chuyển hoặc đổi tên: chọn lại file của tool này">
+                                            ToolTip="File đã bị di chuyển hoặc đổi tên: Toolbox tìm lại file, không thấy thì cho chọn tay">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Style="{StaticResource Icon}" Text="&#xE8B7;" FontSize="12" Foreground="{DynamicResource Accent}"
                                                        Margin="0,0,6,0" />

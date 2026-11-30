@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
@@ -17,6 +18,11 @@ namespace Toolbox
         private readonly ToolEntry _entry;
         private readonly bool _isNew;
 
+        /// <summary>Đường dẫn và fingerprint lúc mở form, để biết khi lưu có cần đọc lại file tính fingerprint không.</summary>
+        private readonly string _originalPath;
+        private readonly string _originalFingerprint;
+        private bool _saving;
+
         /// <summary>Đường dẫn không tồn tại mà người dùng đã được nhắc và bấm Lưu lần nữa: coi như đồng ý lưu.</summary>
         private string _acceptedMissingPath;
         private string _acceptedMissingSetup;
@@ -27,6 +33,8 @@ namespace Toolbox
             InitializeComponent();
             _entry = entry;
             _isNew = isNew;
+            _originalPath = isNew ? null : entry.Path;
+            _originalFingerprint = entry.Fingerprint;
             Title = isNew ? "Thêm tool" : "Sửa tool";
 
             PathBox.Text = entry.Path ?? "";
@@ -185,8 +193,10 @@ namespace Toolbox
                     block.Visibility = Visibility.Collapsed;
         }
 
-        private void OnSave(object sender, RoutedEventArgs e)
+        private async void OnSave(object sender, RoutedEventArgs e)
         {
+            if (_saving)
+                return;
             ClearErrors();
             var path = PathBox.Text.Trim().Trim('"');
             var name = NameBox.Text.Trim();
@@ -268,7 +278,24 @@ namespace Toolbox
             _entry.HelpTemplate = NullIfEmpty(HelpTemplateBox.Text);
             if (command != null)
                 _entry.Store = StoreMode.Link;
-            DialogResult = true;
+
+            // Fingerprint (tên, dung lượng, SHA-256) để sau này tìm lại file khi tool bị dời đi. File lớn đọc mất vài giây nên làm ở nền.
+            _saving = true;
+            IsEnabled = false;
+            try
+            {
+                var entry = _entry;
+                var fingerprint = await Task.Run(() => Library.FingerprintAfterEdit(entry, _originalPath, _originalFingerprint));
+                entry.Fingerprint = fingerprint;
+            }
+            finally
+            {
+                IsEnabled = true;
+                _saving = false;
+            }
+            // Người dùng đóng cửa sổ trong lúc đang đọc file: coi như huỷ.
+            if (IsVisible)
+                DialogResult = true;
         }
 
         /// <summary>Nguồn lệnh từ ô nhập; giữ nguyên nguồn dạng pattern/values/glob/bộ đọc (chỉnh trong tools.json) nếu có.</summary>

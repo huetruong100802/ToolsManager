@@ -125,6 +125,33 @@ namespace Toolbox.Core
             }
         }
 
+        /// <summary>
+        /// Fingerprint của tool sau khi người dùng thêm hoặc sửa trên GUI. Có đọc cả file để tính SHA-256, nên gọi ngoài luồng giao diện.
+        /// Tool lệnh và tool là thư mục không có fingerprint. Đường dẫn không đổi thì giữ fingerprint cũ, khỏi đọc lại file.
+        /// Đường dẫn mới chưa có trên máy (ổ chưa cắm, máy khác) thì cũng giữ fingerprint cũ, vì nó vẫn là thứ nhận ra tool khi cần tìm lại.
+        /// </summary>
+        /// <param name="oldPath">Path trước khi sửa; null khi thêm tool mới.</param>
+        public static string FingerprintAfterEdit(ToolEntry entry, string oldPath, string oldFingerprint)
+        {
+            if (entry.IsCommand)
+                return null;
+            var resolved = entry.ResolvedPath;
+            if (oldFingerprint != null && oldPath != null
+                && string.Equals(Environment.ExpandEnvironmentVariables(oldPath), resolved, StringComparison.OrdinalIgnoreCase))
+                return oldFingerprint;
+            if (Directory.Exists(resolved))
+                return null;
+            try
+            {
+                return Fingerprint(resolved) ?? oldFingerprint;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // File đang bị khoá hoặc không có quyền đọc: lưu tool vẫn phải được, chỉ là chưa có fingerprint mới.
+                return oldFingerprint;
+            }
+        }
+
         private static void CopyDirectory(string source, string dest)
         {
             Directory.CreateDirectory(dest);

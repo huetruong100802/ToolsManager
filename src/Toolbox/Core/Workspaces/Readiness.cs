@@ -177,8 +177,8 @@ namespace Toolbox.Core.Workspaces
                 issues.Add(new ReadinessIssue
                 {
                     Level = ReadinessLevel.Error, Title = $"Tool \"{tool.Name}\" mất đường dẫn",
-                    Detail = "File hoặc thư mục của tool không còn ở đường dẫn đã đăng ký trên máy này.",
-                    Fix = ReadinessFix.EditTool, FixText = "Sửa đường dẫn", TargetId = tool.Id,
+                    Detail = "File hoặc thư mục của tool không còn ở đường dẫn đã đăng ký trên máy này. Bấm \"Trỏ lại\" ở dòng của tool trong Thư viện để Toolbox tìm lại file.",
+                    Fix = ReadinessFix.EditTool, FixText = "Mở trong Thư viện", TargetId = tool.Id,
                     Code = ReadinessCodes.Of(ReadinessCodes.MissingPath, tool.Id),
                 });
         }
