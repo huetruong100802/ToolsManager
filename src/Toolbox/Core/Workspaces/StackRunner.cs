@@ -140,6 +140,8 @@ namespace Toolbox.Core.Workspaces
         /// </summary>
         public static string Validate(StackDef stack)
         {
+            if (!OnFailKind.IsValid(stack.OnFail))
+                return $"onFail phải là \"{OnFailKind.Keep}\" hoặc \"{OnFailKind.Stop}\" (đang là \"{stack.OnFail}\").";
             var steps = stack.Steps ?? new List<StackStep>();
             var index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < steps.Count; i++)
@@ -842,6 +844,16 @@ namespace Toolbox.Core.Workspaces
 
         internal void Finish(RunState state, string message)
         {
+            // onFail=stop (ADR-009 D6): chỉ khi lỗi, không khi người dùng tự dừng; chỉ tác vụ do lần chạy này bật.
+            if (state == RunState.Failed && OnFailKind.IsStop(Def?.OnFail))
+            {
+                var ids = StartedTaskIds;
+                var stopped = ids.Count(id => _host.Find(id)?.IsRunning == true);
+                foreach (var id in ids)
+                    _host.Stop(id);
+                if (stopped > 0)
+                    message += $" Đã dừng {stopped} tác vụ do workflow này bật (cấu hình: khi lỗi thì dừng).";
+            }
             lock (_lock)
             {
                 _state = state;
@@ -1257,7 +1269,9 @@ namespace Toolbox.Core.Workspaces
                     return null;
                 }
                 if (!running)
-                    return $"tác vụ đã thoát mà chưa xuất {string.Join(", ", missing)}.";
+                    return task.State == TaskState.Stopped
+                        ? $"tác vụ bị dừng trước khi xuất {string.Join(", ", missing)}."
+                        : $"tác vụ đã thoát mà chưa xuất {string.Join(", ", missing)}.";
                 if (DateTime.UtcNow >= deadline)
                     return $"hết {limit.TotalSeconds:0} giây chờ xuất {string.Join(", ", missing)}.";
                 Pause(run.Token);

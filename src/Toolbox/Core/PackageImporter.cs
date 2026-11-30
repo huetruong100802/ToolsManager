@@ -265,7 +265,11 @@ namespace Toolbox.Core
                 if (existing != null && itemConflict != ConflictResolution.KeepBoth)
                 {
                     if (itemConflict == ConflictResolution.Replace)
+                    {
                         existing.Steps = steps;
+                        existing.Graph = src.Graph;
+                        existing.OnFail = src.OnFail;
+                    }
                     continue;
                 }
                 ws.Stacks.Add(new StackDef
@@ -273,6 +277,8 @@ namespace Toolbox.Core
                     Id = NewId(ws.Stacks.Select(s => s.Id)),
                     Label = UniqueLabel(src.Label, ws.Stacks.Select(s => s.Label)),
                     Steps = steps,
+                    Graph = src.Graph,
+                    OnFail = src.OnFail,
                 });
                 result.StacksAdded++;
             }

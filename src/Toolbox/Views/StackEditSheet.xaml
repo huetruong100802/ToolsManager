@@ -21,6 +21,11 @@
             <CheckBox x:Name="GraphBox" Content="Chạy theo phụ thuộc" Click="OnGraphToggled" AutomationProperties.Name="Chạy theo phụ thuộc" />
             <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,12" TextWrapping="Wrap"
                        Text="Bật: mỗi bước chờ các bước ghi ở ô &quot;Chạy sau bước&quot;; bước để trống chạy ngay, nên các nhánh độc lập chạy song song. Tắt: các bước chạy lần lượt." />
+            <TextBlock Text="Khi workflow lỗi" Style="{StaticResource FieldLabel}" />
+            <ComboBox x:Name="OnFailBox" Margin="0,0,0,12" HorizontalAlignment="Left" MinWidth="320" AutomationProperties.Name="Khi workflow lỗi">
+                <ComboBoxItem Content="Giữ các tác vụ đã bật để xem log" Tag="keep" />
+                <ComboBoxItem Content="Dừng các tác vụ do lần chạy này bật" Tag="stop" />
+            </ComboBox>
             <DockPanel>
                 <Button x:Name="AddStepButton" DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Click="OnAddStep"
                         AutomationProperties.Name="Thêm bước">

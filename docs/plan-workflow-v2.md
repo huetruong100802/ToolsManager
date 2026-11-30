@@ -79,3 +79,16 @@ Nghiệm thu:
 | Bỏ sót dòng log khi output dồn dập | Đăng ký `LineReceived` trước khi bật tác vụ; quét bộ đệm cho tác vụ dùng lại |
 | Trường mới bị mất khi sửa bằng sơ đồ | `StackDiagram.Clone` chép đủ; test đi-về |
 | Giao diện chưa chạm tay | Ghi vào "Giới hạn đã biết" của README, không ghi Đạt |
+
+## Kết quả (2026-11-30)
+
+| Giai đoạn | Commit | Trạng thái |
+|---|---|---|
+| W1 chờ dòng log, hạn chờ riêng | 84be25a | Xong, test tự động |
+| W2 phụ thuộc `needs`, nhánh song song | 78feb3e | Xong, test tự động |
+| W3 `exports` giữa các bước | 2551d00 | Xong, test tự động |
+| W4 `onFail`, chia sẻ gói, tài liệu | commit W4 | Xong, test tự động |
+
+Kiểm tay: dùng UI Automation trên Toolbox.exe thật với dữ liệu tạm (`TOOLBOX_DATA`): mở form sửa, thấy đủ ô mới (Khi workflow lỗi, Chạy theo phụ thuộc, Dòng log chứa, Hạn chờ, Xuất biến, Chạy sau bước), bật tắt `graph` không đổi số bước, bấm Chạy hiện trạng thái từng bước, bấm Dừng. Trong lần thử đó bước API "chờ dòng log" bị dừng thì ghi "tác vụ đã thoát mà chưa xuất API_URL" (đã sửa thành báo "bị dừng"). Người dùng chưa tự bấm thử.
+
+Ghi chú cho 1D (`.toolbox/workspace.json`, ADR-008): khi làm phải mang đủ `graph`, `onFail` và các trường bước mới (`waitLog`, `timeout`, `id`, `needs`, `exports`); `StackStep.Clone()` là chỗ chép.

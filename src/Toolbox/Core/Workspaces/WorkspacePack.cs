@@ -254,7 +254,7 @@ namespace Toolbox.Core.Workspaces
             {
                 var src = ws.Stacks.Find(s => Same(s.Id, id));
                 if (src == null) continue;
-                var copy = new StackDef { Id = src.Id, Label = src.Label };
+                var copy = new StackDef { Id = src.Id, Label = src.Label, Graph = src.Graph, OnFail = src.OnFail };
                 foreach (var step in src.Steps)
                 {
                     copy.Steps.Add(step.Clone());

@@ -110,6 +110,8 @@ namespace Toolbox.Views
             Id = _source?.Id,
             Label = LabelBox.Text.Trim(),
             Steps = FlatSteps(),
+            // Sơ đồ không có ô này: giữ nguyên để sửa bằng sơ đồ không làm mất.
+            OnFail = _source?.OnFail,
         };
 
         /// <summary>Mở sơ đồ trong cửa sổ; trả về workflow đã sửa, hoặc null nếu huỷ.</summary>

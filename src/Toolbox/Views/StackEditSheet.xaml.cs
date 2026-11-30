@@ -35,6 +35,7 @@ namespace Toolbox.Views
                 _graph = StackPlan.IsGraph(existing);
             }
             GraphBox.IsChecked = _graph;
+            OnFailBox.SelectedIndex = OnFailKind.IsStop(existing?.OnFail) ? 1 : 0;
             foreach (var row in _rows)
                 row.GraphMode = _graph;
             if (_graph)
@@ -209,7 +210,9 @@ namespace Toolbox.Views
                 steps.Add(step);
             }
 
-            var result = new StackDef { Id = _existing?.Id, Label = LabelBox.Text.Trim(), Steps = steps, Graph = _graph };
+            var result = new StackDef { Id = _existing?.Id, Label = LabelBox.Text.Trim(), Steps = steps, Graph = _graph,
+                OnFail = OnFailBox.SelectedIndex == 1 ? OnFailKind.Stop : null,
+            };
             var planProblem = StackPlan.Validate(result);
             if (planProblem != null)
             {

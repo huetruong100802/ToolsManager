@@ -166,6 +166,20 @@ namespace Toolbox.Core.Workspaces
         }
     }
 
+    /// <summary>Giá trị của <see cref="StackDef.OnFail"/>.</summary>
+    public static class OnFailKind
+    {
+        /// <summary>Giữ các tác vụ đã bật chạy tiếp để xem log (mặc định).</summary>
+        public const string Keep = "keep";
+        /// <summary>Dừng mọi tác vụ do lần chạy này bật (không đụng tác vụ dùng lại từ trước).</summary>
+        public const string Stop = "stop";
+
+        public static bool IsStop(string value) => string.Equals(value?.Trim(), Stop, System.StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsValid(string value) =>
+            string.IsNullOrWhiteSpace(value) || IsStop(value) || string.Equals(value.Trim(), Keep, System.StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Kind đặc biệt của profile/bước: custom (lệnh riêng); library chỉ còn để đọc dữ liệu cũ (migration, gói cũ). Kind khác là toolId.</summary>
     public static class ProfileKind
     {
@@ -308,6 +322,12 @@ namespace Toolbox.Core.Workspaces
         /// </summary>
         [DataMember(Name = "graph", Order = 3, EmitDefaultValue = false)]
         public bool Graph { get; set; }
+
+        /// <summary>
+        /// Việc làm với các tác vụ do lần chạy bật khi workflow kết thúc ở trạng thái lỗi (<see cref="OnFailKind"/>); null = giữ (mặc định, để xem log).
+        /// </summary>
+        [DataMember(Name = "onFail", Order = 4, EmitDefaultValue = false)]
+        public string OnFail { get; set; }
 
         [OnDeserialized]
         private void OnDeserialized(StreamingContext context)

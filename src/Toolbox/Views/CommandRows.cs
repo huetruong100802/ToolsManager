@@ -727,7 +727,8 @@ namespace Toolbox.Views
             {
                 if (Stack.Steps.Count == 0)
                     return "Chưa có bước nào";
-                return _brokenCount > 0 ? $"{Stack.Steps.Count} bước · {_brokenCount} bước hỏng" : $"{Stack.Steps.Count} bước";
+                var mode = StackPlan.IsGraph(Stack) ? " · theo phụ thuộc" : "";
+                return _brokenCount > 0 ? $"{Stack.Steps.Count} bước{mode} · {_brokenCount} bước hỏng" : $"{Stack.Steps.Count} bước{mode}";
             }
         }
 
