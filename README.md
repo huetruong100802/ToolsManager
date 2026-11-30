@@ -42,8 +42,8 @@ Toolbox là một file `Toolbox.exe` khoảng 1 MB, viết bằng WPF trên .NET
 | **Bộ cài** | Gửi kèm file cài đặt (`pack=setup`) cho app cần driver. Bên nhận thấy thẻ cam **Chưa cài trên máy này** và nút **Cài đặt**. Toolbox không cài ngầm: UAC và các bước cài do người dùng tự bấm. |
 | **AI agent (MCP)** | `Toolbox.exe --mcp` chạy MCP server qua stdio, không mở cửa sổ. Trong workspace agent thấy **12 công cụ cố định** (`overview`, `search`, `get`, `save`, `delete`, `attach`, `run`, `logs`, `propose`…), nên workspace có 5 hay 500 profile vẫn vậy. Agent thêm, sửa, xoá lệnh riêng, profile, workflow trong workspace tuỳ ý. |
 | | Trang **Agent**: mỗi kết nối là một agent có tên, phạm vi (một workspace hoặc toàn máy) và quyền chạy. Agent muốn sửa hoặc xoá tool dùng chung thì gửi **đề xuất**, bạn duyệt ở tab **Chờ duyệt**. Tab **Nhật ký** ghi mọi việc agent làm. |
-| **Workspace** | **+ Thêm workspace** và chọn một thư mục dự án. Toolbox quét `.sln`, `.git`, `angular.json`, `package.json` rồi gợi ý tool, kèm lý do bằng tiếng Việt. |
-| | Mỗi workspace có một tab cho từng tool đã gắn, tab **Lệnh riêng** và tab **Workflow**. Mọi tool là một tool trong **Thư viện** (lệnh gốc hoặc file chạy), nên tool nào cũng có bảng lệnh (nút **Lệnh…**), chạy được lệnh gốc hoặc một lệnh, và tạo được profile. Nút **Thêm tool** cho chọn từ thư viện, nhận gợi ý từ thư mục dự án (.NET, git, Angular, npm), hoặc **Đăng ký tool mới…** bằng đúng form của Thư viện. Lệnh hay dùng lưu thành **profile** để chạy lại đúng tham số và cổng. |
+| **Workspace** | **+ Thêm workspace** và chọn một thư mục dự án. Toolbox quét `.sln`, `.git`, `angular.json`, `package.json`, `Makefile`, script trong `scripts/` và `tools/`, `Properties/launchSettings.json`, file compose và `.vscode/tasks.json` rồi gợi ý tool, kèm lý do bằng tiếng Việt. Lệnh đọc thẳng từ các file đó mỗi lần mở, không phải nhập lại. |
+| | Mỗi workspace có một tab cho từng tool đã gắn, tab **Lệnh riêng** và tab **Workflow**. Mọi tool là một tool trong **Thư viện** (lệnh gốc hoặc file chạy), nên tool nào cũng có bảng lệnh (nút **Lệnh…**), chạy được lệnh gốc hoặc một lệnh, và tạo được profile. Nút **Thêm tool** cho chọn từ thư viện, nhận gợi ý từ thư mục dự án (.NET, git, Angular, npm, make, script, launch profile, Docker Compose, VS Code task), hoặc **Đăng ký tool mới…** bằng đúng form của Thư viện. Lệnh hay dùng lưu thành **profile** để chạy lại đúng tham số và cổng. |
 | | Tab đầu tiên **Chạy** gom mọi workflow và profile của workspace, có ô tìm profile, bấm **Chạy** là chạy. Cột trái có ô tìm workspace (từ 6 workspace trở lên) và **Ghim lên đầu** (chuột phải vào workspace). |
 | | Tác vụ chạy **ngầm**: ẩn cửa sổ, ghi log, tự bắt cổng từ output. **Trang chủ** và tab **Tác vụ** cho biết đang chạy gì; có **Xem log**, **Dừng**, **Chạy lại**. |
 | | **Worktree…** tạo worktree mới, đưa các file local không commit (lockfile, file môi trường) vào và chạy lệnh cài đặt. |
@@ -349,6 +349,9 @@ src/Toolbox/                 # Toolbox.exe (WPF, net48)
   Core/AgentTools.cs         # đăng ký, sửa, bỏ tool cho agent và quy tắc chọn store/pack
   Core/Library.cs            # ngưỡng dung lượng, chép vào thư viện, fingerprint
   Core/Workspaces/           # Workspace, WorkspaceStore, ToolCatalog, WorkspaceDetector, TaskHost, StackRunner, WorktreePreparer
+  Core/Workspaces/SourceReaders.cs, BuiltinReaders.cs  # đọc lệnh từ repo: script (glob), launchSettings, compose, tasks.json
+  Core/Workspaces/CommandCategory.cs, Readiness.cs     # nhóm việc của lệnh; lệnh có chạy được trên máy này không, kèm mã lý do
+  Ui/                        # Theme, Notifier, KeyRoute: phần dùng WPF, tách khỏi Core (ArchitectureTests giữ ranh giới)
   Core/Agents/               # AgentStore, ProposalStore, ProposalApplier, ActivityLog
   Core/DataDir.cs            # thư mục dữ liệu, đổi bằng TOOLBOX_DATA
   Core/SingleInstance.cs     # một cửa sổ cho mỗi thư mục dữ liệu, chuyển file .toolbox cho bản đang chạy
@@ -386,6 +389,12 @@ Có một project duy nhất để build ra đúng một file exe, và test tham
 - Cột trái xếp workspace theo ghim rồi theo tên, không còn theo thứ tự thêm.
 - Trang **Agent**, tab **Chạy**, ô tìm và ghim workspace: phần dữ liệu và MCP có test tự động; giao diện mới chỉ dựng ra ảnh để xem, chưa thử tay đầy đủ (bấm Duyệt, Gỡ agent, ghim workspace).
 - **Nhóm biến** (`docs/plan-env-sets.md`): chỉ thuộc một workspace, mỗi lệnh gắn một nhóm; chưa có nhóm dùng chung toàn máy, Key Vault hay phê duyệt trước khi chạy. Secret mã hoá theo tài khoản Windows nên không dùng lại được trên máy hoặc tài khoản khác. Lệnh chạy ở **cửa sổ riêng** không có log nên không che được secret nếu lệnh tự in ra. Secret chèn vào tham số bằng `%TÊN%` lộ trong danh sách tiến trình của máy. **Chạy lại** dùng giá trị biến lúc chạy lần đầu, không đọc lại nhóm. Đổi sang workspace khác khi nhóm đang sửa dở chưa có hộp thoại hỏi (đổi tab trong workspace thì có).
+- **Nguồn lệnh từ repo** (`docs/TECHNOTE-REARCH-V2.md`, bước 1B): `make`, script, launch profile, Docker Compose và VS Code task mới có test tự động (golden test trên `tests/Toolbox.Tests/Fixtures/sample-repo`) và một lần quét thử trên 3 repo thật; chưa thử tay qua GUI và chưa chạy thật các lệnh sinh ra. Giới hạn hiện tại:
+  - Workspace tạo trước bản này không tự có preset mới; phải nhận diện lại ở **Thêm tool**. Catalog `catalog.json` bản 4 được nâng lên bản 5 bằng cách chỉ thêm preset mới (giữ bản cũ ở `catalog.json.v4.bak`).
+  - VS Code task chỉ nhận task `shell`/`process` tự đủ: bỏ task `npm`, task có `dependsOn`, task đổi `options.cwd`, task dùng biến `${...}` khác `${workspaceFolder}`.
+  - Makefile chưa đọc mô tả `##`. Compose chỉ đọc file ở gốc workspace và tối đa 10 lệnh `up:<service>`. Launch profile chỉ nhận `commandName: Project`, tìm tới 3 cấp thư mục; preset `dotnet-launch` chỉ được gợi ý khi có `.sln`/`.slnx`/`.csproj` ở gốc hoặc một cấp dưới.
+  - Lệnh đọc từ file trong repo bị bỏ nếu có ký tự điều khiển shell (`& | < > ^ %`), `{ }` hoặc xuống dòng; script `.ps1` chạy bằng `pwsh`, không có thì bằng Windows PowerShell kèm `-ExecutionPolicy Bypass` (chỉ cho tiến trình đó).
+  - Phân loại lệnh (`CommandCategory`) và Readiness từng lệnh (`Readiness.ForCommand`) đã có nhưng chưa hiện ở GUI hay MCP (thuộc bước 1C). Quét có hạn 300 ms; hiện GUI vẫn gọi quét trên luồng giao diện.
 - Luồng gói `setup` → nhập → **Cài đặt** chưa được kiểm thử tay trên GUI. Kết nối Claude Code đã thử với CLI thật ở scope `local`, chưa thử scope `user`.
 
 Tiến độ chi tiết và các bước đã xong nằm ở [docs/design.md](docs/design.md#7-tiến-độ).

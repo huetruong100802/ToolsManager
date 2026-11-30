@@ -202,3 +202,26 @@ Trong `Core/Workspaces/Readiness.cs`:
 | 1B.3–1B.5 | 1,5 ngày |
 | 1B.6–1B.8 | 1 ngày |
 | **Tổng** | **khoảng 4 ngày làm việc** |
+
+---
+
+## Kết quả (2026-11-30)
+
+1A và 1B đã xong trên nhánh `feature/tier1-discovery`. Có 829 test, tất cả pass. Quét repo mẫu mất 9 ms. Quét thử bằng `Toolbox.exe` trên 3 repo thật, mỗi repo 11–24 ms.
+
+Những chỗ làm khác kế hoạch:
+
+- **Bỏ test "khoá phần đóng băng" ở 1A.2.** Kế hoạch ghi việc này là không bắt buộc, nên luật đó chỉ nằm trong technote.
+- **Bỏ test trộn ba chiều "agent đổi Reader, GUI đổi Name, giữ cả hai" ở 1B.2.** `ToolStore.MergeFrom` trộn theo cả entry, không theo từng trường: hai bên cùng sửa một tool thì bản của GUI thắng. Hành vi này có từ trước. Thay vào đó là test kiểm rằng `reader`/`glob` có mặt trong JSON chuẩn hoá mà phép trộn dùng để so sánh.
+- **`dotnet-launch` nhận diện qua `*.sln`/`*.slnx`/`*.csproj`** (depth 1), rồi bộ đọc tự tìm `Properties/launchSettings.json` tới 3 cấp. Nhận diện trực tiếp theo `launchSettings.json` sẽ đặt thư mục chạy vào project đầu tiên tìm thấy và bỏ sót các project khác.
+- **Bộ đọc `glob` làm ở 1B.2**, không phải 1B.4, vì `SourceKind.Glob` cần có cách đọc ngay khi khai báo.
+- **Id sinh từ nhãn (launch profile, VS Code task) được bỏ dấu và chuyển chữ thường** bằng `Text.Fold`. Id của script và npm vẫn giữ nguyên tên gốc.
+- **Task VS Code có `options.cwd` riêng bị bỏ qua**, chưa ánh xạ sang thư mục chạy.
+- **`CommandCategory`:**
+  - Lấy từ đầu tiên khớp, tính từ trái sang, thay vì xét theo thứ tự ưu tiên của nhóm. Nhờ vậy `up:db` là run.
+  - `run` là từ yếu, chỉ dùng khi không có từ nào khác khớp, nên `run-tests` là test.
+  - Thêm `e2e` vào nhóm test.
+  - Chỉ truyền `command` cho mục có lệnh riêng.
+- **`Readiness.ForCommand` chỉ báo `missing_secret`** khi biến secret chưa có giá trị trên máy này. Không báo `missing_var` cho biến thường để trống, vì nhóm biến không có khái niệm "bắt buộc".
+- **Thêm `ToolEntry.IsSourceOnly`.** Tool chỉ là nguồn lệnh (`scripts`, `vscode-tasks`, `dotnet-launch`) không bị thư viện báo thiếu file.
+- **Chưa đưa quét ra luồng nền ở GUI.** `AddWorkspaceSheet` và `AddToolWindow` vẫn gọi `Detect` trên luồng giao diện. Hạn 300 ms giữ cho việc này không treo lâu.
