@@ -175,6 +175,7 @@ namespace Toolbox.Mcp
                     ["exported"] = s.Exported.ToArray(),
                 }).ToArray(),
                 ["startedTaskIds"] = run.StartedTaskIds.ToArray(),
+                ["notes"] = run.Notes.Select(n => n.Text).ToArray(),
             };
         }
     }

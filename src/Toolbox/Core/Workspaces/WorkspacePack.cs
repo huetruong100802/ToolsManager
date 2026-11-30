@@ -262,6 +262,7 @@ namespace Toolbox.Core.Workspaces
                         warnings.Add("Bộ chạy \"" + src.Label + "\" có bước trỏ profile không còn trong workspace; bước này sẽ mất profile.");
                 }
                 copy.Presets = src.Presets.Select(p => p.Clone()).ToList();
+                copy.Rules = (src.Rules ?? new List<StackRule>()).Select(r => r.Clone()).ToList();
                 foreach (var preset in copy.Presets)
                     if (preset.Use.Any(u => !resolved.ProfileIds.Contains(u.Profile, StringComparer.OrdinalIgnoreCase)))
                         warnings.Add("Bộ chạy \"" + src.Label + "\", preset \"" + preset.Name + "\" đổi sang profile không còn trong gói; người nhận cần chọn lại.");

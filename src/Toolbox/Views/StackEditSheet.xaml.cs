@@ -214,6 +214,7 @@ namespace Toolbox.Views
                 OnFail = OnFailBox.SelectedIndex == 1 ? OnFailKind.Stop : null,
                 // Form không sửa preset: giữ nguyên, bỏ tham chiếu tới bước đã xoá.
                 Presets = _existing?.Clone().Presets ?? new List<StackPreset>(),
+                Rules = _existing?.Clone().Rules ?? new List<StackRule>(),
             };
             StackPlan.PrunePresets(result);
             var planProblem = StackPlan.Validate(result);

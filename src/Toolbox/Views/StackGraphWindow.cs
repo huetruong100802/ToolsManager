@@ -50,6 +50,10 @@ namespace Toolbox.Views
         private TextBox _retryBox, _retryDelayBox;
         private readonly Action _stop;
         private readonly Action<string> _openLog;
+        private readonly Action<List<int>, IDictionary<int, string>> _startBackground;   // chạy nền, sống tiếp khi đóng Toolbox (ADR-012 D3)
+        private readonly Func<string, string[]> _readLog;                               // các dòng log của một tác vụ hoặc file log, để nhờ agent phân tích
+        private Button _backgroundButton, _rulesButton, _analyzeButton;
+        private int _notesShown;
         private IReadOnlyList<ResolvedStep> _resolved;
         private string _problem;
         private List<int>[] _needs;
@@ -72,8 +76,11 @@ namespace Toolbox.Views
         private int _hover = -1;
 
         public StackGraphWindow(Window owner, Workspace workspace, StackDef stack, Func<StackDef> current, Func<StackRun> getRun,
-            Action<List<int>, IDictionary<int, string>> start, Action stop, Action<string> openLog, Func<StackDef, bool> save = null)
+            Action<List<int>, IDictionary<int, string>> start, Action stop, Action<string> openLog, Func<StackDef, bool> save = null,
+            Action<List<int>, IDictionary<int, string>> startBackground = null, Func<string, string[]> readLog = null)
         {
+            _startBackground = startBackground;
+            _readLog = readLog;
             _save = save;
             _workspace = workspace;
             _stack = stack;
@@ -96,7 +103,7 @@ namespace Toolbox.Views
             AutomationProperties.SetName(this, "Sơ đồ chạy");
 
             _runButton = new Button { Content = "Chạy tất cả", MinWidth = 96, Style = Sty("PrimaryButton") };
-            _runButton.Click += (s, e) => RunAll();
+            _runButton.Click += (s, e) => RunAll(false);
             _stopButton = new Button { Content = "Dừng", MinWidth = 80, Style = Sty("DangerButton"), Visibility = Visibility.Collapsed };
             _stopButton.Click += (s, e) => { _stop(); Tick(); };
             AutomationProperties.SetName(_runButton, "Chạy tất cả các bước");
@@ -110,6 +117,9 @@ namespace Toolbox.Views
             _presetBox = new ComboBox { MinWidth = 150, Margin = new Thickness(0, 0, 8, 0), Visibility = Visibility.Collapsed };
             AutomationProperties.SetName(_presetBox, "Chọn cách chạy");
             _presetBox.SelectionChanged += (s, e) => { if (IsLoaded) Tick(); };
+            _backgroundButton = HeaderButton("Chạy nền", "SoftButton", "Chạy nền, sống tiếp khi đóng Toolbox", () => RunAll(true));
+            _backgroundButton.ToolTip = "Chạy bằng một tiến trình riêng: đóng Toolbox không dừng, mở lại sẽ thấy tiếp";
+            _rulesButton = HeaderButton("Quy tắc…", "SoftButton", "Quy tắc Khi… thì…", EditRules);
             _savePresetButton = HeaderButton("Lưu preset…", "SoftButton", "Lưu thành preset", SavePreset);
             _deletePresetButton = HeaderButton("Xoá preset", "SoftButton", "Xoá preset", DeletePreset);
             Content = BuildLayout();
@@ -135,7 +145,7 @@ namespace Toolbox.Views
             title.Children.Add(new TextBlock { Text = _stack.Label, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Res("Ink"), TextTrimming = TextTrimming.CharacterEllipsis });
             title.Children.Add(_subtitle);
 
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _addButton, _cancelEditButton, _saveButton, _viewButton, _presetBox, _deletePresetButton, _savePresetButton, _editButton, _runButton, _stopButton } };
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _addButton, _cancelEditButton, _saveButton, _viewButton, _rulesButton, _presetBox, _deletePresetButton, _savePresetButton, _editButton, _backgroundButton, _runButton, _stopButton } };
             var header = new DockPanel { Margin = new Thickness(20, 14, 20, 6) };
             DockPanel.SetDock(buttons, Dock.Right);
             header.Children.Add(buttons);
@@ -306,6 +316,13 @@ namespace Toolbox.Views
             _subtitle.Text = $"{_shown.Steps.Count} bước" + (StackPlan.IsGraph(_shown) ? " · theo phụ thuộc" : "");
             _subtitle.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
             _runButton.Visibility = canStop || _editing ? Visibility.Collapsed : Visibility.Visible;
+            _backgroundButton.Visibility = canStop || _editing || _startBackground == null ? Visibility.Collapsed : Visibility.Visible;
+            _backgroundButton.IsEnabled = !stale && _problem == null && !_resolved.Any(r => r.IsBroken) && _workspace.PathExists;
+            _rulesButton.Visibility = _save == null || _editing || canStop ? Visibility.Collapsed : Visibility.Visible;
+            _rulesButton.IsEnabled = !stale;
+            var noteCount = run?.Notes.Count ?? 0;
+            if (noteCount != _notesShown && _selected < 0 && !_editing)
+                ShowPanel(-1);
             _runButton.IsEnabled = !stale && _problem == null && !anyBroken && _workspace.PathExists;
             _stopButton.Visibility = canStop && !_editing ? Visibility.Visible : Visibility.Collapsed;
             _editButton.Visibility = _save == null || _editing ? Visibility.Collapsed : Visibility.Visible;
@@ -469,18 +486,79 @@ namespace Toolbox.Views
             _presetBox.SelectedIndex = at < 0 ? 0 : at;
         }
 
-        private void RunAll()
+        private void RunAll(bool background)
         {
+            var start = background ? _startBackground : _start;
+            if (start == null)
+                return;
             var preset = SelectedPreset;
             if (preset != null)
             {
                 if (_problem != null)
                     return;
-                _start(StackPlan.PresetTargets(_stack, preset), StackPlan.PresetUses(_stack, preset));
+                start(StackPlan.PresetTargets(_stack, preset), StackPlan.PresetUses(_stack, preset));
             }
             else
-                _start(null, new Dictionary<int, string>(_overrides));
+                start(null, new Dictionary<int, string>(_overrides));
             Tick();
+        }
+
+        // ---- quy tắc và agent (ADR-012) ----
+
+        private void EditRules()
+        {
+            var run = _getRun();
+            if (_save == null || _editing || _current() != _stack || (run != null && (run.IsActive || run.HasRunningTasks)))
+                return;
+            var ids = _stack.Steps.Select((s, i) => new { s, i }).Where(x => !string.IsNullOrWhiteSpace(x.s.Id)).Select(x => (x.s.Id.Trim(), $"{x.i + 1}. {_resolved[x.i].Label}")).ToList();
+            var dialog = new StackRulesWindow(this, _stack.Rules, ids, rules =>
+            {
+                var copy = _stack.Clone();
+                copy.Rules = rules;
+                var problem = StackPlan.Validate(copy);
+                if (problem != null)
+                    return problem;
+                if (!_save(copy))
+                    return "Không lưu được (workflow có thể đã bị xoá hoặc đổi ở nơi khác).";
+                _stack = _current() ?? _stack;
+                LoadShown(_stack);
+                BuildGraph();
+                ShowPanel(_selected);
+                Tick();
+                return null;
+            });
+            dialog.ShowDialog();
+        }
+
+        /// <summary>Nhờ agent đọc phần cuối log của một bước. Chỉ chạy khi người dùng bấm và xác nhận; kết quả vào ghi chú của lần chạy.</summary>
+        private void AnalyzeLog(int index)
+        {
+            var run = _getRun();
+            var taskId = TaskIdOf(index);
+            if (run == null || taskId == null || _readLog == null)
+                return;
+            var command = string.IsNullOrWhiteSpace(Core.Settings.Load().AgentCommand) ? Core.Agents.AgentRunner.DefaultCommand : Core.Settings.Load().AgentCommand;
+            var label = _resolved[index].Label;
+            if (!Dialogs.Confirm(this, $"Gửi tối đa {LogAnalysis.MaxLines} dòng cuối log của bước {index + 1} ({label}) cho lệnh agent \"{command}\" để phân tích?\n\n"
+                + "Toolbox đã che giá trị secret của nhóm biến, nhưng không che gì khác trong log. Kết quả chỉ để đọc, Toolbox không làm theo nó.", warning: true))
+                return;
+            var lines = _readLog(taskId) ?? new string[0];
+            var prompt = LogAnalysis.BuildPrompt($"{index + 1}. {label}", "người dùng bấm nhờ phân tích", lines);
+            run.AddNote($"Đang nhờ agent phân tích log bước {index + 1} ({label})…");
+            var workDir = _workspace.Path;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                string answer;
+                try
+                {
+                    answer = LogAnalysis.Analyze(prompt, workDir);
+                }
+                catch (Exception ex)
+                {
+                    answer = "Không phân tích được: " + ex.Message;
+                }
+                run.AddNote($"Agent phân tích bước {index + 1} ({label}):\n" + answer);
+            });
         }
 
         private void SavePreset()
@@ -941,6 +1019,18 @@ namespace Toolbox.Views
                 _panel.Children.Add(Label("CHÚ GIẢI"));
                 _panel.Children.Add(Info("○ chờ   ▶ đang chạy   ✓ xong   ✗ lỗi   – không thuộc phần chạy", true));
                 _panel.Children.Add(_previewText);
+                var notes = _getRun()?.Notes ?? new RunNote[0];
+                _notesShown = notes.Count;
+                if (notes.Count > 0)
+                {
+                    _panel.Children.Add(Label("GHI CHÚ CỦA LẦN CHẠY"));
+                    foreach (var note in notes.Skip(Math.Max(0, notes.Count - 12)))
+                        _panel.Children.Add(new TextBlock
+                        {
+                            Text = note.At.ToLocalTime().ToString("HH:mm:ss") + "  " + note.Text, TextWrapping = TextWrapping.Wrap,
+                            Foreground = Res("Ink"), FontSize = 12, Margin = new Thickness(0, 0, 0, 6),
+                        });
+                }
                 return;
             }
 
@@ -984,6 +1074,14 @@ namespace Toolbox.Views
             _logButton.Click += (s, e) => OpenLog(index);
             _panel.Children.Add(_runToButton);
             _panel.Children.Add(_logButton);
+            _analyzeButton = null;
+            if (_readLog != null)
+            {
+                _analyzeButton = new Button { Content = "Nhờ agent phân tích log", Style = Sty("SoftButton"), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
+                AutomationProperties.SetName(_analyzeButton, "Nhờ agent phân tích log của bước");
+                _analyzeButton.Click += (s, e) => AnalyzeLog(index);
+                _panel.Children.Add(_analyzeButton);
+            }
             _panel.Children.Add(_previewText);
         }
 
@@ -1015,6 +1113,8 @@ namespace Toolbox.Views
                 }
                 if (_logButton != null)
                     _logButton.IsEnabled = TaskIdOf(_selected) != null;
+                if (_analyzeButton != null)
+                    _analyzeButton.IsEnabled = TaskIdOf(_selected) != null;
                 if (_profileBox != null)
                     _profileBox.IsEnabled = _getRun()?.IsActive != true;
             }

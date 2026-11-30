@@ -163,11 +163,13 @@ namespace Toolbox.Mcp
                 Props(("label", "string", "Tên bộ chạy."), ("steps", "array", "Các bước, mỗi bước là object như mô tả ở trên."),
                     ("graph", "boolean", "Chạy theo phụ thuộc (needs)."),
                     ("presets", "array", PresetsDoc),
+                    ("rules", "array", RulesDoc),
                     ("onFail", "string", "keep (mặc định, giữ các tác vụ đã bật để xem log) hoặc stop (khi workflow lỗi thì dừng các tác vụ do lần chạy này bật).")), "label", "steps"),
             Tool("update_stack", "Sửa tên hoặc các bước của bộ chạy. Truyền steps thì thay toàn bộ các bước.",
                 Props(("id", "string", "Id bộ chạy."), ("label", "string", "Tên mới."), ("steps", "array", "Các bước mới (thay toàn bộ)."),
                     ("graph", "boolean", "Bật hoặc tắt chạy theo phụ thuộc; bỏ trống là giữ nguyên."),
                     ("presets", "array", PresetsDoc + " Bỏ trống: giữ nguyên; mảng rỗng: xoá hết preset."),
+                    ("rules", "array", RulesDoc + " Bỏ trống: giữ nguyên."),
                     ("onFail", "string", "keep hoặc stop; bỏ trống là giữ nguyên.")), "id"),
             Tool("delete_stack", "Xoá bộ chạy.",
                 Props(("id", "string", "Id bộ chạy.")), "id"),
@@ -192,7 +194,7 @@ namespace Toolbox.Mcp
                     {
                         ["type"] = "array",
                         // Bước của bộ chạy là object; còn lại là danh sách chuỗi (files).
-                        ["items"] = new Dictionary<string, object> { ["type"] = p.Key == "steps" || p.Key == "presets" ? "object" : "string" },
+                        ["items"] = new Dictionary<string, object> { ["type"] = p.Key == "steps" || p.Key == "presets" || p.Key == "rules" ? "object" : "string" },
                         ["description"] = p.Description,
                     }
                     : Property(p.Type, p.Description);
@@ -251,6 +253,7 @@ namespace Toolbox.Mcp
                     ["graph"] = StackPlan.IsGraph(s),
                     ["onFail"] = s.OnFail ?? OnFailKind.Keep,
                     ["presets"] = PresetsView(s),
+                    ["rules"] = RulesView(s),
                     ["steps"] = StackResolver.ResolveAll(workspace, s).Select(r => (object)new Dictionary<string, object>
                     {
                         ["index"] = r.Index + 1,
@@ -448,6 +451,51 @@ namespace Toolbox.Mcp
                 presets.Add(preset);
             }
             return presets;
+        }
+
+        private const string RulesDoc = "Bộ chạy: quy tắc 'Khi … thì …', mỗi cái là object {name, step, on, match, after, do}. on: failed (bước lỗi), slow (bước chạy quá after giây), log (output có dòng chứa match, không phân biệt hoa thường). step: id bước, bỏ trống = mọi bước. do: stop (dừng workflow) hoặc note (ghi chú vào kết quả chạy). Việc nhờ agent phân tích log (do=agent) chỉ người dùng đặt trong giao diện, agent MCP không đặt được. Tối đa 10 quy tắc, mỗi quy tắc chạy một lần cho mỗi bước.";
+
+        private static object[] RulesView(StackDef stack) => (stack.Rules ?? new List<StackRule>()).Select(r => (object)new Dictionary<string, object>
+        {
+            ["name"] = r.Name, ["step"] = r.Step ?? "", ["on"] = r.On, ["match"] = r.Match ?? "", ["after"] = r.AfterSec, ["do"] = r.Do,
+        }).ToArray();
+
+        /// <summary>
+        /// Danh sách quy tắc; null nếu không truyền. Agent không đặt được do=agent, và không sửa hay xoá được quy tắc agent của người dùng
+        /// (những quy tắc đó được giữ nguyên khi agent thay danh sách).
+        /// </summary>
+        private static List<StackRule> ParseRules(Dictionary<string, object> a)
+        {
+            if (!a.TryGetValue("rules", out var raw) || !(raw is IEnumerable items) || raw is string)
+                return null;
+            var rules = new List<StackRule>();
+            foreach (var item in items)
+            {
+                if (!(item is Dictionary<string, object> d))
+                    throw new ArgumentException("Mỗi quy tắc phải là object, ví dụ {\"name\":\"Báo chậm\",\"step\":\"api\",\"on\":\"slow\",\"after\":600,\"do\":\"note\"}.");
+                var rule = new StackRule
+                {
+                    Name = GetString(d, "name"), Step = GetString(d, "step"), On = GetString(d, "on")?.Trim().ToLowerInvariant(),
+                    Match = GetString(d, "match"), Do = GetString(d, "do")?.Trim().ToLowerInvariant(),
+                    AfterSec = d.TryGetValue("after", out var after) && int.TryParse(Convert.ToString(after, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0,
+                };
+                if (rule.Do == RuleDo.Agent)
+                    throw new ArgumentException($"Quy tắc \"{rule.Name}\": do=agent chỉ người dùng đặt trong giao diện Toolbox vì nó gọi lệnh agent của họ với log của bước. Dùng do=stop hoặc do=note.");
+                rules.Add(rule);
+            }
+            return rules;
+        }
+
+        /// <summary>Thêm lại các quy tắc agent của người dùng vào danh sách agent MCP gửi; trùng tên thì trả lỗi.</summary>
+        private static string KeepAgentRules(List<StackRule> rules, StackDef existing)
+        {
+            foreach (var kept in (existing?.Rules ?? new List<StackRule>()).Where(r => r.Do == RuleDo.Agent))
+            {
+                if (rules.Any(r => string.Equals(r.Name?.Trim(), kept.Name?.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    return $"Quy tắc \"{kept.Name}\" nhờ agent do người dùng đặt; chỉ sửa được trong giao diện Toolbox.";
+                rules.Add(kept.Clone());
+            }
+            return null;
         }
 
         private const string RunToDoc = "Chỉ chạy tới các bước này (id bước hoặc số thứ tự bắt đầu từ 1) cùng các bước chúng cần; bước còn lại không chạy (skipped). Bỏ trống: chạy cả bộ chạy.";
@@ -723,13 +771,27 @@ namespace Toolbox.Mcp
                     return Write(ws => WorkspaceEditor.DeleteCustom(ws, GetString(a, "id")), () => $"Đã xoá lệnh riêng {GetString(a, "id")}.");
                 case "create_stack":
                 {
-                    var stack = new StackDef { Label = GetString(a, "label"), Steps = ParseSteps(a) ?? new List<StackStep>(), Graph = BoolArg(a, "graph") ?? false, OnFail = NormalizedOnFail(GetString(a, "onFail")), Presets = ParsePresets(a) ?? new List<StackPreset>() };
+                    var stack = new StackDef { Label = GetString(a, "label"), Steps = ParseSteps(a) ?? new List<StackStep>(), Graph = BoolArg(a, "graph") ?? false, OnFail = NormalizedOnFail(GetString(a, "onFail")), Presets = ParsePresets(a) ?? new List<StackPreset>(), Rules = ParseRules(a) ?? new List<StackRule>() };
                     return Write(ws => WorkspaceEditor.CreateStack(ws, stack),
                         () => $"Đã tạo bộ chạy \"{stack.Label}\" (id {stack.Id}).");
                 }
                 case "update_stack":
-                    return Write(ws => WorkspaceEditor.UpdateStack(ws, GetString(a, "id"), GetString(a, "label"), ParseSteps(a), BoolArg(a, "graph"), GetString(a, "onFail"), ParsePresets(a)),
+                {
+                    var newSteps = ParseSteps(a);
+                    var newPresets = ParsePresets(a);
+                    var newRules = ParseRules(a);
+                    return Write(ws =>
+                        {
+                            if (newRules != null)
+                            {
+                                var rulesProblem = KeepAgentRules(newRules, ws.Stacks.Find(s => string.Equals(s.Id, GetString(a, "id"), StringComparison.OrdinalIgnoreCase)));
+                                if (rulesProblem != null)
+                                    return rulesProblem;
+                            }
+                            return WorkspaceEditor.UpdateStack(ws, GetString(a, "id"), GetString(a, "label"), newSteps, BoolArg(a, "graph"), GetString(a, "onFail"), newPresets, newRules);
+                        },
                         () => $"Đã cập nhật bộ chạy {GetString(a, "id")}.");
+                }
                 case "delete_stack":
                     return Write(ws => WorkspaceEditor.DeleteStack(ws, GetString(a, "id")), () => $"Đã xoá bộ chạy {GetString(a, "id")}.");
                 default:

@@ -31,6 +31,18 @@ namespace Toolbox
                 Environment.Exit(0);
             }
 
+            // Toolbox.exe --run-stack ...: lần chạy nền tách khỏi cửa sổ (ADR-012 D3), sống tiếp khi cửa sổ đóng.
+            if (e.Args.Contains("--run-stack", StringComparer.OrdinalIgnoreCase))
+            {
+                var request = DetachedRuns.ParseArguments(e.Args, out var problem);
+                if (request == null)
+                {
+                    Console.Error.WriteLine(problem);
+                    Environment.Exit(2);
+                }
+                Environment.Exit(HeadlessRunner.Run(request, WorkspaceStore.DefaultPath, TaskHost.DefaultRunsDir, TimeSpan.FromMilliseconds(500)));
+            }
+
             if (e.Args.Contains("--uninstall", StringComparer.OrdinalIgnoreCase))
             {
                 RunUninstall();

@@ -456,6 +456,7 @@ namespace Toolbox.Views
             StackList.ItemsSource = null;
             StackList.ItemsSource = _stacks;
             NoStacks.Visibility = _stacks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            AttachBackgroundRuns();
         }
 
         // ---- Tab / tool ----
@@ -1561,6 +1562,11 @@ namespace Toolbox.Views
                 },
                 taskId =>
                 {
+                    if (taskId.StartsWith(DetachedRuns.LogPrefix, StringComparison.Ordinal))
+                    {
+                        OpenLogFile(taskId.Substring(DetachedRuns.LogPrefix.Length));
+                        return;
+                    }
                     var task = _tasks.Find(taskId);
                     if (task != null)
                         ShowLogRequested?.Invoke(task);
@@ -1580,8 +1586,123 @@ namespace Toolbox.Views
                     BuildStacks();
                     Refresh();
                     return true;
+                },
+                (targets, uses) =>
+                {
+                    var current = _stacks.FirstOrDefault(r => r.Stack.Id == stackId);
+                    if (_workspace == workspace && current != null)
+                        StartBackground(current, targets, uses);
+                },
+                taskId =>
+                {
+                    if (taskId.StartsWith(DetachedRuns.LogPrefix, StringComparison.Ordinal))
+                        return ReadLogTail(taskId.Substring(DetachedRuns.LogPrefix.Length));
+                    return _tasks.Find(taskId)?.Lines();
                 });
             window.Show();
+        }
+
+        // ---- Chạy nền (ADR-012 D3) ----
+
+        /// <summary>
+        /// Chạy workflow bằng một tiến trình Toolbox riêng: đóng Toolbox không dừng nó, mở lại thì thấy tiếp (gắn lại ở <see cref="AttachBackgroundRuns"/>).
+        /// Tác vụ của lần chạy này nằm ở tiến trình đó nên không hiện ở tab Tác vụ; dừng bằng nút Dừng của workflow.
+        /// </summary>
+        private void StartBackground(StackRow row, IReadOnlyCollection<int> to, IDictionary<int, string> uses)
+        {
+            if (row.Run != null && (row.Run.IsActive || row.Run.HasRunningTasks))
+                return;
+            if (!Dialogs.Confirm(Host, $"Chạy \"{row.Stack.Label}\" bằng một tiến trình nền?\n\nĐóng Toolbox không dừng lần chạy này; mở lại sẽ thấy tiếp và dừng được bằng nút Dừng. "
+                + "Các tác vụ của nó không hiện ở tab Tác vụ."))
+                return;
+            Used("workflow", row.Stack.Id);
+            try
+            {
+                var request = new DetachedRequest
+                {
+                    WorkspaceId = _workspace.Id, StackId = row.Stack.Id,
+                    To = to?.ToList() ?? new List<int>(),
+                    Uses = uses == null ? new Dictionary<int, string>() : new Dictionary<int, string>(uses),
+                };
+                var exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
+                var status = DetachedRuns.Launch(exe, TaskHost.DefaultRunsDir, request);
+                AttachBackground(status, row.Stack);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception || ex is System.IO.IOException)
+            {
+                Dialogs.Error(Host, "Không chạy nền được: " + ex.Message);
+                return;
+            }
+            Refresh();
+        }
+
+        private void AttachBackground(DetachedStatus status, StackDef stack)
+        {
+            var mirror = new DetachedMirror(_tasks, _workspace, stack, status, TaskHost.DefaultRunsDir);
+            _runs[RunKey(stack.Id)] = mirror.Run;
+            mirror.Run.Changed += () => Dispatcher.BeginInvoke(new Action(Refresh));
+            mirror.Start();
+        }
+
+        /// <summary>Mở workspace: workflow nào còn đang chạy nền (từ lần mở Toolbox trước) thì gắn lại để thấy tiến độ và dừng được.</summary>
+        private void AttachBackgroundRuns()
+        {
+            var attached = false;
+            foreach (var stack in _workspace.Stacks)
+            {
+                if (RunOf(stack.Id) != null)
+                    continue;
+                var active = DetachedRuns.FindActive(TaskHost.DefaultRunsDir, _workspace.Id, stack.Id);
+                if (active == null)
+                    continue;
+                AttachBackground(active, stack);
+                attached = true;
+            }
+            if (attached)
+                Dispatcher.BeginInvoke(new Action(Refresh));
+        }
+
+        private static string[] ReadLogTail(string path)
+        {
+            try
+            {
+                using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete))
+                using (var reader = new System.IO.StreamReader(stream))
+                {
+                    var tail = new Queue<string>();
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        tail.Enqueue(line);
+                        if (tail.Count > LogAnalysis.MaxLines)
+                            tail.Dequeue();
+                    }
+                    return tail.ToArray();
+                }
+            }
+            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
+            {
+                return new string[0];
+            }
+        }
+
+        private void OpenLogFile(string path)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is System.IO.FileNotFoundException)
+            {
+                try
+                {
+                    System.Diagnostics.Process.Start("notepad.exe", "\"" + path + "\"");
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    Dialogs.Error(Host, "Không mở được file log: " + path);
+                }
+            }
         }
 
         private void OnStopStack(object sender, RoutedEventArgs e)

@@ -360,12 +360,28 @@ namespace Toolbox.Core.Workspaces
             set => Presets = value ?? new List<StackPreset>();
         }
 
+        /// <summary>
+        /// Quy tắc "Khi… thì…" (ADR-012 D1): khi một bước lỗi, chạy quá lâu hoặc in một dòng log nhất định thì dừng workflow, ghi chú,
+        /// hoặc nhờ agent phân tích log. Rỗng: workflow không có quy tắc.
+        /// </summary>
+        [IgnoreDataMember]
+        public List<StackRule> Rules { get; set; } = new List<StackRule>();
+
+        /// <summary>Dạng ghi/đọc JSON của <see cref="Rules"/>: null khi rỗng để file của người không dùng quy tắc không đổi.</summary>
+        [DataMember(Name = "rules", Order = 6, EmitDefaultValue = false)]
+        private List<StackRule> RulesJson
+        {
+            get => Rules == null || Rules.Count == 0 ? null : Rules;
+            set => Rules = value ?? new List<StackRule>();
+        }
+
         /// <summary>Bản sao mọi trường được lưu của workflow (các bước qua <see cref="StackStep.Clone"/>); nơi chép workflow nên dùng hàm này.</summary>
         public StackDef Clone() => new StackDef
         {
             Id = Id, Label = Label, Graph = Graph, OnFail = OnFail,
             Steps = (Steps ?? new List<StackStep>()).Select(s => s.Clone()).ToList(),
             Presets = (Presets ?? new List<StackPreset>()).Select(p => p.Clone()).ToList(),
+            Rules = (Rules ?? new List<StackRule>()).Select(r => r.Clone()).ToList(),
         };
 
         [OnDeserialized]
@@ -375,7 +391,70 @@ namespace Toolbox.Core.Workspaces
                 Steps = new List<StackStep>();
             if (Presets == null)
                 Presets = new List<StackPreset>();
+            if (Rules == null)
+                Rules = new List<StackRule>();
         }
+    }
+
+    /// <summary>Sự kiện mà một quy tắc theo dõi.</summary>
+    public static class RuleOn
+    {
+        /// <summary>Bước lỗi.</summary>
+        public const string Failed = "failed";
+        /// <summary>Bước đã chạy quá <see cref="StackRule.AfterSec"/> giây mà chưa xong.</summary>
+        public const string Slow = "slow";
+        /// <summary>Output của bước có một dòng chứa <see cref="StackRule.Match"/>.</summary>
+        public const string Log = "log";
+
+        public static bool IsValid(string value) => value == Failed || value == Slow || value == Log;
+    }
+
+    /// <summary>Việc quy tắc làm khi sự kiện xảy ra. Chỉ có ba việc này; không có việc nào chạy lệnh mới.</summary>
+    public static class RuleDo
+    {
+        /// <summary>Dừng workflow và các tác vụ nó bật.</summary>
+        public const string Stop = "stop";
+        /// <summary>Ghi một dòng vào ghi chú của lần chạy.</summary>
+        public const string Note = "note";
+        /// <summary>Gửi phần cuối log của bước cho agent phân tích; kết quả chỉ được ghi chú, không kích hoạt việc gì khác.</summary>
+        public const string Agent = "agent";
+
+        public static bool IsValid(string value) => value == Stop || value == Note || value == Agent;
+    }
+
+    /// <summary>Một quy tắc "Khi <see cref="On"/> (bước <see cref="Step"/>) thì <see cref="Do"/>". Mỗi quy tắc chỉ chạy một lần cho mỗi bước trong một lần chạy.</summary>
+    [DataContract]
+    public class StackRule
+    {
+        public const int MaxRules = 10;
+        public const int MaxNameLength = 40;
+        public const int MaxMatchLength = 200;
+        public const int MaxAfterSec = 86400;
+
+        [DataMember(Name = "name", Order = 0)]
+        public string Name { get; set; }
+
+        /// <summary>Id bước cần theo dõi; trống: mọi bước thuộc lần chạy.</summary>
+        [DataMember(Name = "step", Order = 1, EmitDefaultValue = false)]
+        public string Step { get; set; }
+
+        /// <summary><see cref="RuleOn"/>.</summary>
+        [DataMember(Name = "on", Order = 2)]
+        public string On { get; set; }
+
+        /// <summary>Chuỗi cần thấy trong một dòng log (không phân biệt hoa thường) khi <see cref="On"/> là log.</summary>
+        [DataMember(Name = "match", Order = 3, EmitDefaultValue = false)]
+        public string Match { get; set; }
+
+        /// <summary>Số giây khi <see cref="On"/> là slow.</summary>
+        [DataMember(Name = "after", Order = 4, EmitDefaultValue = false)]
+        public int AfterSec { get; set; }
+
+        /// <summary><see cref="RuleDo"/>.</summary>
+        [DataMember(Name = "do", Order = 5)]
+        public string Do { get; set; }
+
+        public StackRule Clone() => (StackRule)MemberwiseClone();
     }
 
     /// <summary>Đổi profile của một bước trong một preset: bước <see cref="Step"/> chạy profile <see cref="Profile"/> thay cho lệnh gốc.</summary>

@@ -115,6 +115,7 @@ namespace Toolbox.Views
                 // Sơ đồ không có ô này: giữ nguyên để sửa bằng sơ đồ không làm mất.
                 OnFail = _source?.OnFail,
                 Presets = _source?.Clone().Presets ?? new List<StackPreset>(),
+                Rules = _source?.Clone().Rules ?? new List<StackRule>(),
             };
             StackPlan.PrunePresets(stack);
             return stack;

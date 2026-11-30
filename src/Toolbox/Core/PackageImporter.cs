@@ -270,6 +270,7 @@ namespace Toolbox.Core
                         existing.Graph = src.Graph;
                         existing.OnFail = src.OnFail;
                         existing.Presets = ImportedPresets(src, result);
+                        existing.Rules = ImportedRules(src, result);
                     }
                     continue;
                 }
@@ -281,6 +282,7 @@ namespace Toolbox.Core
                     Graph = src.Graph,
                     OnFail = src.OnFail,
                     Presets = ImportedPresets(src, result),
+                    Rules = ImportedRules(src, result),
                 });
                 result.StacksAdded++;
             }
@@ -303,6 +305,18 @@ namespace Toolbox.Core
                 preset.Use.Clear();
             }
             return list.Where(p => p.To.Count > 0).ToList();
+        }
+
+        /// <summary>
+        /// Quy tắc của workflow nhập vào: giữ dừng và ghi chú; bỏ quy tắc nhờ agent vì nó chạy lệnh agent của người nhận với log của họ,
+        /// việc mà người nhận phải tự bật trong giao diện (ADR-012 D2).
+        /// </summary>
+        private static List<StackRule> ImportedRules(StackDef src, WorkspaceImportResult result)
+        {
+            var list = (src.Rules ?? new List<StackRule>()).Select(r => r.Clone()).ToList();
+            foreach (var rule in list.Where(r => r.Do == RuleDo.Agent))
+                result.Warnings.Add("Bộ chạy \"" + src.Label + "\", quy tắc \"" + rule.Name + "\" nhờ agent đọc log: đã bỏ, hãy tự thêm nếu muốn.");
+            return list.Where(r => r.Do != RuleDo.Agent).ToList();
         }
 
         /// <summary>Biến của nhóm trong gói: tên + giá trị thường; secret bị ép về "Cần nhập" (bỏ Value/Enc kể cả khi gói viết tay có), biến tên hỏng bị bỏ.</summary>

@@ -53,6 +53,7 @@ namespace Toolbox.Mcp
                         ("variableGroup", "string", VariableGroupLinkDoc),
                         ("steps", "array", "Bộ chạy: các bước (kind, action, variant, profile, wait, port, group, waitLog, timeout). wait: none|port|exit|log; log chờ dòng output chứa waitLog (không phân biệt hoa thường); timeout là hạn chờ (giây). group > 0: các bước liền nhau cùng số chạy song song; bước sau nhóm chờ mọi bước trong nhóm đạt wait. Chạy theo phụ thuộc: id (a-z, 0-9, _, -) và needs (mảng id các bước đứng trước), kèm graph=true ở bộ chạy; không dùng cùng group. exports: mảng tên biến mà lệnh của bước in ra bằng dòng ::toolbox-set-env::TÊN=GIÁ_TRỊ để các bước sau nhận làm biến môi trường (giá trị không chứa & | < > ^ \" %; không dùng cho secret). retry (0–5) và retryDelay (giây): thử lại bước khi lỗi, dừng tác vụ cũ của bước rồi bật lại."),
                         ("presets", "array", PresetsDoc + " Bỏ trống khi sửa: giữ nguyên; mảng rỗng: xoá hết."),
+                        ("rules", "array", RulesDoc + " Bỏ trống khi sửa: giữ nguyên."),
                         ("graph", "boolean", "Bộ chạy: chạy theo phụ thuộc (needs); bỏ trống khi sửa là giữ nguyên."),
                         ("onFail", "string", "Bộ chạy: keep (mặc định, giữ tác vụ đã bật để xem log) hoặc stop (khi lỗi thì dừng các tác vụ do lần chạy này bật)."),
                         ("commandLine", "string", "Lệnh riêng: dòng lệnh."), ("cwd", "string", "Thư mục chạy, tương đối so với workspace."), ("window", "boolean", "Lệnh riêng: chạy trong cửa sổ riêng."),
@@ -403,6 +404,7 @@ namespace Toolbox.Mcp
                         {
                             ["id"] = s.Id, ["label"] = s.Label, ["graph"] = StackPlan.IsGraph(s), ["onFail"] = s.OnFail ?? OnFailKind.Keep,
                             ["presets"] = PresetsView(s),
+                            ["rules"] = RulesView(s),
                             ["steps"] = s.Steps.Select(t =>
                             {
                                 var step = new Dictionary<string, object>

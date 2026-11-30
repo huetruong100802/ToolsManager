@@ -159,6 +159,9 @@ namespace Toolbox.Core.Workspaces
             var presetProblem = ValidatePresets(stack, index);
             if (presetProblem != null)
                 return presetProblem;
+            var ruleProblem = ValidateRules(stack, index);
+            if (ruleProblem != null)
+                return ruleProblem;
 
             if (!IsGraph(stack))
                 return Validate(steps);
@@ -177,6 +180,42 @@ namespace Toolbox.Core.Workspaces
                     if (target >= i)
                         return $"Bước {i + 1}: chỉ được chạy sau bước đứng trước nó; \"{need}\" là bước {target + 1}. Hãy đưa bước đó lên trước.";
                 }
+            }
+            return null;
+        }
+
+        private static string ValidateRules(StackDef stack, Dictionary<string, int> index)
+        {
+            var rules = stack.Rules ?? new List<StackRule>();
+            if (rules.Count > StackRule.MaxRules)
+                return $"Workflow có {rules.Count} quy tắc; tối đa {StackRule.MaxRules}.";
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var rule in rules)
+            {
+                var name = rule?.Name?.Trim();
+                if (string.IsNullOrEmpty(name))
+                    return "Có quy tắc không có tên.";
+                if (name.Length > StackRule.MaxNameLength)
+                    return $"Tên quy tắc \"{name}\" dài quá {StackRule.MaxNameLength} ký tự.";
+                if (!names.Add(name))
+                    return $"Trùng tên quy tắc \"{name}\".";
+                if (!RuleOn.IsValid(rule.On))
+                    return $"Quy tắc \"{name}\": sự kiện \"{rule.On}\" không hợp lệ (chọn failed, slow hoặc log).";
+                if (!RuleDo.IsValid(rule.Do))
+                    return $"Quy tắc \"{name}\": việc \"{rule.Do}\" không hợp lệ (chọn stop, note hoặc agent).";
+                var step = rule.Step?.Trim();
+                if (!string.IsNullOrEmpty(step) && !index.ContainsKey(step))
+                    return $"Quy tắc \"{name}\": không có bước nào có id \"{step}\".";
+                if (rule.On == RuleOn.Log)
+                {
+                    var match = rule.Match?.Trim();
+                    if (string.IsNullOrEmpty(match))
+                        return $"Quy tắc \"{name}\": thiếu chuỗi cần tìm trong log.";
+                    if (match.Length > StackRule.MaxMatchLength)
+                        return $"Quy tắc \"{name}\": chuỗi cần tìm dài quá {StackRule.MaxMatchLength} ký tự.";
+                }
+                if (rule.On == RuleOn.Slow && (rule.AfterSec < 1 || rule.AfterSec > StackRule.MaxAfterSec))
+                    return $"Quy tắc \"{name}\": số giây phải từ 1 đến {StackRule.MaxAfterSec}.";
             }
             return null;
         }
@@ -229,6 +268,14 @@ namespace Toolbox.Core.Workspaces
                 keep.Add(preset);
             }
             stack.Presets = keep;
+            PruneRules(stack);
+        }
+
+        /// <summary>Bỏ quy tắc theo dõi một bước đã bị xoá (id không còn). Quy tắc theo dõi mọi bước được giữ.</summary>
+        public static void PruneRules(StackDef stack)
+        {
+            var ids = new HashSet<string>((stack.Steps ?? new List<StackStep>()).Select(s => s.Id?.Trim()).Where(i => !string.IsNullOrEmpty(i)), StringComparer.OrdinalIgnoreCase);
+            stack.Rules = (stack.Rules ?? new List<StackRule>()).Where(r => string.IsNullOrWhiteSpace(r?.Step) || ids.Contains(r.Step.Trim())).ToList();
         }
 
         public static StackPreset FindPreset(StackDef stack, string name) =>
@@ -865,7 +912,7 @@ namespace Toolbox.Core.Workspaces
         public string StackId { get; }
 
         /// <summary>Lúc bắt đầu lần chạy (UTC); mốc 0 của dòng thời gian.</summary>
-        public DateTime StartedAtUtc { get; } = DateTime.UtcNow;
+        public DateTime StartedAtUtc { get; internal set; } = DateTime.UtcNow;
 
         /// <summary>Workflow lúc bắt đầu chạy (sửa workflow giữa chừng không đổi lần chạy này).</summary>
         internal StackDef Def { get; }
@@ -927,6 +974,18 @@ namespace Toolbox.Core.Workspaces
 
         public event Action Changed;
 
+        private readonly List<RunNote> _notes = new List<RunNote>();
+
+        /// <summary>Ghi chú của lần chạy: quy tắc nào đã kích hoạt, kết quả agent phân tích (ADR-012).</summary>
+        public IReadOnlyList<RunNote> Notes { get { lock (_lock) return _notes.ToArray(); } }
+
+        internal void AddNote(string text)
+        {
+            lock (_lock)
+                _notes.Add(new RunNote(DateTime.UtcNow, text));
+            Changed?.Invoke();
+        }
+
         public RunState State { get { lock (_lock) return _state; } }
 
         /// <summary>Kết quả cho người dùng: thành công, hoặc bước nào lỗi vì sao.</summary>
@@ -938,12 +997,21 @@ namespace Toolbox.Core.Workspaces
         public IReadOnlyList<string> StartedTaskIds { get { lock (_lock) return _started.ToArray(); } }
 
         /// <summary>Còn tác vụ do lần chạy này bật đang chạy.</summary>
-        public bool HasRunningTasks => StartedTaskIds.Any(id => _host.Find(id)?.IsRunning == true);
+        public bool HasRunningTasks => StartedTaskIds.Any(id => _host.Find(id)?.IsRunning == true) || RemoteTasksRunning?.Invoke() == true;
+
+        /// <summary>Lần chạy nền (ADR-012): dừng bằng cách xin tiến trình nền dừng, vì tác vụ nằm ở tiến trình khác.</summary>
+        internal Action StopHook { get; set; }
+
+        /// <summary>Lần chạy nền: còn tác vụ chạy ở tiến trình nền không.</summary>
+        internal Func<bool> RemoteTasksRunning { get; set; }
+
+        internal void RaiseChanged() => Changed?.Invoke();
 
         /// <summary>Thôi chờ và dừng các tác vụ lần chạy này đã bật.</summary>
         public void Stop()
         {
             _cts.Cancel();
+            StopHook?.Invoke();
             foreach (var id in StartedTaskIds)
                 _host.Stop(id);
         }
@@ -1018,6 +1086,9 @@ namespace Toolbox.Core.Workspaces
         public TimeSpan PortTimeout { get; set; } = TimeSpan.FromSeconds(120);
 
         public TimeSpan PollInterval { get; set; } = TimeSpan.FromMilliseconds(250);
+
+        /// <summary>Hàm phân tích log cho quy tắc agent: (lời nhắc, thư mục làm việc) → chữ trả lời. Test thay bằng bản giả.</summary>
+        public Func<string, string, string> Analyzer { get; set; } = LogAnalysis.Analyze;
 
         /// <summary>Bắt đầu chạy. Lỗi kiểm trước trả về run đã ở trạng thái <see cref="RunState.Failed"/>, không bật tiến trình nào.</summary>
         public StackRun Start(Workspace ws, StackDef stack) => Start(ws, stack, 0);
@@ -1122,6 +1193,8 @@ namespace Toolbox.Core.Workspaces
                 return run;
             }
             run.Completion = Task.Run(() => Execute(run));
+            if (RuleWatcher.Needed(run.Def))
+                new RuleWatcher(_host, run, Analyzer, ws.Path, TimeSpan.FromMilliseconds(Math.Max(100, PollInterval.TotalMilliseconds))).Start();
             return run;
         }
 
