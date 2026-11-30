@@ -154,7 +154,9 @@ namespace Toolbox.Mcp
                     + "variant, profile, wait (none|port|exit|log), port, waitLog (chuỗi cần thấy trong output khi wait=log, không phân biệt hoa thường), "
                     + "timeout (hạn chờ, giây; bỏ trống = cổng và log 120 giây, exit không hạn). "
                     + "Chạy theo phụ thuộc: đặt graph=true hoặc cho bước id (a-z, 0-9, _, -) và needs (mảng id các bước đứng TRƯỚC phải xong trước); "
-                    + "bước không có needs bắt đầu ngay, các bước sẵn sàng chạy song song, không dùng group. Bước hỏng thì từ chối cả bộ.",
+                    + "bước không có needs bắt đầu ngay, các bước sẵn sàng chạy song song, không dùng group. "
+                    + "Truyền giá trị: exports (mảng tên biến) ở bước tạo ra giá trị; lệnh của bước in dòng ::toolbox-set-env::TÊN=GIÁ_TRỊ, các bước sau nhận TÊN làm biến môi trường "
+                    + "(giá trị không chứa & | < > ^ \" %; không dùng cho secret). Bước hỏng thì từ chối cả bộ.",
                 Props(("label", "string", "Tên bộ chạy."), ("steps", "array", "Các bước, mỗi bước là object như mô tả ở trên."),
                     ("graph", "boolean", "Chạy theo phụ thuộc (needs).")), "label", "steps"),
             Tool("update_stack", "Sửa tên hoặc các bước của bộ chạy. Truyền steps thì thay toàn bộ các bước.",
@@ -249,6 +251,7 @@ namespace Toolbox.Mcp
                         ["timeout"] = r.Step.TimeoutSec,
                         ["id"] = r.Step.Id ?? "",
                         ["needs"] = (r.Step.Needs ?? new List<string>()).ToArray(),
+                        ["exports"] = (r.Step.Exports ?? new List<string>()).ToArray(),
                         ["group"] = r.Group,
                         ["problem"] = r.Problem ?? "",
                     }).ToArray(),
@@ -689,6 +692,7 @@ namespace Toolbox.Mcp
                     TimeoutSec = IntArg(d, "timeout"),
                     Id = GetString(d, "id"),
                     Needs = (GetStrings(d, "needs") ?? new List<string>()).ToList(),
+                    Exports = (GetStrings(d, "exports") ?? new List<string>()).ToList(),
                 });
             }
             return steps;

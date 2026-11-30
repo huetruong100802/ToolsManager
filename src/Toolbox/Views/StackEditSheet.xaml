@@ -83,6 +83,12 @@
                                             <TextBox Text="{Binding PortText, UpdateSourceTrigger=PropertyChanged}" Width="90"
                                                      ToolTip="Để trống nếu lệnh đã có tham số cổng" AutomationProperties.Name="Cổng chờ" />
                                         </StackPanel>
+                                        <StackPanel Margin="0,0,12,4">
+                                            <TextBlock Text="Xuất biến" Style="{StaticResource FieldLabel}" />
+                                            <TextBox Text="{Binding ExportsText, UpdateSourceTrigger=PropertyChanged}" Width="150"
+                                                     ToolTip="Tên biến cách nhau dấu phẩy. Lệnh in dòng ::toolbox-set-env::TÊN=GIÁ_TRỊ, các bước sau nhận TÊN làm biến môi trường. Không dùng cho secret."
+                                                     AutomationProperties.Name="Xuất biến" />
+                                        </StackPanel>
                                         <StackPanel Margin="0,0,12,4" Visibility="{Binding NeedsVisibility}">
                                             <TextBlock Text="Chạy sau bước" Style="{StaticResource FieldLabel}" />
                                             <TextBox Text="{Binding NeedsText, UpdateSourceTrigger=PropertyChanged}" Width="110"

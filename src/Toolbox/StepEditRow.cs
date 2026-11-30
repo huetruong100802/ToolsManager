@@ -52,6 +52,7 @@ namespace Toolbox
         private string _logText = "";
         private string _timeoutText = "";
         private string _needsText = "";
+        private string _exportsText = "";
         private bool _graphMode;
         private int _group;
         private string _problem;
@@ -75,6 +76,7 @@ namespace Toolbox
             _wait = WaitChoices.FirstOrDefault(w => w.Kind == StackResolver.NormalizeWait(step.Wait)) ?? WaitChoices[0];
             _portText = step.Port > 0 ? step.Port.ToString() : "";
             _group = step.Group;
+            _exportsText = string.Join(", ", step.Exports ?? new List<string>());
             StepId = step.Id;
             NeedsIds.AddRange(step.Needs ?? new List<string>());
             _logText = step.WaitLog ?? "";
@@ -119,6 +121,17 @@ namespace Toolbox
         }
 
         public Visibility NeedsVisibility => _graphMode ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>Tên biến bước này xuất cho các bước sau, cách nhau dấu phẩy ("API_URL, TOKEN_ID"). Để trống: không xuất.</summary>
+        public string ExportsText
+        {
+            get => _exportsText;
+            set
+            {
+                _exportsText = value ?? "";
+                Raise(nameof(ExportsText));
+            }
+        }
 
         /// <summary>Số các bước phải xong trước, ví dụ "1, 3". Để trống: bắt đầu ngay khi workflow chạy.</summary>
         public string NeedsText
@@ -326,6 +339,17 @@ namespace Toolbox
                 error = "chưa nhập chuỗi cần chờ trong log.";
                 return null;
             }
+            var exports = _exportsText.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(n => n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (var name in exports)
+            {
+                var nameError = StepExports.CheckName(name);
+                if (nameError != null)
+                {
+                    error = nameError;
+                    return null;
+                }
+            }
             var byProfile = _profile?.Profile;
             return new StackStep
             {
@@ -342,6 +366,7 @@ namespace Toolbox
                 Group = _graphMode ? 0 : _group,
                 Id = string.IsNullOrEmpty(StepId) ? null : StepId,
                 Needs = _graphMode ? new List<string>(NeedsIds) : new List<string>(),
+                Exports = exports,
             };
         }
 

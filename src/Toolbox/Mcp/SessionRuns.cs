@@ -167,6 +167,7 @@ namespace Toolbox.Mcp
                     ["status"] = s.Status.ToString().ToLowerInvariant(),
                     ["detail"] = s.Detail ?? "",
                     ["reused"] = s.Reused,
+                    ["exported"] = s.Exported.ToArray(),
                 }).ToArray(),
                 ["startedTaskIds"] = run.StartedTaskIds.ToArray(),
             };

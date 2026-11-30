@@ -27,6 +27,62 @@ namespace Toolbox.Core.Workspaces
         public int Group { get; internal set; }
     }
 
+    /// <summary>Đọc và kiểm dòng xuất biến của bước (ADR-009 D5).</summary>
+    public static class StepExports
+    {
+        /// <summary>Đầu dòng output khai báo biến: <c>::toolbox-set-env::TÊN=GIÁ_TRỊ</c>.</summary>
+        public const string Marker = "::toolbox-set-env::";
+
+        public const int MaxValueLength = 1024;
+
+        /// <summary>Ký tự mà cmd.exe hiểu là cú pháp khi mở rộng <c>%TÊN%</c> trong dòng lệnh, nên không cho xuất.</summary>
+        internal const string ForbiddenChars = "&|<>^\"%";
+
+        private static readonly System.Text.RegularExpressions.Regex NamePattern =
+            new System.Text.RegularExpressions.Regex("^[A-Za-z_][A-Za-z0-9_]{0,63}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>Lỗi của tên biến xuất; null nếu hợp lệ.</summary>
+        public static string CheckName(string name)
+        {
+            if (name == null || !NamePattern.IsMatch(name.Trim()))
+                return $"Tên biến xuất \"{name}\" không hợp lệ (chữ không dấu, số và _, không bắt đầu bằng số, tối đa 64 ký tự).";
+            return null;
+        }
+
+        /// <summary>Tách dòng thành tên và giá trị; false nếu dòng không phải dòng xuất biến.</summary>
+        public static bool TryParse(string line, out string name, out string value)
+        {
+            name = value = null;
+            if (line == null)
+                return false;
+            var text = line.TrimStart();
+            if (!text.StartsWith(Marker, StringComparison.Ordinal))
+                return false;
+            var rest = text.Substring(Marker.Length);
+            var eq = rest.IndexOf('=');
+            if (eq <= 0)
+                return false;
+            name = rest.Substring(0, eq).Trim();
+            value = rest.Substring(eq + 1).Trim();
+            return true;
+        }
+
+        /// <summary>Lỗi của giá trị (quá dài, ký tự điều khiển, ký tự cú pháp cmd); null nếu dùng được.</summary>
+        public static string CheckValue(string name, string value)
+        {
+            if (value.Length > MaxValueLength)
+                return $"giá trị của {name} dài quá {MaxValueLength} ký tự.";
+            foreach (var c in value)
+            {
+                if (char.IsControl(c))
+                    return $"giá trị của {name} có ký tự điều khiển.";
+                if (ForbiddenChars.IndexOf(c) >= 0)
+                    return $"giá trị của {name} có ký tự \"{c}\" (cmd.exe hiểu là cú pháp nên không xuất được).";
+            }
+            return null;
+        }
+    }
+
     /// <summary>Gom các bước thành "đợt": bước không nhóm là một đợt riêng, các bước liên tiếp cùng Group &gt; 0 chung một đợt chạy song song.</summary>
     public static class StackPlan
     {
@@ -134,6 +190,21 @@ namespace Toolbox.Core.Workspaces
                 .Select(n => index[n.Trim()]).Distinct().OrderBy(n => n).ToList()).ToArray();
         }
 
+        /// <summary>Mọi bước đứng trước (trực tiếp hoặc gián tiếp) của bước <paramref name="index"/>, theo <paramref name="needs"/>, tăng dần.</summary>
+        internal static List<int> Ancestors(List<int>[] needs, int index)
+        {
+            var seen = new SortedSet<int>();
+            var todo = new Stack<int>(needs[index]);
+            while (todo.Count > 0)
+            {
+                var n = todo.Pop();
+                if (seen.Add(n))
+                    foreach (var m in needs[n])
+                        todo.Push(m);
+            }
+            return seen.ToList();
+        }
+
         /// <summary>
         /// Phụ thuộc ngầm của chế độ cũ: mỗi bước chờ mọi bước của đợt liền trước. Dùng khi chuyển workflow sang chạy theo phụ thuộc
         /// mà hành vi không đổi. Nhóm sai thì ném <see cref="ArgumentException"/>.
@@ -176,6 +247,12 @@ namespace Toolbox.Core.Workspaces
                 return "Bước chờ dòng log nhưng chưa khai báo chuỗi cần chờ (waitLog).";
             if (step.TimeoutSec < 0 || step.TimeoutSec > StackStep.MaxTimeoutSec)
                 return $"Hạn chờ phải từ 0 đến {StackStep.MaxTimeoutSec} giây (đang là {step.TimeoutSec}).";
+            foreach (var name in step.Exports ?? new List<string>())
+            {
+                var problem = StepExports.CheckName(name);
+                if (problem != null)
+                    return problem;
+            }
             return null;
         }
 
@@ -184,6 +261,8 @@ namespace Toolbox.Core.Workspaces
         {
             if (!result.IsBroken && result.Spec != null && result.Spec.Window && result.Wait == WaitKind.Log)
                 return Broken(result, "Lệnh chạy ở cửa sổ riêng nên không có log để chờ.");
+            if (!result.IsBroken && result.Spec != null && result.Spec.Window && result.Step.Exports?.Count > 0)
+                return Broken(result, "Lệnh chạy ở cửa sổ riêng nên không có output để xuất biến.");
             return result;
         }
 
@@ -638,6 +717,9 @@ namespace Toolbox.Core.Workspaces
         /// <summary>Bước này dùng lại tác vụ cùng khoá đang chạy thay vì bật mới.</summary>
         public bool Reused { get; internal set; }
 
+        /// <summary>Tên các biến bước này đã xuất (không kèm giá trị); rỗng nếu không khai báo.</summary>
+        public IReadOnlyList<string> Exported { get; internal set; } = new string[0];
+
         /// <summary>Id tác vụ của bước này (đã bật mới hoặc dùng lại); null nếu chưa bật. Dùng để mở log đúng bước.</summary>
         public string TaskId { get; internal set; }
 
@@ -673,6 +755,39 @@ namespace Toolbox.Core.Workspaces
 
         /// <summary>Chạy theo phụ thuộc (<see cref="StackPlan.IsGraph(StackDef)"/>).</summary>
         internal bool IsGraph => StackPlan.IsGraph(Def);
+
+        private readonly Dictionary<int, Dictionary<string, string>> _exports = new Dictionary<int, Dictionary<string, string>>();
+        private List<int>[] _prerequisites;
+
+        /// <summary>Có bước nào khai báo xuất biến.</summary>
+        internal bool HasExports => Def.Steps.Any(s => s?.Exports != null && s.Exports.Count > 0);
+
+        internal void SetExports(int index, Dictionary<string, string> values)
+        {
+            lock (_lock)
+                _exports[index] = values;
+        }
+
+        /// <summary>
+        /// Biến mà các bước đứng trước của bước <paramref name="index"/> đã xuất (bước sau ghi đè bước trước khi trùng tên).
+        /// Chế độ đồ thị: tổ tiên theo needs; chế độ cũ: mọi bước ở các đợt trước.
+        /// </summary>
+        internal Dictionary<string, string> ExportsFor(int index)
+        {
+            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            lock (_lock)
+            {
+                if (_exports.Count == 0)
+                    return result;
+                if (_prerequisites == null)
+                    _prerequisites = IsGraph ? StackPlan.GraphNeeds(Def) : StackPlan.LegacyNeeds(Def.Steps);
+                foreach (var ancestor in StackPlan.Ancestors(_prerequisites, index))
+                    if (_exports.TryGetValue(ancestor, out var values))
+                        foreach (var pair in values)
+                            result[pair.Key] = pair.Value;
+            }
+            return result;
+        }
 
         /// <summary>Chỉ số bước đầu tiên được chạy (0 nếu chạy từ đầu). Các bước trước đó coi như đã xong ở lần chạy trước.</summary>
         public int StartedFrom { get; internal set; }
@@ -848,6 +963,17 @@ namespace Toolbox.Core.Workspaces
             return null;
         }
 
+        /// <summary>Ghi chú của bước đã xong: dùng lại tác vụ cũ, và/hoặc các biến đã xuất.</summary>
+        private static string DoneDetail(StepProgress step)
+        {
+            var parts = new List<string>();
+            if (step.Reused)
+                parts.Add(ReusedText);
+            if (step.Exported.Count > 0)
+                parts.Add("đã xuất " + string.Join(", ", step.Exported));
+            return parts.Count == 0 ? null : string.Join("; ", parts);
+        }
+
         private TaskInfo FindRunning(string key) =>
             _host.Running().FirstOrDefault(t => string.Equals(t.Spec.Key, key, StringComparison.OrdinalIgnoreCase));
 
@@ -881,7 +1007,7 @@ namespace Toolbox.Core.Workspaces
                         run.Finish(RunState.Failed, $"Dừng ở bước {current + 1} \"{step.Resolved.Label}\": {failure}");
                         return;
                     }
-                    run.Set(current, StepStatus.Done, step.Reused ? ReusedText : null);
+                    run.Set(current, StepStatus.Done, DoneDetail(step));
                 }
                 run.Finish(RunState.Succeeded, "Đã chạy xong " + run.Steps.Count + " bước.");
             }
@@ -945,7 +1071,7 @@ namespace Toolbox.Core.Workspaces
                         if (failure == null)
                         {
                             state[pair.Key] = GraphState.Done;
-                            run.Set(pair.Key, StepStatus.Done, run.Steps[pair.Key].Reused ? ReusedText : null);
+                            run.Set(pair.Key, StepStatus.Done, DoneDetail(run.Steps[pair.Key]));
                         }
                         else
                         {
@@ -1011,7 +1137,7 @@ namespace Toolbox.Core.Workspaces
                 }
                 else
                 {
-                    run.Set(index, StepStatus.Done, run.Steps[index].Reused ? ReusedText : null);
+                    run.Set(index, StepStatus.Done, DoneDetail(run.Steps[index]));
                 }
             }
             if (failed.Count == 0)
@@ -1043,7 +1169,8 @@ namespace Toolbox.Core.Workspaces
             var resolved = step.Resolved;
             TaskInfo task;
             // Đăng ký nghe log TRƯỚC khi bật tác vụ để không bỏ sót dòng in ra ngay lúc khởi động.
-            using (var watch = resolved.Wait == WaitKind.Log ? new LogWatch(_host, resolved.Step.WaitLog) : null)
+            var exports = (resolved.Step.Exports ?? new List<string>()).Select(n => n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            using (var watch = resolved.Wait == WaitKind.Log || exports.Count > 0 ? new LogWatch(_host, resolved.Wait == WaitKind.Log ? resolved.Step.WaitLog : null, exports) : null)
             {
                 lock (_startLock)
                 {
@@ -1051,6 +1178,7 @@ namespace Toolbox.Core.Workspaces
                     if (task == null)
                     {
                         var spec = resolved.Spec.Clone();
+                        ApplyExports(run, resolved.Index, spec);
                         watch?.Target(spec);
                         task = _host.Start(spec);
                         run.AddStarted(task.Id);
@@ -1070,17 +1198,69 @@ namespace Toolbox.Core.Workspaces
 
                 step.TaskId = task.Id;
 
+                string failure = null;
                 switch (resolved.Wait)
                 {
                     case WaitKind.Port:
-                        return WaitPort(run, step, task);
+                        failure = WaitPort(run, step, task);
+                        break;
                     case WaitKind.Exit:
-                        return WaitExit(run, step, task);
+                        failure = WaitExit(run, step, task);
+                        break;
                     case WaitKind.Log:
-                        return WaitLogLine(run, step, task, watch);
-                    default:
-                        return null;
+                        failure = WaitLogLine(run, step, task, watch);
+                        break;
                 }
+                return failure ?? CollectExports(run, step, task, watch, exports);
+            }
+        }
+
+        /// <summary>Đưa biến mà các bước trước đã xuất vào môi trường của bước sắp bật; biến của nhóm biến thắng khi trùng tên (ADR-009 D5).</summary>
+        private static void ApplyExports(StackRun run, int index, TaskSpec spec)
+        {
+            if (!run.HasExports)
+                return;
+            var values = run.ExportsFor(index);
+            if (values.Count == 0)
+                return;
+            if (spec.Env == null)
+                spec.Env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pair in values)
+                if (!spec.Env.ContainsKey(pair.Key))
+                    spec.Env[pair.Key] = pair.Value;
+        }
+
+        /// <summary>
+        /// Bước có <c>exports</c> chỉ xong khi đã thấy đủ các dòng xuất biến (sau điều kiện chờ của nó). Lỗi nếu giá trị không hợp lệ,
+        /// tác vụ thoát mà thiếu, hoặc hết hạn.
+        /// </summary>
+        private string CollectExports(StackRun run, StepProgress step, TaskInfo task, LogWatch watch, List<string> names)
+        {
+            if (names.Count == 0)
+                return null;
+            var resolved = step.Resolved;
+            run.Set(resolved.Index, StepStatus.Running, "đang chờ xuất " + string.Join(", ", names));
+            var limit = Limit(resolved.Step, PortTimeout).Value;
+            var deadline = DateTime.UtcNow + limit;
+            while (true)
+            {
+                // Đọc trạng thái chạy TRƯỚC khi xét giá trị: dòng output luôn được giao hết trước khi tác vụ chuyển sang đã thoát.
+                var running = task.IsRunning;
+                if (watch.ExportError != null)
+                    return watch.ExportError;
+                var captured = watch.Captured();
+                var missing = names.Where(n => !captured.ContainsKey(n)).ToList();
+                if (missing.Count == 0)
+                {
+                    run.SetExports(resolved.Index, captured);
+                    step.Exported = names;
+                    return null;
+                }
+                if (!running)
+                    return $"tác vụ đã thoát mà chưa xuất {string.Join(", ", missing)}.";
+                if (DateTime.UtcNow >= deadline)
+                    return $"hết {limit.TotalSeconds:0} giây chờ xuất {string.Join(", ", missing)}.";
+                Pause(run.Token);
             }
         }
 
@@ -1158,19 +1338,25 @@ namespace Toolbox.Core.Workspaces
         }
 
         /// <summary>
-        /// Nghe output của một tác vụ để tìm chuỗi. Phải tạo TRƯỚC khi bật tác vụ; với tác vụ dùng lại thì quét thêm bộ đệm đã có.
+        /// Nghe output của một tác vụ để tìm chuỗi (<c>wait=log</c>) và các dòng xuất biến (<c>exports</c>). Phải tạo TRƯỚC khi bật
+        /// tác vụ; với tác vụ dùng lại thì quét thêm bộ đệm đã có.
         /// </summary>
         private sealed class LogWatch : IDisposable
         {
             private readonly TaskHost _host;
             private readonly string _needle;
+            private readonly HashSet<string> _exports;
+            private readonly Dictionary<string, string> _captured = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            private readonly object _lock = new object();
             private volatile object _target;
             private volatile bool _found;
+            private string _exportError;
 
-            public LogWatch(TaskHost host, string needle)
+            public LogWatch(TaskHost host, string needle, IEnumerable<string> exports)
             {
                 _host = host;
                 _needle = (needle ?? "").Trim();
+                _exports = new HashSet<string>(exports ?? new string[0], StringComparer.OrdinalIgnoreCase);
                 host.LineReceived += OnLine;
             }
 
@@ -1179,6 +1365,16 @@ namespace Toolbox.Core.Workspaces
             /// <summary>Tác vụ dùng lại đã chạy lâu, bộ đệm đầy mà không thấy chuỗi.</summary>
             public bool BufferWasFull { get; private set; }
 
+            /// <summary>Lỗi của dòng xuất biến đầu tiên có giá trị không hợp lệ; null nếu chưa có.</summary>
+            public string ExportError { get { lock (_lock) return _exportError; } }
+
+            /// <summary>Bản sao các biến đã thấy (dòng sau ghi đè dòng trước).</summary>
+            public Dictionary<string, string> Captured()
+            {
+                lock (_lock)
+                    return new Dictionary<string, string>(_captured, StringComparer.OrdinalIgnoreCase);
+            }
+
             /// <summary>Tác vụ sắp bật bằng chính đối tượng <paramref name="spec"/> này.</summary>
             public void Target(TaskSpec spec) => _target = spec;
 
@@ -1186,19 +1382,35 @@ namespace Toolbox.Core.Workspaces
             {
                 _target = task.Spec;
                 var lines = task.Lines();
-                if (lines.Any(Matches))
-                    _found = true;
-                else if (lines.Length >= TaskHost.MaxLines)
+                foreach (var line in lines)
+                    Process(line);
+                if (_needle.Length > 0 && !_found && lines.Length >= TaskHost.MaxLines)
                     BufferWasFull = true;
             }
 
-            private bool Matches(string line) =>
-                _needle.Length > 0 && line != null && line.IndexOf(_needle, StringComparison.OrdinalIgnoreCase) >= 0;
+            private void Process(string line)
+            {
+                if (line == null)
+                    return;
+                if (_needle.Length > 0 && line.IndexOf(_needle, StringComparison.OrdinalIgnoreCase) >= 0)
+                    _found = true;
+                if (_exports.Count > 0 && StepExports.TryParse(line, out var name, out var value) && _exports.Contains(name))
+                {
+                    var problem = StepExports.CheckValue(name, value);
+                    lock (_lock)
+                    {
+                        if (problem != null)
+                            _exportError = _exportError ?? problem;
+                        else
+                            _captured[name] = value;
+                    }
+                }
+            }
 
             private void OnLine(TaskInfo info, string line)
             {
-                if (ReferenceEquals(info.Spec, _target) && Matches(line))
-                    _found = true;
+                if (ReferenceEquals(info.Spec, _target))
+                    Process(line);
             }
 
             public void Dispose() => _host.LineReceived -= OnLine;

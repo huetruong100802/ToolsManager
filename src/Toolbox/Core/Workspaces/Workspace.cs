@@ -244,10 +244,26 @@ namespace Toolbox.Core.Workspaces
             set => Needs = value ?? new List<string>();
         }
 
+        /// <summary>
+        /// Tên biến mà bước này xuất cho các bước chạy sau (ADR-009 D5): dòng output <c>::toolbox-set-env::TÊN=GIÁ_TRỊ</c> với TÊN trong danh sách
+        /// này được giữ lại và đưa vào môi trường của các bước sau. Bước chỉ xong khi đã xuất đủ.
+        /// </summary>
+        [IgnoreDataMember]
+        public List<string> Exports { get; set; } = new List<string>();
+
+        /// <summary>Dạng ghi/đọc JSON của <see cref="Exports"/>: null khi rỗng.</summary>
+        [DataMember(Name = "exports", Order = 11, EmitDefaultValue = false)]
+        private List<string> ExportsJson
+        {
+            get => Exports == null || Exports.Count == 0 ? null : Exports;
+            set => Exports = value ?? new List<string>();
+        }
+
         [OnDeserialized]
         private void OnDeserialized(StreamingContext context)
         {
             if (Needs == null) Needs = new List<string>();
+            if (Exports == null) Exports = new List<string>();
         }
 
         /// <summary>Bản sao mọi trường được lưu (không gồm <see cref="Answers"/>, <see cref="RunGroupId"/>); nơi chép bước nên dùng hàm này để không sót trường mới.</summary>
@@ -256,6 +272,7 @@ namespace Toolbox.Core.Workspaces
             Kind = Kind, ActionId = ActionId, VariantId = VariantId, ProfileId = ProfileId,
             Wait = Wait, Port = Port, Group = Group, WaitLog = WaitLog, TimeoutSec = TimeoutSec,
             Id = Id, Needs = Needs == null ? new List<string>() : new List<string>(Needs),
+            Exports = Exports == null ? new List<string>() : new List<string>(Exports),
         };
 
         /// <summary>
