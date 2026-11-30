@@ -376,7 +376,7 @@ Có một project duy nhất để build ra đúng một file exe, và test tham
 
 ## Giới hạn đã biết
 
-- GUI và agent cùng ghi `tools.json` và `workspaces.json`: GUI trộn ba chiều (theo từng trường và từng mục) với bản đã đọc lần trước rồi mới ghi, nên không còn ghi đè thay đổi của agent. Cơ chế này mới được kiểm bằng test tự động, chưa thử lâu dài với agent thật.
+- GUI và agent cùng ghi `tools.json` và `workspaces.json`: GUI trộn ba chiều (theo từng trường và từng mục) với bản đã đọc lần trước rồi mới ghi, nên không còn ghi đè thay đổi của agent. Với `tools.json`, khi hai bên cùng sửa một tool thì chỉ trường cả hai cùng đổi mới lấy bản của GUI. Trường danh sách như `tags` được tính là một giá trị, nên hai bên cùng sửa tag thì GUI thắng, tag không được gộp. Cơ chế này mới được kiểm bằng test tự động, chưa thử lâu dài với agent thật.
 - Cửa sổ **Worktree…** và việc tạo, sửa, xoá workspace, profile, lệnh riêng, workflow trên GUI mới được kiểm bằng test tự động, chưa thử tay đầy đủ trên màn hình.
 - GUI theo dõi `tools.json`, `workspaces.json`, `proposals.json` và `activity.jsonl` (debounce 300 ms) và tự cập nhật khi agent thay đổi. Thay đổi lớn cùng lúc có thể mất tới một giây mới hiện.
 - Chưa có tab Lịch sử trên GUI. Xem thay đổi của agent ở `changes.log`.

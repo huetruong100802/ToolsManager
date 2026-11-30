@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Runtime.Serialization.Json;
 using System.Text;
@@ -31,6 +32,25 @@ namespace Toolbox.Core
                 return Encoding.UTF8.GetString(stream.ToArray());
             }
         }
+
+        /// <summary>JSON gọn của một giá trị kiểu <paramref name="type"/> (kiểu khai báo, không phải kiểu thực tế), dùng khi chỉ biết kiểu lúc chạy.</summary>
+        public static string Canonical(Type type, object value)
+        {
+            using (var stream = new MemoryStream())
+            {
+                new DataContractJsonSerializer(type).WriteObject(stream, value);
+                return Encoding.UTF8.GetString(stream.ToArray());
+            }
+        }
+
+        /// <summary>Đọc lại chuỗi do <see cref="Canonical(Type, object)"/> sinh ra.</summary>
+        public static object Parse(Type type, string json)
+        {
+            using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(json)))
+                return new DataContractJsonSerializer(type).ReadObject(stream);
+        }
+
+        public static T Parse<T>(string json) => (T)Parse(typeof(T), json);
 
         /// <summary>Bản sao sâu qua JSON.</summary>
         public static T Clone<T>(T value)
