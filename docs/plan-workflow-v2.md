@@ -129,4 +129,6 @@ Bổ sung tiếp: việc `run` (bật bước khác từ quy tắc), hiện lạ
 
 Thêm cửa sổ "Lần chạy nền…" (danh sách tối đa 30 lần, xem kết quả hoặc dừng).
 
-Chưa làm: lần chạy nền sống qua đăng xuất hoặc khởi động lại máy, chạy song song nhiều lần nền của cùng workflow. Người dùng chưa tự bấm thử.
+U13: chạy lại lần chạy nền bị ngắt sau khi đăng nhập Windows (ADR-013, opt-in theo workflow, mục `HKCU\...\Run`; Task Scheduler không dùng được vì đòi quyền quản trị).
+
+Chưa làm: chạy song song nhiều lần nền của cùng workflow; thử với đăng xuất/khởi động lại máy thật. Người dùng chưa tự bấm thử.
