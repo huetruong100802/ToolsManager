@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 
@@ -12,6 +13,13 @@ namespace Toolbox.Core.Workspaces
         /// <summary>Thư mục chạy tương đối so với gốc; rỗng là gốc.</summary>
         public string Cwd { get; set; }
         public string Reason { get; set; }
+    }
+
+    /// <summary>Kết quả một lần quét: các tool tìm thấy, và cờ <see cref="Truncated"/> nếu hết giờ trước khi xét hết.</summary>
+    public sealed class DetectResult
+    {
+        public List<Detection> Detections { get; } = new List<Detection>();
+        public bool Truncated { get; set; }
     }
 
     /// <summary>
@@ -30,12 +38,26 @@ namespace Toolbox.Core.Workspaces
         internal static bool IsSkipped(string folderName) =>
             string.IsNullOrEmpty(folderName) || SkipFolders.Contains(folderName) || folderName.StartsWith(".");
 
-        /// <summary>Mỗi tool lấy đúng một lần: thư mục đầu tiên (gốc trước, rồi thư mục con theo tên) có file đánh dấu.</summary>
-        public static IReadOnlyList<Detection> Detect(string folder)
+        /// <summary>Hạn thời gian mặc định của một lần quét, để monorepo lớn không làm treo màn hình hay cuộc gọi MCP.</summary>
+        public static readonly TimeSpan DefaultBudget = TimeSpan.FromMilliseconds(300);
+
+        /// <summary>Độ sâu lớn nhất <c>detect.depth</c> được khai (gốc là 0).</summary>
+        public const int MaxDepth = 3;
+
+        /// <summary>Mỗi tool lấy đúng một lần: thư mục đầu tiên (gốc trước, rồi rộng trước theo tên) có file đánh dấu.</summary>
+        public static IReadOnlyList<Detection> Detect(string folder) => DetectAll(folder).Detections;
+
+        /// <summary>
+        /// Như <see cref="Detect(string)"/> nhưng có hạn thời gian (<see cref="DefaultBudget"/> nếu không truyền). Hết giờ thì dừng,
+        /// trả những gì đã thấy và <see cref="DetectResult.Truncated"/> = true, không ném lỗi.
+        /// </summary>
+        public static DetectResult DetectAll(string folder, TimeSpan? budget = null)
         {
-            var found = new List<Detection>();
+            var result = new DetectResult();
             if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
-                return found;
+                return result;
+            var limit = budget ?? DefaultBudget;
+            var clock = Stopwatch.StartNew();
 
             foreach (var tool in ToolPresets.All)
             {
@@ -43,39 +65,38 @@ namespace Toolbox.Core.Workspaces
                     continue;
                 foreach (var dir in Candidates(folder, tool.Detect.Depth))
                 {
+                    if (clock.Elapsed > limit)
+                    {
+                        result.Truncated = true;
+                        return result;
+                    }
                     var marker = FindMarker(dir, tool.Detect.Patterns);
                     if (marker == null)
                         continue;
-                    if (tool.Detect.RequireActions && tool.ActionsFrom != null
-                        && ToolCatalog.ReadSource(dir, tool.ActionsFrom.Source).Count == 0)
+                    var entries = tool.ActionsFrom != null && (tool.Detect.RequireActions || IsFrom(tool.ActionsFrom.Source, marker))
+                        ? ToolCatalog.ReadSource(dir, tool.ActionsFrom.Source).Count
+                        : 0;
+                    if (tool.Detect.RequireActions && tool.ActionsFrom != null && entries == 0)
                         continue;
 
                     var cwd = Relative(folder, dir);
-                    var entries = CountEntries(tool, dir, marker);
-                    found.Add(new Detection
+                    var what = entries == 0 ? "" : IsFrom(tool.ActionsFrom.Source, marker) ? $" với {entries} mục" : $", đọc được {entries} lệnh";
+                    result.Detections.Add(new Detection
                     {
                         Kind = tool.Kind,
                         Cwd = cwd,
-                        Reason = "Thấy " + marker + (entries > 0 ? $" với {entries} mục" : "") + (cwd.Length > 0 ? $", thư mục chạy {cwd}\\" : ""),
+                        Reason = "Thấy " + marker + what + (cwd.Length > 0 ? $", thư mục chạy {cwd}\\" : ""),
                     });
                     break;
                 }
             }
 
-            return found;
+            return result;
         }
 
         /// <summary>Tên workspace gợi ý: tên thư mục.</summary>
         public static string SuggestName(string folder) =>
             new DirectoryInfo(Path.GetFullPath(folder)).Name;
-
-        /// <summary>Số mục đọc được từ chính file đánh dấu (script trong package.json, project trong angular.json...); 0 nếu không có.</summary>
-        private static int CountEntries(ToolDef tool, string dir, string marker)
-        {
-            return tool.ActionsFrom != null && IsFrom(tool.ActionsFrom.Source, marker)
-                ? ToolCatalog.ReadSource(dir, tool.ActionsFrom.Source).Count
-                : 0;
-        }
 
         /// <summary>Nguồn đọc từ đúng file đánh dấu vừa tìm thấy.</summary>
         private static bool IsFrom(ValueSource source, string marker) =>
@@ -100,15 +121,31 @@ namespace Toolbox.Core.Workspaces
             return null;
         }
 
-        /// <summary>Gốc, và nếu depth là 1 thì thêm các thư mục con trực tiếp (bỏ thư mục rác).</summary>
+        /// <summary>Gốc rồi thư mục con tới <paramref name="depth"/> cấp, rộng trước, theo tên, bỏ thư mục rác và thư mục không đọc được.</summary>
         private static IEnumerable<string> Candidates(string folder, int depth)
         {
-            yield return folder;
-            if (depth < 1)
-                yield break;
-            foreach (var dir in Directory.GetDirectories(folder).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
-                if (!IsSkipped(Path.GetFileName(dir)))
+            var level = new List<string> { folder };
+            for (var i = 0; i <= depth && level.Count > 0; i++)
+            {
+                foreach (var dir in level)
                     yield return dir;
+                if (i == depth)
+                    yield break;
+                var next = new List<string>();
+                foreach (var dir in level)
+                {
+                    try
+                    {
+                        next.AddRange(Directory.GetDirectories(dir)
+                            .Where(d => !IsSkipped(Path.GetFileName(d)))
+                            .OrderBy(d => d, StringComparer.OrdinalIgnoreCase));
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                    }
+                }
+                level = next;
+            }
         }
 
         private static string Relative(string root, string dir)

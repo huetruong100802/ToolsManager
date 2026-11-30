@@ -300,8 +300,8 @@ namespace Toolbox.Core.Workspaces
             if (patterns.Length == 0 || patterns.Any(p => string.IsNullOrWhiteSpace(p) || p.Contains("..") || Path.IsPathRooted(p)))
                 throw new InvalidDataException($"\"{kind}\": detect.patterns phải là tên file tương đối, không rỗng.");
             var depth = Get(detect, "depth") == null ? 0 : Convert.ToInt32(Get(detect, "depth"), CultureInfo.InvariantCulture);
-            if (depth < 0 || depth > 1)
-                throw new InvalidDataException($"\"{kind}\": detect.depth chỉ nhận 0 hoặc 1.");
+            if (depth < 0 || depth > WorkspaceDetector.MaxDepth)
+                throw new InvalidDataException($"\"{kind}\": detect.depth chỉ nhận từ 0 tới {WorkspaceDetector.MaxDepth}.");
             return new DetectRule(patterns, depth, Get(detect, "requireActions") is bool require && require);
         }
 

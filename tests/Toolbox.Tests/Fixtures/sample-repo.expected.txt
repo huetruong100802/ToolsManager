@@ -1,0 +1,21 @@
+dotnet||other|dotnet {args}
+dotnet|build|build|dotnet build {args}
+dotnet|publish|build|dotnet publish {args}
+dotnet|restore|other|dotnet restore {args}
+dotnet|run|run|dotnet run {args}
+dotnet|test|test|dotnet test {args}
+npm||other|npm {args}
+npm|dev|run|npm run dev
+npm|test|test|npm run test
+make||other|make {args}
+make|build|build|make build
+make|test|test|make test
+scripts|reset|script|pwsh -NoProfile -File "scripts\reset.ps1"
+scripts|seed|migrate|"scripts\seed.cmd"
+dotnet-launch|api:https|run|dotnet run --project "src\Api" --launch-profile "https"
+compose||other|docker compose {args}
+compose|up|run|docker compose up
+compose|down|other|docker compose down
+compose|up:api|run|docker compose up api
+compose|up:db|run|docker compose up db
+vscode-tasks|format|other|dotnet format

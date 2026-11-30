@@ -1,0 +1,8 @@
+{
+  // Task của VS Code: chỉ task shell/process tự đủ được nhận
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "format", "type": "shell", "command": "dotnet", "args": [ "format" ], "detail": "Định dạng code" },
+    { "label": "npm: dev", "type": "npm", "script": "dev" },
+  ]
+}

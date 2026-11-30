@@ -262,7 +262,7 @@ namespace Toolbox.Core.Workspaces
 
     /// <summary>
     /// Cách nhận diện tool trong thư mục. <see cref="Patterns"/>: tên file hoặc glob (có <c>*</c>). <see cref="Depth"/>:
-    /// 0 chỉ thư mục gốc, 1 gốc và các thư mục con trực tiếp. <see cref="RequireActions"/>: chỉ nhận khi đọc được action.
+    /// 0 chỉ thư mục gốc, 1 thêm các thư mục con trực tiếp, tối đa 3 (rộng trước). <see cref="RequireActions"/>: chỉ nhận khi đọc được action.
     /// </summary>
     public sealed class DetectRule
     {

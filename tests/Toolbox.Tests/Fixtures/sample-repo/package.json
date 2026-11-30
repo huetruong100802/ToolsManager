@@ -1,0 +1,7 @@
+{
+  "name": "sample",
+  "scripts": {
+    "dev": "vite",
+    "test": "vitest"
+  }
+}
