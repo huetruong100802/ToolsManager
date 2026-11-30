@@ -43,6 +43,10 @@ namespace Toolbox.Core.Workspaces
         [DataMember(Name = "notes", Order = 11)] public List<string> Notes { get; set; } = new List<string>();
         /// <summary>Số tác vụ do lần chạy này bật vẫn đang chạy (dịch vụ chờ cổng chạy mãi sau khi các bước xong).</summary>
         [DataMember(Name = "tasksRunning", Order = 12)] public int TasksRunning { get; set; }
+        /// <summary>Tham số <c>--to</c> của lần chạy (chỉ số bước, cách nhau bằng dấu phẩy) để chạy lại y như cũ sau khi bị ngắt.</summary>
+        [DataMember(Name = "to", Order = 13, EmitDefaultValue = false)] public string To { get; set; }
+        /// <summary>Tham số <c>--use</c> của lần chạy (<c>chỉ số=profile</c>, cách nhau bằng dấu phẩy).</summary>
+        [DataMember(Name = "use", Order = 14, EmitDefaultValue = false)] public string Use { get; set; }
 
         public bool Finished => State != "running";
 
@@ -186,6 +190,20 @@ namespace Toolbox.Core.Workspaces
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
         }
 
+        /// <summary>Yêu cầu chạy y như lần đã ghi trong <paramref name="status"/> (cùng bước đích, cùng profile đổi), với id lần chạy mới; null nếu không đọc lại được.</summary>
+        public static DetachedRequest RequestFrom(DetachedStatus status)
+        {
+            var args = new List<string> { "--run-stack", "x", "--workspace", status.WorkspaceId ?? "", "--stack", status.StackId ?? "" };
+            if (!string.IsNullOrWhiteSpace(status.To))
+                args.AddRange(new[] { "--to", status.To });
+            if (!string.IsNullOrWhiteSpace(status.Use))
+                args.AddRange(new[] { "--use", status.Use });
+            var request = ParseArguments(args.ToArray(), out _);
+            if (request != null)
+                request.RunId = null;
+            return request;
+        }
+
         public static string[] Arguments(DetachedRequest r)
         {
             var args = new List<string> { "--run-stack", r.RunId, "--workspace", r.WorkspaceId, "--stack", r.StackId };
@@ -316,6 +334,8 @@ namespace Toolbox.Core.Workspaces
             if (stack == null)
                 return Fail("Không tìm thấy workflow " + request.StackId + ".");
             status.Label = stack.Label;
+            status.To = request.To.Count > 0 ? string.Join(",", request.To) : null;
+            status.Use = request.Uses.Count > 0 ? string.Join(",", request.Uses.Select(p => p.Key.ToString(CultureInfo.InvariantCulture) + "=" + p.Value)) : null;
 
             var host = new TaskHost(runsDir);
             var runner = new StackRunner(host);

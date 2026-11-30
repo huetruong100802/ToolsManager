@@ -17,8 +17,11 @@ namespace Toolbox.Views
         private readonly ListBox _box = new ListBox { Margin = new Thickness(0, 8, 0, 8) };
         private List<DetachedStatus> _items = new List<DetachedStatus>();
         private readonly Button _showButton, _stopButton;
+        private readonly CheckBox _resumeBox = new CheckBox { Margin = new Thickness(0, 0, 0, 10) };
+        private bool _settingResume;
 
-        public StackRunsWindow(Window owner, Func<List<DetachedStatus>> list, Action<DetachedStatus> show, Action<string> stop)
+        public StackRunsWindow(Window owner, Func<List<DetachedStatus>> list, Action<DetachedStatus> show, Action<string> stop,
+            Func<bool> getResume = null, Func<bool, bool> setResume = null)
         {
             _list = list;
             _show = show;
@@ -49,6 +52,40 @@ namespace Toolbox.Views
             Add(buttons, "Đóng", "SoftButton", "Đóng", () => Close());
             DockPanel.SetDock(buttons, Dock.Bottom);
             root.Children.Add(buttons);
+            if (getResume != null && setResume != null)
+            {
+                _resumeBox.Content = new TextBlock
+                {
+                    Text = "Chạy lại lần chạy nền bị ngắt khi tôi đăng nhập Windows (sau khởi động lại hoặc đăng xuất)", TextWrapping = TextWrapping.Wrap,
+                };
+                _resumeBox.ToolTip = "Đăng ký một mục khởi động của riêng bạn (HKCU\\...\\Run, không cần quyền quản trị). Mặc định tắt; bật cho từng workflow.";
+                AutomationProperties.SetName(_resumeBox, "Chạy lại sau khi đăng nhập Windows");
+                _settingResume = true;
+                _resumeBox.IsChecked = getResume();
+                _settingResume = false;
+                _resumeBox.Click += (s, e) =>
+                {
+                    if (_settingResume)
+                        return;
+                    var want = _resumeBox.IsChecked == true;
+                    if (want && !Dialogs.Confirm(this, "Bật chạy lại sau khi đăng nhập?\n\nMỗi lần bạn đăng nhập Windows, Toolbox sẽ chạy lại workflow này nếu lần chạy nền của nó bị ngắt giữa chừng "
+                        + "(máy khởi động lại hoặc đăng xuất). Workflow chạy lại từ đầu, bằng lệnh và tài khoản của bạn, như khi bạn bấm Chạy nền.\n\n"
+                        + "Toolbox thêm một mục khởi động của riêng bạn (HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run); tắt công tắc này thì mục đó được gỡ khi không còn workflow nào bật."))
+                    {
+                        _resumeBox.IsChecked = false;
+                        return;
+                    }
+                    if (!setResume(want))
+                    {
+                        _settingResume = true;
+                        _resumeBox.IsChecked = !want;
+                        _settingResume = false;
+                        Dialogs.Error(this, "Không lưu được (workflow có thể đã đổi hoặc bị xoá ở nơi khác).");
+                    }
+                };
+                DockPanel.SetDock(_resumeBox, Dock.Bottom);
+                root.Children.Add(_resumeBox);
+            }
             root.Children.Add(_box);
             Content = root;
             _box.SelectionChanged += (s, e) => Sync();

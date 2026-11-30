@@ -375,10 +375,17 @@ namespace Toolbox.Core.Workspaces
             set => Rules = value ?? new List<StackRule>();
         }
 
+        /// <summary>
+        /// Chạy lại lần chạy nền của workflow khi Windows khởi động lại hoặc người dùng đăng nhập lại mà lần đó bị ngắt giữa chừng (ADR-013).
+        /// Chỉ bật được từ giao diện: MCP không đổi được, gói chia sẻ không mang theo.
+        /// </summary>
+        [DataMember(Name = "resumeOnLogon", Order = 7, EmitDefaultValue = false)]
+        public bool ResumeOnLogon { get; set; }
+
         /// <summary>Bản sao mọi trường được lưu của workflow (các bước qua <see cref="StackStep.Clone"/>); nơi chép workflow nên dùng hàm này.</summary>
         public StackDef Clone() => new StackDef
         {
-            Id = Id, Label = Label, Graph = Graph, OnFail = OnFail,
+            Id = Id, Label = Label, Graph = Graph, OnFail = OnFail, ResumeOnLogon = ResumeOnLogon,
             Steps = (Steps ?? new List<StackStep>()).Select(s => s.Clone()).ToList(),
             Presets = (Presets ?? new List<StackPreset>()).Select(p => p.Clone()).ToList(),
             Rules = (Rules ?? new List<StackRule>()).Select(r => r.Clone()).ToList(),

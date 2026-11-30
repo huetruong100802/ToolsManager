@@ -116,6 +116,7 @@ namespace Toolbox.Views
                 OnFail = _source?.OnFail,
                 Presets = _source?.Clone().Presets ?? new List<StackPreset>(),
                 Rules = _source?.Clone().Rules ?? new List<StackRule>(),
+                ResumeOnLogon = _source?.ResumeOnLogon ?? false,
             };
             StackPlan.PrunePresets(stack);
             return stack;

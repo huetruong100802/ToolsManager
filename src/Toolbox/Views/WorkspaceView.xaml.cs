@@ -1618,7 +1618,17 @@ namespace Toolbox.Views
                     AttachBackground(status, current, history: !live);
                     Refresh();
                 },
-                runId => DetachedRuns.RequestStop(TaskHost.DefaultRunsDir, runId));
+                runId => DetachedRuns.RequestStop(TaskHost.DefaultRunsDir, runId),
+                resume =>
+                {
+                    if (_workspace != workspace)
+                        return false;
+                    var target = workspace.Stacks.FirstOrDefault(s => s.Id == stackId);
+                    if (target == null || !Mutate(() => target.ResumeOnLogon = resume, () => target.ResumeOnLogon = !resume))
+                        return false;
+                    App.SyncAutoResume();
+                    return true;
+                });
             window.Show();
         }
 

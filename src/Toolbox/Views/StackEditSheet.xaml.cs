@@ -215,6 +215,7 @@ namespace Toolbox.Views
                 // Form không sửa preset: giữ nguyên, bỏ tham chiếu tới bước đã xoá.
                 Presets = _existing?.Clone().Presets ?? new List<StackPreset>(),
                 Rules = _existing?.Clone().Rules ?? new List<StackRule>(),
+                ResumeOnLogon = _existing?.ResumeOnLogon ?? false,
             };
             StackPlan.PrunePresets(result);
             var planProblem = StackPlan.Validate(result);

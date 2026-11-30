@@ -56,6 +56,7 @@ namespace Toolbox.Views
         private readonly Func<List<DetachedStatus>> _listRuns;
         private readonly Action<DetachedStatus> _showRun;
         private readonly Action<string> _stopRun;
+        private readonly Func<bool, bool> _setResume;
         private int _notesShown;
         private IReadOnlyList<ResolvedStep> _resolved;
         private string _problem;
@@ -81,8 +82,10 @@ namespace Toolbox.Views
         public StackGraphWindow(Window owner, Workspace workspace, StackDef stack, Func<StackDef> current, Func<StackRun> getRun,
             Action<List<int>, IDictionary<int, string>> start, Action stop, Action<string> openLog, Func<StackDef, bool> save = null,
             Action<List<int>, IDictionary<int, string>> startBackground = null, Func<string, string[]> readLog = null,
-            Func<List<DetachedStatus>> listRuns = null, Action<DetachedStatus> showRun = null, Action<string> stopRun = null)
+            Func<List<DetachedStatus>> listRuns = null, Action<DetachedStatus> showRun = null, Action<string> stopRun = null,
+            Func<bool, bool> setResume = null)
         {
+            _setResume = setResume;
             _listRuns = listRuns;
             _showRun = showRun;
             _stopRun = stopRun;
@@ -518,7 +521,8 @@ namespace Toolbox.Views
         {
             if (_listRuns == null)
                 return;
-            new StackRunsWindow(this, _listRuns, status => { _showRun?.Invoke(status); Tick(); }, id => _stopRun?.Invoke(id)).ShowDialog();
+            new StackRunsWindow(this, _listRuns, status => { _showRun?.Invoke(status); Tick(); }, id => _stopRun?.Invoke(id),
+                _setResume == null ? (Func<bool>)null : () => _current()?.ResumeOnLogon ?? false, _setResume).ShowDialog();
         }
 
         private void EditRules()
