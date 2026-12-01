@@ -316,7 +316,7 @@ namespace Toolbox.Core.Workspaces
             return null;
         }
 
-        public static string UpdateStack(Workspace ws, string id, string label, List<StackStep> steps, bool? graph = null, string onFail = null)
+        public static string UpdateStack(Workspace ws, string id, string label, List<StackStep> steps, bool? graph = null, string onFail = null, List<StackPreset> presets = null, List<StackRule> rules = null)
         {
             var current = ws.Stacks.Find(s => Same(s.Id, id));
             if (current == null)
@@ -329,6 +329,9 @@ namespace Toolbox.Core.Workspaces
                 Graph = graph ?? current.Graph,
                 // null: giữ nguyên; chuỗi rỗng: về mặc định (giữ tác vụ).
                 OnFail = onFail == null ? current.OnFail : (string.IsNullOrWhiteSpace(onFail) ? null : onFail.Trim().ToLowerInvariant()),
+                // null: giữ nguyên; danh sách (kể cả rỗng) thay toàn bộ preset.
+                Presets = presets ?? current.Presets,
+                Rules = rules ?? current.Rules,
             };
             var problem = CheckStack(ws, copy);
             if (problem != null)
@@ -337,6 +340,8 @@ namespace Toolbox.Core.Workspaces
             current.Steps = copy.Steps;
             current.Graph = copy.Graph;
             current.OnFail = copy.OnFail;
+            current.Presets = copy.Presets;
+            current.Rules = copy.Rules;
             return null;
         }
 

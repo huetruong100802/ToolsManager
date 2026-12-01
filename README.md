@@ -1,241 +1,151 @@
-# Toolbox
+<div align="center">
 
-> Danh sách công cụ dùng chung cho Windows: đăng ký tool ở bất kỳ đâu, chạy từ một chỗ, đóng gói gửi đồng đội, và để AI agent tìm, chạy, đăng ký và sửa tool qua MCP.
+# 🧰 Toolbox
 
-![Platform](https://img.shields.io/badge/platform-Windows-0078D6)
-![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4)
+**Một chỗ để tìm, chạy và chia sẻ mọi công cụ trên máy Windows của bạn.**<br/>
+AI agent dùng được cùng bộ tool đó qua MCP, còn quyền duyệt vẫn ở tay bạn.
+
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
+![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4)
+![Một file ~1 MB](https://img.shields.io/badge/Toolbox.exe-~1%20MB-2EA043)
 ![MCP](https://img.shields.io/badge/MCP-stdio-7C3AED)
+![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-![Thư viện tool: mỗi dòng gọn với ghim, menu … và nút Chạy](docs/images/main-window.png)
+[**Tải về**](https://github.com/huetruong100802/ToolsManager/releases/latest) ·
+[Xem demo](#demo) ·
+[Tính năng](#tính-năng-nổi-bật) ·
+[Cho AI agent](#cho-ai-agent-dùng-chung-bộ-tool-của-bạn) ·
+[Hướng dẫn chi tiết](docs/guide.md)
 
-Tool thường nằm rải rác: phần mềm trong `Program Files`, bản tải về trong `Downloads`, script do agent tạo. Bạn phải nhớ đường dẫn mới dùng được, và gửi cho đồng đội thì rất phiền. Toolbox gom tất cả vào một danh sách. Toolbox không sửa file gốc của tool, và không bao giờ xoá file gốc. Xoá một tool khỏi danh sách chỉ là xoá một dòng trong `tools.json`.
+<br/>
 
-Toolbox là một file `Toolbox.exe` khoảng 1 MB, viết bằng WPF trên .NET Framework 4.8 có sẵn trong Windows. Người dùng không phải cài thêm gì để chạy.
+![Toolbox: thư viện tool, workspace, workflow dạng sơ đồ và AI agent](docs/images/demo.gif)
+
+<sub>Clip dài khoảng 1 phút, quay từ bản Release trên dữ liệu mẫu. [Xem bản MP4 nét hơn](docs/images/demo.mp4).</sub>
+
+</div>
 
 ---
 
-## Mục lục
+## Vì sao có Toolbox
 
-- [Tính năng](#tính-năng)
-- [Bắt đầu nhanh](#bắt-đầu-nhanh)
-- [Sử dụng](#sử-dụng)
-- [Kết nối AI agent (MCP)](#kết-nối-ai-agent-mcp)
-- [Dữ liệu và sao lưu](#dữ-liệu-và-sao-lưu)
-- [Cấu trúc mã nguồn](#cấu-trúc-mã-nguồn)
-- [Giới hạn đã biết](#giới-hạn-đã-biết)
-- [Tài liệu liên quan](#tài-liệu-liên-quan)
-- [Giấy phép](#giấy-phép)
+Tool thường nằm rải rác: phần mềm trong `Program Files`, bản tải về trong `Downloads`, script do đồng đội hoặc AI agent tạo. Muốn dùng phải nhớ đường dẫn. Muốn gửi cho đồng đội thì phải nén tay, kèm lời dặn "cài cái này trước".
 
-## Tính năng
+Toolbox gom tất cả vào một danh sách:
 
-| Nhóm | Làm được gì |
+- **Đăng ký ở đâu cũng được.** Kéo thả file hoặc thư mục, hoặc chọn từ app đã cài. File gốc của tool không bị sửa, và Toolbox không bao giờ xoá nó.
+- **Chạy từ một chỗ.** Tìm không cần gõ dấu, bấm **Chạy**. Hoặc **Ctrl+K** từ bất kỳ trang nào.
+- **Gửi cả bộ bằng một file.** `.toolbox` là file zip, người nhận chọn tool cần nhập.
+- **Giao việc cho agent mà không mất kiểm soát.** Agent tìm, chạy và dựng workflow. Sửa hoặc xoá tool dùng chung chỉ là một đề xuất chờ bạn duyệt.
+
+Toolbox là một file `Toolbox.exe` khoảng 1 MB, viết bằng WPF trên .NET Framework 4.8 có sẵn trong Windows. Không cần cài thêm gì, không cần quyền admin.
+
+## Demo
+
+Một lượt ngắn trong clip ở đầu trang, dùng dữ liệu mẫu (dự án "Acme Shop" gồm database, migrate, API, worker, web và smoke test):
+
+| | |
 |---|---|
-| **Đăng ký** | Bấm **+ Thêm tool** hoặc kéo thả file/thư mục vào cửa sổ. Tên và thông tin version được điền sẵn từ file `.exe`. |
-| | **App đã cài…**: chọn app từ shortcut Start Menu (có icon, tìm không cần gõ dấu). Shortcut MSI như Office được phân giải ra file `.exe` thật. |
-| | Kéo thả file `.lnk` để đăng ký file mà shortcut trỏ tới. |
-| **Quản lý** | Tìm theo tên, mô tả, tag (không phân biệt dấu), lọc theo tag. |
-| | Double-click hoặc bấm ▶ để chạy. File `.ps1` được chạy qua `pwsh` hoặc `powershell`. |
-| | Mở thư mục chứa tool, sửa, bỏ khỏi danh sách. Tool có đường dẫn không còn tồn tại được đánh dấu ⚠ kèm nút **Trỏ lại đường dẫn**. |
-| **Đóng gói** | Tick nhiều tool, bấm **Đóng gói** để ra một file `.toolbox` (zip). Trước khi nén, Toolbox hiện tổng dung lượng và danh sách thư mục sẽ lấy, để không vô tình nén cả `Downloads`. |
-| **Nhận gói** | Bấm **Nhận gói**, kéo thả, hoặc double-click file `.toolbox`. Chọn tool cần nhập, xử lý trùng `id` (thay thế, giữ cả hai, hoặc bỏ qua). |
-| | Chặn file có đường dẫn thoát ra ngoài thư mục đích (zip-slip). Cảnh báo khi gói chứa `.exe` hoặc script. |
-| **Bộ cài** | Gửi kèm file cài đặt (`pack=setup`) cho app cần driver. Bên nhận thấy thẻ cam **Chưa cài trên máy này** và nút **Cài đặt**. Toolbox không cài ngầm: UAC và các bước cài do người dùng tự bấm. |
-| **AI agent (MCP)** | `Toolbox.exe --mcp` chạy MCP server qua stdio, không mở cửa sổ. Trong workspace agent thấy **12 công cụ cố định** (`overview`, `search`, `get`, `save`, `delete`, `attach`, `run`, `logs`, `propose`…), nên workspace có 5 hay 500 profile vẫn vậy. `overview` trả bản đồ lệnh theo nhóm, mỗi lệnh có id chạy thẳng bằng `run` và lý do nếu bị chặn. Agent thêm, sửa, xoá lệnh riêng, profile, workflow trong workspace tuỳ ý. |
-| | Trang **Agent**: mỗi kết nối là một agent có tên, phạm vi (một workspace hoặc toàn máy) và quyền chạy. Agent muốn sửa hoặc xoá tool dùng chung thì gửi **đề xuất**, bạn duyệt ở tab **Chờ duyệt**. Tab **Nhật ký** ghi mọi việc agent làm. |
-| **Workspace** | **+ Thêm workspace** và chọn một thư mục dự án. Toolbox quét `.sln`, `.git`, `angular.json`, `package.json`, `Makefile`, script trong `scripts/` và `tools/`, `Properties/launchSettings.json`, file compose và `.vscode/tasks.json` rồi gợi ý tool, kèm lý do bằng tiếng Việt. Lệnh đọc thẳng từ các file đó mỗi lần mở, không phải nhập lại. |
-| | Mỗi workspace có một tab cho từng tool đã gắn, tab **Lệnh riêng** và tab **Workflow**. Mọi tool là một tool trong **Thư viện** (lệnh gốc hoặc file chạy), nên tool nào cũng có bảng lệnh (nút **Lệnh…**), chạy được lệnh gốc hoặc một lệnh, và tạo được profile. Nút **Thêm tool** cho chọn từ thư viện, nhận gợi ý từ thư mục dự án (.NET, git, Angular, npm, make, script, launch profile, Docker Compose, VS Code task), hoặc **Đăng ký tool mới…** bằng đúng form của Thư viện. Lệnh hay dùng lưu thành **profile** để chạy lại đúng tham số và cổng. |
-| | Tab đầu tiên **Chạy** gom mọi workflow và profile của workspace, có ô tìm profile, bấm **Chạy** là chạy. Cột trái có ô tìm workspace (từ 6 workspace trở lên) và **Ghim lên đầu** (chuột phải vào workspace). |
-| | Tác vụ chạy **ngầm**: ẩn cửa sổ, ghi log, tự bắt cổng từ output. **Trang chủ** và tab **Tác vụ** cho biết đang chạy gì; có **Xem log**, **Dừng**, **Chạy lại**. |
-| | **Worktree…** tạo worktree mới, đưa các file local không commit (lockfile, file môi trường) vào và chạy lệnh cài đặt. |
-| **Nhóm biến** | Tab **Biến** của workspace giống *Library › Variable groups* của Azure DevOps: tạo nhóm biến môi trường (có secret), gắn vào lệnh đã ghim để cùng một lệnh chạy với chuỗi kết nối A hay B. Secret mã hoá bằng Windows DPAPI, không xem lại được, tự che trong log. Agent chỉ thấy tên biến và gắn nhóm vào lệnh, không đọc được giá trị nào. |
-| **Cài vào máy** | Không cần quyền admin. Copy vào `%LOCALAPPDATA%\Programs\Toolbox`, tạo shortcut Start Menu, gắn đuôi `.toolbox`, và ghi một mục trong **Settings › Apps › Installed apps** để gỡ như mọi app khác (`Toolbox.exe --uninstall`; dữ liệu của bạn được giữ lại). |
-| **Thư viện lớn** | Thư viện cả nghìn tool vẫn mở trong khoảng một giây: danh sách ảo hoá, icon nạp nền và nhớ lại, file được kiểm ở luồng nền. Sắp xếp theo tên, dùng gần đây hoặc ghim trước; bấm **n tool không tìm thấy file** để chỉ xem tool lỗi, rồi **Trỏ lại…** để chọn lại file. Chuột phải vào một dòng để chạy, ghim, sao chép đường dẫn, sửa, xoá. |
-| **Một cửa sổ** | Mở Toolbox lần nữa (hoặc double-click file `.toolbox`) khi app đang chạy thì cửa sổ đang mở được đưa lên trước và nhận file đó, không mở cửa sổ thứ hai. Cửa sổ nhớ vị trí và kích thước lần trước. |
-| **An toàn dữ liệu** | Sao lưu `tools.json` trước mỗi lần thay đổi danh sách (giữ 50 bản mới nhất). Ghi nhật ký `changes.log` gồm nguồn (GUI hoặc MCP). Mọi lần ghi giữ mutex để không ghi chồng nhau. |
+| **1. Thư viện** | Tìm tool, ghim, chạy bằng một cú bấm. |
+| **2. Workspace** | Trỏ vào thư mục dự án, Toolbox gợi ý lệnh đọc từ `package.json`, `Makefile`, `compose.yaml`, VS Code task… |
+| **3. Workflow** | Bật cả stack dev: bước nào chờ cổng, chờ dòng log hay chờ thoát đều khai báo sẵn, nhánh độc lập chạy song song. |
+| **4. Sơ đồ chạy** | Xem từng bước đổi màu theo thời gian thực, mở log, chạy tới một bước. |
+| **5. Agent** | Xem agent đã làm gì, duyệt hoặc từ chối đề xuất sửa tool dùng chung. |
 
-### Luồng đóng gói và nhập gói
+## Tính năng nổi bật
 
-![Luồng đóng gói và nhập gói: chọn tool, đóng gói, gửi đi, nhập gói, cài và chạy](docs/images/flow-pack-import.svg)
+### 📚 Thư viện tool dùng chung
 
-## Bắt đầu nhanh
+- Đăng ký bằng kéo thả, **+ Thêm tool**, hoặc **App đã cài…** (đọc shortcut Start Menu, kể cả shortcut MSI của Office).
+- Tên và version điền sẵn từ file `.exe`. Tìm theo tên, mô tả, tag, không phân biệt dấu.
+- Tool mất đường dẫn được đánh dấu ⚠, nút **Trỏ lại…** tự tìm theo tên file, dung lượng và SHA-256.
+- Thư viện cả nghìn tool vẫn mở trong khoảng một giây (danh sách ảo hoá, icon nạp nền).
 
-### Yêu cầu
+### 📦 Chia sẻ bằng một file `.toolbox`
 
-- **Để chạy:** Windows 10 bản 1903 trở lên hoặc Windows 11. Không cần cài thêm gì.
-- **Tuỳ chọn:** PowerShell 7 (`pwsh`) hoặc Windows PowerShell nếu chạy file `.ps1`.
-- **Để build:** .NET SDK (đã build và test với .NET SDK 10.0.401) và .NET Framework 4.8 targeting pack.
+- Chọn nhiều tool, bấm **Đóng gói**. Toolbox hiện tổng dung lượng và thư mục sẽ lấy trước khi nén, nên bạn không vô tình nén cả `Downloads`.
+- Người nhận kéo thả hoặc double-click để nhập. Gói bị chặn nếu có đường dẫn thoát ra ngoài thư mục đích (zip-slip), và có cảnh báo khi chứa `.exe` hoặc script.
+- App cần driver thì gửi kèm bộ cài (`pack=setup`). Bên nhận thấy thẻ **Chưa cài trên máy này** và nút **Cài đặt**. Toolbox không cài ngầm: UAC và các bước cài do người dùng tự bấm.
 
-### Tải bản dựng sẵn
+![Luồng đóng gói và nhập gói](docs/images/flow-pack-import.svg)
 
-Không cần clone repo hay cài SDK. Tải `Toolbox.exe` từ bản [Release](https://github.com/huetruong100802/ToolsManager/releases/latest):
+### 🗂️ Workspace theo từng dự án
 
-```powershell
-iwr https://github.com/huetruong100802/ToolsManager/releases/latest/download/Toolbox.exe -OutFile Toolbox.exe
-.\Toolbox.exe
+- **+ Thêm workspace**, chọn thư mục. Toolbox quét `.sln`, `.git`, `angular.json`, `package.json`, `Makefile`, script, `launchSettings.json`, file compose và `.vscode/tasks.json`, rồi gợi ý lệnh kèm lý do. Lệnh đọc thẳng từ các file đó mỗi lần mở, không phải nhập lại.
+- Lệnh hay dùng lưu thành **profile** (đúng tham số, đúng cổng). Tác vụ chạy ngầm, ghi log và tự bắt cổng từ output.
+- **Nhóm biến** kiểu *Variable groups* của Azure DevOps: cùng một lệnh chạy với chuỗi kết nối A hay B. Secret mã hoá bằng Windows DPAPI và tự che trong log.
+- **Worktree…** tạo git worktree mới, đưa file local không commit vào và chạy lệnh cài đặt.
+
+### 🔀 Workflow dạng sơ đồ
+
+Gom nhiều lệnh thành một chuỗi: bật database, chờ sẵn sàng, chạy migrate, rồi bật API và worker song song, cuối cùng chạy smoke test.
+
+```mermaid
+flowchart LR
+    db["db<br/>chờ dòng log"] --> migrate["migrate<br/>chờ thoát"]
+    migrate --> api["api<br/>chờ cổng 5055"]
+    migrate --> worker["worker<br/>chờ dòng log"]
+    api --> web["web<br/>chờ cổng 5173"]
+    web --> smoke["smoke test"]
+    worker --> smoke
 ```
 
-Kiểm tra file tải về (tuỳ chọn): so `(Get-FileHash Toolbox.exe).Hash` với nội dung `Toolbox.exe.sha256` cùng trang Release.
+- Mỗi bước chờ một **cổng**, một **dòng log** hoặc **tiến trình thoát**, có hạn chờ và số lần thử lại riêng. Bước chỉ chờ những bước nó thật sự cần.
+- **Sơ đồ chạy**: nút đổi màu theo trạng thái, **chạy tới một bước** (chỉ chạy bước đó và những gì nó cần), dòng thời gian, sửa ngay trên sơ đồ.
+- **Quy tắc "Khi… thì…"**: bước lỗi, chạy quá lâu hoặc in một dòng log nào đó thì dừng workflow, ghi chú, bật bước dọn dẹp, hoặc nhờ agent đọc log.
+- **Chạy nền**: đóng Toolbox, workflow vẫn chạy. Mở lại sẽ thấy tiếp tiến độ.
 
-Người bảo trì phát hành bản mới bằng cách đẩy tag: `git tag v1.0.0; git push origin v1.0.0`. Workflow `.github/workflows/release.yml` sẽ test, build và tạo Release.
+### 🤖 AI agent qua MCP, có kiểm soát
 
-### Build
+- `Toolbox.exe --mcp` là MCP server qua stdio. Agent thấy **12 công cụ cố định** (`overview`, `search`, `get`, `save`, `run`, `logs`, `propose`…), nên workspace có 5 hay 500 profile vẫn vậy.
+- Mỗi kết nối là một agent có **tên, phạm vi** (một workspace hoặc toàn máy) và **quyền chạy** (tự chạy, hỏi trước mỗi lần, hoặc không cho chạy).
+- Agent tự thêm, sửa, xoá lệnh, profile, workflow **trong workspace**. Muốn sửa hoặc xoá tool dùng chung thì gửi **đề xuất**, bạn duyệt trong tab **Chờ duyệt** với giá trị cũ và mới.
+- Mọi việc agent làm được ghi vào **Nhật ký**. Agent chỉ thấy *tên* biến trong nhóm biến, không bao giờ thấy giá trị secret.
 
-```powershell
-git clone https://github.com/huetruong100802/ToolsManager.git
-cd ToolsManager
-dotnet build src/Toolbox/Toolbox.csproj -c Release
-# Kết quả: src\Toolbox\bin\Release\net48\Toolbox.exe
-```
+### 🛡️ An toàn dữ liệu
 
-### Chạy
+- Sao lưu `tools.json` trước mỗi lần đổi (giữ 50 bản mới nhất), kèm `changes.log` ghi nguồn thay đổi là GUI hay MCP.
+- GUI và agent cùng ghi dữ liệu nhưng không ghi đè nhau: mutex khi ghi, GUI trộn ba chiều theo từng trường.
+- Cài vào máy không cần admin, gỡ như mọi app khác ở **Settings › Apps** (dữ liệu của bạn được giữ lại).
 
-- Double-click `Toolbox.exe`, hoặc
-- Bấm **Cài vào máy** trong banner để cài cho người dùng hiện tại. Sau đó mở Toolbox từ Start Menu.
+## Ảnh chụp
 
-### Chụp ảnh các màn hình
+Tất cả ảnh chụp từ dữ liệu mẫu ("Acme Shop"), không phải dữ liệu thật.
 
-```powershell
-pwsh -NoProfile -File tools/shoot.ps1                       # dữ liệu mẫu = %APPDATA%\Toolbox, ảnh ở %TEMP%\toolbox-shots
-pwsh -NoProfile -File tools/shoot.ps1 -Source D:\mau -Out D:\anh
-```
-
-Script chạy `Toolbox.exe` với `TOOLBOX_DATA` trỏ vào **bản sao** của thư mục dữ liệu (không đụng dữ liệu thật), bấm từng trang và tab bằng UI Automation rồi lưu PNG ở thư mục ngoài repo. Mỗi lần chụp đủ hai theme (`light-*`, `dark-*`) và máy trắng (`blank-light-*`, `blank-dark-*`). Giữ cửa sổ Toolbox ở màn hình chính và đừng đụng chuột, bàn phím trong lúc chụp.
-
-### Chạy test
-
-```powershell
-dotnet test tests/Toolbox.Tests/Toolbox.Tests.csproj
-```
-
-Bộ test xUnit gồm 745 test, bao phủ danh tính agent, đề xuất, nhật ký, bộ công cụ MCP gom, đóng gói, chạy tool, MCP server, workspace (phát hiện, cổng, workflow, worktree), thư viện, cài đặt, shortcut và kết nối Claude Code. Test dùng thư mục tạm, không dùng `%APPDATA%\Toolbox`.
-
-## Sử dụng
-
-### Đăng ký tool
-
-1. Bấm **+ Thêm tool**, hoặc kéo file/thư mục vào cửa sổ.
-2. Form điền sẵn tên. Thêm mô tả và tag, rồi bấm **Lưu**.
-3. Với app đã cài, bấm **App đã cài…** và chọn app trong danh sách.
-
-App nằm trong `Program Files` được gợi ý `pack=none`. Nếu muốn gửi kèm bộ cài, đổi sang **Kèm bộ cài** và chọn file cài đặt.
-
-### Đóng gói và nhập gói
-
-Đóng gói tạo một file `<tên>.toolbox` có cấu trúc như sau:
-
-```
-toolbox-pack.json      # các tool đã chọn, đường dẫn đổi thành đường dẫn tương đối
-modbus-sim/…           # nội dung theo chế độ pack
-vspe/SetupVSPE.msi     # pack=setup: chỉ có file bộ cài
-```
-
-Chế độ `pack` quyết định gói chứa gì:
-
-| `pack` | Gói chứa | Dùng khi |
-|---|---|---|
-| `folder` (mặc định) | Cả thư mục chứa file | Tool portable |
-| `file` | Chỉ file chính | Script đơn lẻ |
-| `none` | Chỉ thông tin trong manifest | Người nhận tự cài app |
-| `setup` | File bộ cài `.exe` / `.msi` | App cần driver, copy thư mục đã cài không chạy được |
-
-### Chạy tool
-
-Double-click hoặc bấm ▶. Nút **📁** mở thư mục chứa tool. Tham số mặc định (`args`) được dùng mỗi khi chạy, trừ khi agent truyền `args` khác qua MCP.
-
-### Workspace
-
-Workspace là một thư mục dự án, ví dụ repo Angular hoặc solution .NET. Bấm **+ Thêm workspace** ở cột trái, chọn thư mục, rồi nhận tool gợi ý hoặc bấm **+ Thêm tool** để gắn thêm. Mỗi lệnh có thể bấm **Lưu profile** để giữ lại cách chạy hiện tại, kèm tham số và cổng.
-
-![Tab Workflow của workspace: thêm workflow, nhờ agent dựng hoặc dựng bằng sơ đồ](docs/images/workspace.png)
-
-Tab **Workflow** gom nhiều lệnh thành một chuỗi, ví dụ bật API, chờ cổng mở, rồi mới bật web. Mở app là vào **Trang chủ**: việc cần bạn xử lý (đề xuất của agent chờ duyệt, tác vụ lỗi, thứ mất đường dẫn), thứ đang chạy, và chỗ để tiếp tục; lần đầu có ba bước làm quen. **Ctrl+K** tìm và chạy mọi thứ từ bất kỳ trang nào.
-
-![Trang chủ: ba bước làm quen, thẻ từng workspace kèm lệnh chạy được](docs/images/overview.png)
-
-#### Workflow nâng cao (workflow v2)
-
-Thiết kế ở [ADR-009](docs/architecture/ADR/ADR-009-workflow-v2.md), kế hoạch ở [docs/plan-workflow-v2.md](docs/plan-workflow-v2.md). Workflow cũ không đổi gì; các tính năng dưới đây là tuỳ chọn, đặt trong **Sửa dạng danh sách** (menu ⋯ của workflow).
-
-- **Chờ dòng log:** bước chọn *Chờ dòng log*, điền chuỗi cần thấy (so khớp chứa, không phân biệt hoa thường). Thấy dòng đó thì bước xong. Dùng cho dịch vụ không mở cổng.
-- **Hạn chờ riêng** (giây, tối đa 86400) cho từng bước; quá hạn thì bước lỗi.
-- **Chạy theo phụ thuộc:** bật ô *Chạy theo phụ thuộc*, mỗi bước ghi số các bước nó phải chờ ở ô *Chạy sau bước* (chỉ trỏ tới bước đứng trước). Bước để trống chạy ngay, nên các nhánh độc lập chạy song song. Workflow bật chế độ này sửa bằng dạng danh sách, không sửa bằng sơ đồ.
-- **Truyền giá trị giữa bước:** ô *Xuất biến* khai tên biến (vd `API_URL`). Tác vụ in một dòng `::toolbox-set-env::API_URL=http://localhost:5000` thì các bước chạy sau nhận `%API_URL%`. Tên chưa khai báo bị bỏ qua. Giá trị không được chứa `& | < > ^ " %`, ký tự điều khiển, và dài tối đa 1024 ký tự; vi phạm thì bước lỗi. Nhóm biến thắng khi trùng tên. **Không dùng để truyền secret**: giá trị nằm trong log và trong danh sách tiến trình.
-- **Khi workflow lỗi:** *Giữ các tác vụ đã bật để xem log* (mặc định) hoặc *Dừng các tác vụ do lần chạy này bật*. Lần chạy bị người dùng dừng, và tác vụ có sẵn từ trước, không bị đụng.
-- **Chia sẻ:** gói `.toolbox` và nhập vào workspace mang đủ các trường trên.
-- **MCP:** vẫn 12 công cụ. `save type=stack` nhận `graph`, `onFail` và mỗi bước nhận `waitLog`, `timeout`, `id`, `needs`, `exports`; `get type=stack` trả lại các trường đó, `run_status` hiện biến đã xuất.
-
-Tab **Chạy** là tab đầu của mỗi workspace: các workflow hiện kèm các bước, bên dưới là mọi profile (tìm theo tên). Workspace nhiều tool và profile thì không phải mở từng tab tool để tìm lệnh cần chạy.
-
-![Tab Chạy: lệnh nhóm theo tool, mỗi dòng có Chạy, ghim và menu …](docs/images/workspace-run.png)
-
-Cột trái giữ workspace theo thứ tự: ghim trước, còn lại theo tên. Chuột phải vào một workspace để ghim hoặc bỏ ghim.
-
-### Nhóm biến
-
-Cùng một lệnh có khi phải chạy với cấu hình khác nhau, ví dụ `dotnet run` với chuỗi kết nối Dev-A rồi Dev-B. Tab **Biến** (sau tab **Chia sẻ**) giữ các **nhóm biến** của workspace, bố cục theo Azure DevOps: danh sách nhóm ở trên (tên, mô tả, số biến, đang dùng, sửa lần cuối, ô lọc), editor ở dưới.
-
-- **Tạo nhóm:** bấm **+ Nhóm biến**, đặt tên, bấm **Thêm** cho từng biến (tên và giá trị). Bấm biểu tượng khoá để đổi biến thành **secret**. **Lưu** (hoặc Ctrl+S) chỉ bật khi có thay đổi; rời trang hay đổi nhóm khi còn thay đổi chưa lưu thì Toolbox hỏi. **Nhân bản** chép nhóm (secret giữ nguyên bản đã mã hoá). Nhóm đang có lệnh dùng thì không xoá được, hộp thoại liệt kê các lệnh đó.
-- **Secret:** mã hoá khi lưu bằng Windows DPAPI (tài khoản Windows hiện tại), file `workspaces.json` chỉ chứa chuỗi đã mã hoá. Sau khi lưu chỉ hiện `********` và nút **Đổi giá trị**; không có cách xem lại. Đổi secret về biến thường thì giá trị cũ bị xoá. Giá trị secret xuất hiện trong output hay log được thay bằng `***`.
-- **Gắn vào lệnh:** ở tab **Chạy**, menu ⋯ của lệnh đã ghim › **Nhóm biến** chọn nhóm (hoặc **Bỏ liên kết**). Khi ghim lệnh mới, bước cuối có ô **Nhóm biến**. Lệnh có nhóm hiện một chip tên nhóm; chip vàng nghĩa là nhóm còn secret **Cần nhập** hoặc đã bị xoá, bấm chip để mở nhóm. Mỗi lệnh gắn tối đa một nhóm; workflow dùng lệnh đã ghim thì kế thừa nhóm.
-- **Truyền vào tiến trình:** qua biến môi trường của tiến trình con, không qua tham số, không ghi file tạm. Biến của nhóm ghi đè biến cùng tên Toolbox kế thừa. Trong cấu hình .NET, biến môi trường thắng `secrets.json` và `appsettings`; chỉ tham số dòng lệnh mới thắng biến môi trường.
-- **Chia sẻ:** gói chia sẻ kèm nhóm của các lệnh đã chọn, kèm tên biến và giá trị thường. Secret chỉ đi kèm tên; người nhận thấy **Cần nhập** và phải tự nhập.
-- **Agent (MCP):** `search` hoặc `get` với `type=variablegroup` trả tên nhóm, mô tả, tên biến, cờ secret và đã có giá trị hay chưa, không bao giờ trả giá trị. Agent gắn hoặc bỏ gắn nhóm vào profile (`save type=profile` kèm `variableGroup`) và chạy `run type=custom` hoặc `type=action` kèm `variableGroup`, nhưng không tạo, sửa, xoá nhóm. Tắt **Cho agent dùng nhóm này** thì agent không thấy nhóm và không chạy được lệnh dùng nhóm đó.
-
-## Kết nối AI agent (MCP)
-
-`Toolbox.exe --mcp` chạy MCP server qua stdin/stdout theo JSON-RPC, không mở cửa sổ. Agent là bên ghi danh sách chính, còn người dùng chủ yếu quan sát, duyệt và sử dụng.
-
-### Agent: đăng ký, quyền, duyệt
-
-Mỗi lần bấm **Kết nối** (xem dưới) Toolbox tạo một **agent** trong `agents.json` và truyền `--agent <id>` cho MCP server. Trang **Agent** trên thanh trái có ba tab:
-
-![Trang Agent: nhóm theo workspace, Toàn máy nằm ở mục nâng cao](docs/images/agents.png)
-
-| Tab | Làm gì |
+| | |
 |---|---|
-| **Agent** | Danh sách agent, trạng thái kết nối (hoạt động trong 2 phút gần nhất), phạm vi. Bấm **Quyền…** để chọn *Tự chạy profile, workflow và tool đã có* hoặc *Không cho chạy*, hoặc **Gỡ agent**. Quyền đọc lại mỗi lần agent gọi công cụ, nên đổi là có hiệu lực ngay, không cần kết nối lại. |
-| **Chờ duyệt** | Đề xuất của agent sửa hoặc xoá tool dùng chung, kèm giá trị cũ và mới, lý do, và số workspace bị ảnh hưởng. **Duyệt** thì ghi vào thư viện (xoá thì gỡ tool khỏi mọi workspace), **Từ chối** thì bỏ. |
-| **Nhật ký** | Mỗi việc agent làm (tạo profile, gắn tool, chạy…) và mỗi lần bạn duyệt hoặc từ chối. |
+| ![Trang chủ](docs/images/shot-home.png) | ![Thư viện](docs/images/shot-library.png) |
+| **Trang chủ**: việc cần xử lý, lệnh chạy ngay | **Thư viện**: tìm không dấu, ghim, chạy |
+| ![Workspace](docs/images/shot-workspace.png) | ![Sơ đồ chạy](docs/images/shot-graph.png) |
+| **Workspace**: workflow và lệnh theo việc | **Sơ đồ chạy**: trạng thái từng bước theo thời gian thực |
+| ![Dòng thời gian](docs/images/shot-timeline.png) | ![Agent chờ duyệt](docs/images/shot-agents.png) |
+| **Dòng thời gian**: mỗi bước một thanh | **Agent**: đề xuất chờ duyệt, bạn quyết định |
+| ![Nhật ký agent](docs/images/shot-agents-log.png) | ![Giao diện tối](docs/images/shot-dark.png) |
+| **Nhật ký**: mọi việc agent đã làm | **Giao diện tối** và sáng |
 
-![Chờ duyệt: đề xuất sửa npm kèm giá trị cũ và mới](docs/images/agents-proposals.png)
+## Bắt đầu trong 30 giây
 
-Phạm vi và quyền:
+**Yêu cầu:** Windows 10 bản 1903 trở lên hoặc Windows 11. Không cần cài thêm gì.
 
-| | Agent trong một workspace | Agent toàn máy |
-|---|---|---|
-| Lệnh riêng, profile, workflow, lệnh riêng của workspace | thêm, sửa, xoá tuỳ ý | không đụng |
-| Thư viện tool | xem, gắn tool có sẵn, thêm tool mới | thêm, sửa, xoá |
-| Sửa hoặc xoá tool dùng chung | chỉ gửi đề xuất cho bạn duyệt | trực tiếp |
-| Chạy | theo quyền của agent | theo quyền của agent |
+1. Tải `Toolbox.exe` từ trang [Release](https://github.com/huetruong100802/ToolsManager/releases/latest), hoặc dùng PowerShell:
 
-Agent trong workspace đăng ký lại một tool trùng đường dẫn thì chỉ được **gắn** tool đó vào workspace, không ghi đè tool dùng chung.
+   ```powershell
+   iwr https://github.com/huetruong100802/ToolsManager/releases/latest/download/Toolbox.exe -OutFile Toolbox.exe
+   .\Toolbox.exe
+   ```
 
-Kết nối cũ không có `--agent` vẫn chạy được như trước (không có quyền riêng). Trong chế độ workspace, sửa tool dùng chung luôn là đề xuất, kể cả khi chưa đăng ký agent.
+2. Kéo một file hoặc thư mục vào cửa sổ, hoặc bấm **+ Thêm tool** / **App đã cài…**.
+3. (Tuỳ chọn) Bấm **Cài vào máy** trong banner: có shortcut Start Menu, double-click file `.toolbox` là nhập gói.
 
-### Kết nối một agent
+Muốn kiểm tra file tải về: so `(Get-FileHash Toolbox.exe).Hash` với `Toolbox.exe.sha256` cùng trang Release.
 
-1. Bấm **Kết nối agent…** (trong Thư viện, trang Agent, hoặc trên thanh của một workspace).
-2. Cột trái: chọn app agent. App Toolbox không thấy trên máy hiện mờ, vẫn kết nối được (ghi cấu hình sẵn).
-3. Bên phải: bấm **Kết nối** ở workspace cần dùng. Kết nối toàn máy nằm ở mục **Nâng cao**. Tên agent và quyền chạy áp dụng khi tạo agent lần đầu.
+## Cho AI agent dùng chung bộ tool của bạn
 
-| Agent | Ghi vào đâu | Kết nối theo workspace |
-|---|---|---|
-| **Claude Code** | `claude mcp add` (scope `user` hoặc `local`, cần CLI `claude`) | scope `local`, riêng cho bạn, không ghi `.mcp.json` vào repo |
-| **Cursor** | `~/.cursor/mcp.json` | `<repo>/.cursor/mcp.json` |
-| **VS Code · Copilot** | `%APPDATA%\Code\User\mcp.json` (khoá `servers`) | `<repo>/.vscode/mcp.json` |
-| **Claude Desktop** | `claude_desktop_config.json` (cả bản cài MSIX) | server riêng `toolbox-<tên workspace>` |
-| **Codex CLI** | `~/.codex/config.toml` (`[mcp_servers.toolbox]`) | server riêng `toolbox-<tên workspace>` |
-| **Gemini CLI** | `~/.gemini/settings.json` | `<repo>/.gemini/settings.json` |
-| **Windsurf** | `~/.codeium/windsurf/mcp_config.json` | server riêng `toolbox-<tên workspace>` |
-| **Agent khác** (Cline, Zed, JetBrains, Continue…) | Toolbox tạo agent rồi copy cấu hình `mcpServers` để bạn tự dán | như trên |
+1. Bấm **Kết nối agent…** (trong Thư viện, trang Agent, hoặc thanh của một workspace).
+2. Chọn app agent: **Claude Code**, **Cursor**, **VS Code · Copilot**, **Claude Desktop**, **Codex CLI**, **Gemini CLI**, **Windsurf**, hoặc agent khác (Toolbox đưa sẵn cấu hình để bạn dán).
+3. Bấm **Kết nối** ở workspace cần dùng.
 
-Khi ghi file của app khác, Toolbox chỉ thay mục `toolbox` của mình, giữ nguyên các server và cài đặt khác, và để bản cũ ở `<file>.toolbox.bak`. File có chú thích (`//`, JSONC) thì Toolbox không ghi đè để khỏi mất chú thích; bạn dán tay đoạn ở mục **Tự khai báo**. File cấu hình dự án mới tạo trong một repo git được thêm vào `.git/info/exclude`, vì nó chứa đường dẫn exe và id agent riêng của máy bạn.
-
-Mỗi dòng cho biết trạng thái khai báo (*Chưa kết nối*, *Đã kết nối*, *Trỏ tới exe khác*, *Kết nối cũ*) và agent đã thực sự gọi tới Toolbox chưa. Lúc bắt tay MCP, Toolbox ghi tên và phiên bản app agent tự báo (`clientInfo`), nên ngay khi bạn mở lại app, dòng đó đổi thành *Agent đang hoạt động · cursor-vscode 1.7*. Trang **Agent** cũng hiện app của từng agent.
-
-### Tự khai báo
-
-Mục **Tự khai báo** trong cửa sổ có đoạn cấu hình đúng định dạng của app đang chọn (không kèm agent). Dạng phổ biến:
+Khi ghi file cấu hình của app khác, Toolbox chỉ thay mục `toolbox` của mình, giữ nguyên phần còn lại và để bản cũ ở `<file>.toolbox.bak`. Muốn tự khai báo:
 
 ```json
 {
@@ -248,146 +158,36 @@ Mục **Tự khai báo** trong cửa sổ có đoạn cấu hình đúng định
 }
 ```
 
-### Công cụ trong workspace (bộ gom, 12 công cụ)
+Chi tiết về phạm vi, quyền chạy, duyệt đề xuất và danh sách công cụ: [docs/guide.md](docs/guide.md#kết-nối-ai-agent-mcp).
 
-Agent kết nối theo workspace thấy đúng bộ này trong `tools/list`. Công cụ nhận `type` (`profile`, `stack`, `custom`, `tool`, `library`) và `id`, rồi chuyển sang các công cụ cũ để dùng lại đúng luật kiểm tra. Số công cụ không đổi theo số profile.
+## Cho người phát triển
 
-| Tool | Làm gì |
-|---|---|
-| `overview(category?, includeBlocked?, path?)` | Bản đồ lệnh: profile, workflow, lệnh riêng, tool thư viện và lệnh tự phát hiện trong repo, nhóm theo `run`/`test`/`build`/`migrate`/`device`/`script`/`other`. Mỗi mục có `id` gọi thẳng bằng `run` (`profile:web`, `action:npm:dev`…), `status` là `ready` hoặc `blocked`, và `reason` dạng mã (`missing_command:make`, `missing_secret:KEY`…). Tối đa 50 mục, ưu tiên profile, workflow, lệnh riêng; quá thì `truncated`. Kèm `readinessSummary`, `suggestions` (nguồn lệnh trong repo chưa gắn) và số lượng, đề xuất đang chờ, quyền chạy như trước. `path` là thư mục con: chỉ xem, id dạng `detected:…`. |
-| `search(type?, query?, limit?, offset?)` | Tìm theo từ khoá (không phân biệt dấu), có phân trang (mặc định 20, tối đa 100, trả `nextOffset`). `type=library` tìm cả thư viện, không trả đường dẫn. |
-| `get(type, id)` | Xem đầy đủ một mục. Không trả đường dẫn máy. |
-| `save(type, id?, …)` | Có `id`: sửa; không có: tạo. `type=tool` có `id` thì chỉ gửi đề xuất (kèm `reason`). |
-| `delete(type, id)` | Xoá khỏi workspace. `type=tool` chỉ gỡ khỏi workspace, tool vẫn còn trong thư viện. |
-| `attach(id` hoặc `kind)` | Gắn tool trong thư viện vào workspace (`id` hoặc `kind`, cả hai là Id tool). |
-| `run(type, id?, …)` | Chạy profile, workflow, lệnh riêng, tool thư viện hoặc một lệnh (`type=action`). Nhận thẳng id của `overview` mà không cần `type`; từ chối id `detected:…`. Bị chặn nếu agent không có quyền chạy. |
-| `logs(id, tail?)` | Log gần nhất của lần chạy do phiên này khởi chạy (mặc định 200 dòng). |
-| `propose(change, id, reason?, …)` | Đề xuất `update` hoặc `delete` tool dùng chung. Chỉ có hiệu lực sau khi bạn duyệt. |
-| `run_status`, `run_stop`, `prepare_worktree` | Như bảng "tên cũ" bên dưới. |
-
-Các tên cũ (`list_setup`, `run_profile`, `create_profile`…) vẫn gọi được nhưng không còn được quảng bá trong chế độ workspace. Agent toàn máy vẫn thấy bộ công cụ thư viện dưới đây.
-
-### Công cụ thư viện (agent toàn máy)
-
-| Tool | Làm gì |
-|---|---|
-| `list_tools(query?, tag?, limit?, offset?)` | Tìm tool theo id, tên, mô tả, tag (không phân biệt dấu). Trả về đường dẫn và việc file còn tồn tại hay không. Kết quả vừa một trang (mặc định 100, tối đa 500) thì là mảng tool; nhiều hơn thì là `{ total, offset, tools, nextOffset, hint }` để agent thu hẹp hoặc đọc trang tiếp. |
-| `run_tool(id, args?, wait?, timeoutSeconds?)` | `wait=false`: mở tool như người dùng bấm, trả PID. Dùng cho app GUI hoặc server giả lập. `wait=true`: chạy ẩn, trả exit code và stdout/stderr. Timeout tối đa 600 giây. Chỉ tool console (`.exe`, `.com`, `.bat`, `.cmd`, `.ps1`, `.py`) mới dùng được với `wait=true`. |
-| `register_tool(name, path, id?, args?, description?, tags?, notes?, setupPath?)` | Đăng ký tool. Nếu `path` hoặc nội dung file trùng tool đã có thì cập nhật tool đó. `path` hỗ trợ biến môi trường `%ENV%`. |
-| `update_tool(id, name?, path?, args?, description?, tags?, notes?)` | Sửa các trường được truyền vào. Trường không truyền thì giữ nguyên. |
-| `unregister_tool(id)` | Bỏ tool khỏi danh sách. Không xoá file gốc và không xoá bản chép trong thư viện, nên vẫn khôi phục được từ sao lưu. |
-| `overview(path, category?, includeBlocked?)` | Bản đồ lệnh của một thư mục repo, **chỉ để xem**. Thư mục chưa đăng ký: quét ngay lúc gọi, mọi mục `blocked`, id `detected:…`. Thư mục đã là workspace: bản đồ của workspace đó kèm `workspaceId`. Phiên toàn máy không có `run`; muốn chạy thì thêm workspace rồi kết nối agent với workspace đó. |
-
-Quy tắc chọn kiểu lưu và chế độ đóng gói khi `register_tool` nằm trong [Dữ liệu và sao lưu](#dữ-liệu-và-sao-lưu).
-
-### Công cụ workspace (tên cũ, vẫn gọi được)
-
-| Tool | Làm gì |
-|---|---|
-| `list_setup` | Xem cấu hình chạy của workspace: tool và lệnh (action, biến thể, tham số), profile, workflow, lệnh riêng. |
-| `run_profile` | Chạy một profile đã đặt tên, đúng tham số đã lưu. `waitReady=true`: chờ cổng của profile nghe được rồi mới báo xong. |
-| `run_custom` | Chạy một lệnh riêng của workspace. Muốn chờ cổng thì truyền port và `waitReady=true`. |
-| `run_stack` | Chạy một workflow: các bước theo thứ tự (hoặc theo `needs` nếu workflow bật `graph`), mỗi bước chờ theo cấu hình của bước (cổng, thoát hoặc dòng log). |
-| `run_action` | Chạy một lệnh của tool trong workspace với tham số tuỳ ý, không cần profile. |
-| `run_status` | Trạng thái một lần chạy hoặc một tác vụ: running, done, failed, stopped, exitCode, cổng và vài dòng log gần nhất. |
-| `run_stop` | Dừng một lần chạy, hoặc một tác vụ do phiên MCP này khởi chạy. Tác vụ của phiên cũng dừng khi phiên kết thúc. |
-| `prepare_worktree` | Tạo worktree mới của workspace và đưa file local (không commit) vào đó. |
-| `create_*`, `update_*`, `delete_*` | Tạo, sửa, xoá profile, lệnh riêng và workflow. `delete_custom` từ chối nếu workflow còn dùng lệnh đó. |
-| `set_worktree` | Cấu hình file local đưa vào worktree và lệnh cài đặt (`files=[]` hoặc `command=""` để xoá). |
-
-> **Lưu ý bảo mật:** phạm vi, quyền chạy và duyệt đề xuất là rào chắn chống nhầm lẫn, không phải ranh giới bảo mật. Agent có quyền chạy shell vẫn có thể tự khởi chạy `Toolbox.exe --mcp` không kèm phạm vi, hoặc sửa file cấu hình của chính nó. Trong một workspace, agent có thể đăng ký, sửa, bỏ và chạy mọi tool đã gắn. `create_custom` cho agent lưu một dòng lệnh shell tuỳ ý vào workspace, và `run_custom` chạy dòng lệnh đó với quyền của bạn. Các rào thay thế là: mọi thay đổi đều được sao lưu và ghi nhật ký, và các app agent (Claude Code, Cursor, VS Code…) vẫn hỏi quyền trước mỗi lần gọi MCP tool theo cấu hình của bạn.
-
-## Dữ liệu và sao lưu
-
-Dữ liệu nằm ở `%APPDATA%\Toolbox\`:
-
-```
-tools.json                  # danh sách tool
-library\<id>\…              # bản chép của tool có store=copy; setup\ nếu có bộ cài
-backup\tools-<thời điểm>.json   # bản trước mỗi lần thay đổi danh sách, giữ 50 bản mới nhất
-changes.log                 # mỗi thay đổi một dòng: thời gian, nguồn (gui/mcp), thao tác, id, tên
-workspaces.json             # workspace: tool gắn vào, profile, lệnh riêng, workflow, cấu hình worktree, ghim
-agents.json                 # agent đã kết nối: tên, phạm vi, quyền chạy, lần cuối hoạt động
-proposals.json              # đề xuất sửa hoặc xoá tool dùng chung: chờ duyệt, đã duyệt, đã từ chối
-activity.jsonl              # nhật ký việc của agent, mỗi dòng một JSON, giữ dưới 2 MB
-runs\<taskId>.log           # log của tác vụ chạy ngầm, giữ tối đa 200 file mới nhất
-settings.json               # giao diện, thứ tự sắp xếp Thư viện, vị trí cửa sổ
-crash.log                   # lỗi không lường trước (kèm phiên bản và stack trace), gửi kèm khi báo lỗi
+```powershell
+git clone https://github.com/huetruong100802/ToolsManager.git
+cd ToolsManager
+dotnet build src/Toolbox/Toolbox.csproj -c Release     # -> src\Toolbox\bin\Release\net48\Toolbox.exe
+dotnet test tests/Toolbox.Tests/Toolbox.Tests.csproj    # 1122 test xUnit, dùng thư mục tạm
 ```
 
-`tools.json` sửa tay bằng Notepad hay PowerShell (lưu kèm BOM UTF-8) vẫn đọc được.
+- Cần .NET SDK (đã build và test với .NET SDK 10.0.401) và .NET Framework 4.8 targeting pack.
+- App **không dùng NuGet**: chỉ assembly có sẵn trong .NET Framework 4.8, nên kết quả vẫn là một file exe.
+- Phát hành: đẩy tag `v*` (ví dụ `git tag v1.0.0; git push origin v1.0.0`), workflow `.github/workflows/release.yml` sẽ test, build và tạo Release.
+- Chạy thử trên dữ liệu riêng: đặt `TOOLBOX_DATA=<thư mục>`, đừng trỏ vào `%APPDATA%\Toolbox` thật.
+- Kiến trúc, định dạng dữ liệu và cấu trúc mã nguồn: [docs/guide.md](docs/guide.md#kiến-trúc), thiết kế chi tiết ở [docs/design.md](docs/design.md).
 
-Đặt biến môi trường `TOOLBOX_DATA` để dùng thư mục khác thay cho `%APPDATA%\Toolbox` (chạy thử, chụp ảnh, bản di động) mà không đụng dữ liệu thật.
+### ToolBox Platform (preview)
 
-Ví dụ một mục trong `tools.json`:
-
-```json
-{
-  "id": "modbus-sim",
-  "name": "Modbus TCP Simulator",
-  "path": "C:\\Tools\\Modbus\\ModbusSimulator.exe",
-  "description": "Server Modbus TCP giả lập để test client PLC",
-  "tags": ["modbus", "plc", "testing"],
-  "pack": "folder",
-  "store": "link"
-}
-```
-
-| Trường | Ý nghĩa |
-|---|---|
-| `store` | `link` (mặc định): `path` trỏ tới chỗ gốc. `copy`: `path` trỏ tới bản chép trong thư viện, không mất khi file gốc bị di chuyển hay xoá. |
-| `fingerprint` | `<tên file>\|<dung lượng>\|<sha256>` của file chính. Dùng để nhận ra cùng một file khi đăng ký lại với đường dẫn khác, và để tìm lại file khi tool bị dời đi. Ghi khi agent đăng ký tool và khi thêm hoặc sửa đường dẫn trên GUI. |
-| `notes` | Ghi chú của agent: cách dùng, lưu ý, lý do đăng ký. |
-| `lastUsedAt`, `runCount` | Lần cuối chạy và số lần chạy qua MCP `run_tool`. |
-
-Khi agent đăng ký tool, Toolbox chọn `store` và `pack` theo quy tắc sau (ngưỡng nằm trong `Core/Library.cs`):
-
-1. **Có `setupPath`** (bộ cài đang có trên máy): chép bộ cài vào thư viện nếu không quá **500 MB**, đặt `pack=setup`, `store=link`.
-2. **`path` nằm trong `Program Files`** (hoặc `Program Files (x86)`): app đã cài, không chép. Đặt `pack=none`, `store=link`, và cảnh báo để agent tìm bộ cài.
-3. **Các trường hợp còn lại**: nếu thư mục chứa file không quá **50 MB** thì chép vào thư viện (`store=copy`). Lớn hơn thì giữ đường dẫn gốc (`store=link`).
-
-## Kiến trúc
-
-![Kiến trúc: GUI, tools.json, MCP server và agent](docs/images/architecture.svg)
-
-- **GUI** và **MCP server** là cùng một file `Toolbox.exe`. Chạy không kèm tham số thì mở cửa sổ, chạy với `--mcp` thì là server stdio.
-- Cả hai cùng đọc và ghi `tools.json`, và đều giữ khoá mutex `Global\ToolboxStore` khi ghi, nên hai bên không ghi file cùng lúc. Tuy vậy GUI còn giữ danh sách trong bộ nhớ, nên vẫn có thể ghi đè thay đổi của agent. Xem [Giới hạn đã biết](#giới-hạn-đã-biết).
-- Agent kết nối qua stdio và gọi các [công cụ MCP](#công-cụ-mcp). `run_tool` chạy tool bằng `Process`: với `wait=false` thì mở tool như khi bạn bấm ▶, với `wait=true` thì chạy ẩn và trả output.
-
-## Cấu trúc mã nguồn
-
-```
-src/Toolbox/                 # Toolbox.exe (WPF, net48)
-  Core/                      # ToolEntry, ToolStore, Packer, PackageImporter, Runner, ToolDefaults, ClaudeCode
-  Core/AgentTools.cs         # đăng ký, sửa, bỏ tool cho agent và quy tắc chọn store/pack
-  Core/Library.cs            # ngưỡng dung lượng, chép vào thư viện, fingerprint
-  Core/Workspaces/           # Workspace, WorkspaceStore, ToolCatalog, WorkspaceDetector, TaskHost, StackRunner, WorktreePreparer
-  Core/Workspaces/SourceReaders.cs, BuiltinReaders.cs  # đọc lệnh từ repo: script (glob), launchSettings, compose, tasks.json
-  Core/Workspaces/CommandCategory.cs, Readiness.cs     # nhóm việc của lệnh; lệnh có chạy được trên máy này không, kèm mã lý do
-  Ui/                        # Theme, Notifier, KeyRoute: phần dùng WPF, tách khỏi Core (ArchitectureTests giữ ranh giới)
-  Core/Agents/               # AgentStore, ProposalStore, ProposalApplier, ActivityLog
-  Core/DataDir.cs            # thư mục dữ liệu, đổi bằng TOOLBOX_DATA
-  Core/SingleInstance.cs     # một cửa sổ cho mỗi thư mục dữ liệu, chuyển file .toolbox cho bản đang chạy
-  Core/CrashLog.cs           # ghi lỗi không lường trước vào crash.log
-  ToolItem.cs, ShellIcon.cs  # dòng tool không đọc đĩa trên luồng giao diện; IconCache nạp icon ở nền
-  Assets/toolbox.ico         # icon của app, vẽ lại bằng tools/make-icon.ps1
-  Mcp/McpServer.cs           # JSON-RPC qua stdio
-  Mcp/McpServer.Setup.cs     # công cụ workspace cũ: run_profile, run_stack, prepare_worktree…
-  Mcp/McpServer.Agents.cs    # danh tính agent, quyền chạy, đề xuất, nhật ký
-  Mcp/McpServer.Generic.cs   # bộ 12 công cụ gom: overview (bản đồ lệnh, Core/Workspaces/CommandMap.cs), search, get, save, delete, attach, run, logs, propose
-  Mcp/SessionRuns.cs         # tác vụ do phiên MCP khởi chạy, dừng khi phiên kết thúc
-  Views/                     # LibraryView, WorkspaceView, OverviewView, TasksView, AgentsView…
-  *.xaml                     # MainWindow, ToolEditWindow, ImportWindow, AgentWindow, WorktreeSetupWindow…
-tests/Toolbox.Tests/         # xUnit, tham chiếu trực tiếp project Toolbox
-docs/
-  design.md                  # thiết kế chi tiết và tiến độ (tiếng Việt)
-  images/                    # ảnh minh hoạ cho README
-```
-
-Có một project duy nhất để build ra đúng một file exe, và test tham chiếu thẳng project đó. Chỉ dùng thư viện có sẵn trong .NET Framework 4.8 (`DataContractJsonSerializer`, `System.IO.Compression`, `Process`), nên không có DLL kèm theo.
+Thư mục [platform/](platform/README.md) chứa sản phẩm song song với app WPF: Control Plane (.NET) điều phối và Worker (Rust) chạy tiến trình thật, đang ở bản preview G1 trên một máy. G3 thêm workflow: một DAG có version, các bước độc lập chạy song song trên nhiều Worker, mỗi bước là một execution thật (`tbx wf run <id> --wait`, tab **Runs** trên dashboard; xem [docs/plan-platform-g3.md](docs/plan-platform-g3.md)). Hướng dẫn chạy và kiểm tra: [platform/README.md](platform/README.md). Trạng thái nghiệm thu: [docs/architecture/ACCEPTANCE_G1.md](docs/architecture/ACCEPTANCE_G1.md).
 
 ## Giới hạn đã biết
 
+Phần này liệt kê thẳng những gì **chỉ mới được kiểm bằng test tự động hoặc UI Automation và chưa ai tự bấm tay**, cùng các giới hạn thiết kế. Toolbox vẫn đang phát triển, hãy đọc trước khi dùng cho việc quan trọng.
+
+<details>
+<summary><b>Xem toàn bộ danh sách giới hạn</b></summary>
+
+- Bộ test (1122 test, chạy ngày 2026-12-01): một lần chạy toàn bộ có 1 test lỗi, `CapabilitiesTests.ActionsFor_LayLenhConTuBangKhaNang`, nhưng chạy riêng thì qua. Chưa tìm ra nguyên nhân (nghi phụ thuộc thứ tự hoặc môi trường máy).
+- Ảnh và clip demo trong README quay từ bản Release bằng UI Automation (chuột và bàn phím thật) trên dữ liệu mẫu, không phải từ một phiên dùng thật.
 - GUI và agent cùng ghi `tools.json` và `workspaces.json`: GUI trộn ba chiều (theo từng trường và từng mục) với bản đã đọc lần trước rồi mới ghi, nên không còn ghi đè thay đổi của agent. Với `tools.json`, khi hai bên cùng sửa một tool thì chỉ trường cả hai cùng đổi mới lấy bản của GUI. Trường danh sách như `tags` được tính là một giá trị, nên hai bên cùng sửa tag thì GUI thắng, tag không được gộp. Cơ chế này mới được kiểm bằng test tự động, chưa thử lâu dài với agent thật.
 - Cửa sổ **Worktree…** và việc tạo, sửa, xoá workspace, profile, lệnh riêng, workflow trên GUI mới được kiểm bằng test tự động, chưa thử tay đầy đủ trên màn hình.
 - GUI theo dõi `tools.json`, `workspaces.json`, `proposals.json` và `activity.jsonl` (debounce 300 ms) và tự cập nhật khi agent thay đổi. Thay đổi lớn cùng lúc có thể mất tới một giây mới hiện.
@@ -419,7 +219,11 @@ Có một project duy nhất để build ra đúng một file exe, và test tham
   - Profile hỏi giá trị lúc chạy được kiểm với giá trị tạm, nên tham số sai kiểu (ví dụ cổng) chỉ lộ ra khi chạy thật.
 - **Đợt sửa giao diện 2026-11-30** (nhánh `feature/run-tab-readiness`): tab **Chạy** nhóm lệnh theo việc (hoặc theo tool), mỗi lệnh bị chặn tự báo lý do và có nút sửa ngay trên dòng; ô Chưa sẵn sàng thu gọn còn một dòng. Thẻ workspace trên **Trang chủ** báo lệnh bị chặn giống vậy. **Thư viện** báo tool lệnh không có trên PATH và hiện lệnh hoặc tên file khi tool không có mô tả. **Tác vụ** và **Agent** có trạng thái trống kèm nút. Ba nút cài đặt ở thanh trái gom thành menu **Cài đặt**. **Cỡ chữ** phóng cả cửa sổ: tự động theo bề rộng (100% ở 1180, tối đa 140%), hoặc cố định 100–150% (Ctrl+= / Ctrl+- / Ctrl+0). Mới kiểm bằng test tự động và ảnh chụp `tools/shoot.ps1`; chưa ai bấm tay các nút mới (sửa trên dòng, Vẫn chạy, Theo tool, Chỉ lệnh chưa chạy được, menu Cài đặt). Menu chuột phải và tooltip không phóng theo cỡ chữ. Kiểm PATH chỉ theo PATH của chính Toolbox, nên lệnh có trong PATH của terminal khác vẫn có thể bị báo thiếu (vì vậy luôn có nút **Vẫn chạy**).
 - **Workflow v2** (`docs/plan-workflow-v2.md`, ADR-009): logic chạy, kiểm tra, MCP, chia sẻ gói có test tự động (xUnit, gồm các test chạy tiến trình thật). Form sửa workflow đã được mở bằng UI Automation trên GUI thật (dữ liệu tạm): hiện đủ các ô mới, bật tắt *Chạy theo phụ thuộc* giữ nguyên số bước, bấm Chạy rồi Dừng. Người dùng **chưa tự bấm thử**; chưa thử tay với workflow nhiều nhánh lớn, và chưa thử với agent thật. Giới hạn:
-  - Sơ đồ không vẽ được phụ thuộc: workflow bật `graph` chỉ sửa bằng form. Không có `dependsOn` ở mức profile.
+  - Sơ đồ chạy (ADR-010) chỉ để xem và chạy, không kéo thả, không nối dây: workflow bật `graph` vẫn sửa bằng form. Sơ đồ cũ (dấu +) vẫn không vẽ được phụ thuộc. Không có `dependsOn` ở mức profile.
+  - Sơ đồ chạy: dây nối hai bước cách xa nhau có thể đi phía sau nút ở cột giữa (bố cục không tránh giao cắt). Sửa trên sơ đồ bằng tick danh sách, chưa kéo dây hay kéo thả nút. Chưa có làn có tên. Quy tắc chỉ có bốn sự kiện (lỗi, chậm, log, thoát) và năm việc (dừng, dừng bước phụ thuộc, bật bước khác, ghi chú, nhờ agent); chưa có điều kiện kết hợp. Lần chạy nền chết khi đăng xuất hoặc khởi động lại máy, nhưng workflow bật "Chạy lại khi đăng nhập" (trong cửa sổ "Lần chạy nền…", mặc định tắt, ghi một mục `HKCU\...\Run`) được chạy lại từ đầu lúc đăng nhập (ADR-013, chưa thử với đăng xuất hay khởi động lại thật); mở lại Toolbox hiện lần chạy nền gần nhất trong 24 giờ, và nút "Lần chạy nền…" liệt kê các lần trước để xem lại hoặc dừng. Dòng thời gian chỉ cho lần chạy hiện tại, không lưu lịch sử.
+  - Quy tắc, chạy nền và nhờ agent: đã bấm bằng UI Automation trên GUI thật (quy tắc báo chậm ghi chú; chạy nền rồi đóng Toolbox, tiến trình nền vẫn chạy, mở lại thấy tiếp và dừng được; cửa sổ quy tắc kiểm lỗi tên rỗng). Nút "Nhờ agent phân tích log" đã bấm với `claude -p` thật; quy tắc "Nhờ agent" tự động đã chạy với `claude -p` thật, cả qua tiến trình nền lẫn từ GUI (kiểm bằng UI Automation, người dùng chưa tự bấm). Lần chạy nền không sống qua đăng xuất hoặc khởi động lại máy, chỉ gắn lại lần đang chạy hoặc lần gần nhất trong 24 giờ (các lần khác xem qua "Lần chạy nền…"), và chỉ một lần chạy nền đang chạy cho mỗi workflow.
+  - Sơ đồ chạy sửa, preset, đổi profile và dòng thời gian đã được bấm bằng UI Automation trên GUI thật (dữ liệu tạm); nút **Lưu preset…** (hộp nhập tên) chưa được tự động hoá, chỉ có test logic.
+  - Sơ đồ chạy đã được mở và bấm bằng UI Automation trên GUI thật (dữ liệu tạm): bố cục, trạng thái đang chạy, xong, lỗi, rê chuột xem trước, chạy tới một bước. Người dùng chưa tự bấm thử.
   - Không có chuyển giá trị bằng tên nhóm secret; `exports` chỉ truyền chuỗi thường qua `%TÊN%`, nên không dùng cho secret.
   - Không giám sát sau khi chạy xong: dịch vụ chết sau đó không kích hoạt gì. `onFail=stop` chỉ áp dụng lúc workflow kết thúc lỗi.
   - Bản cũ của Toolbox mở file `workspaces.json` có trường mới sẽ lặng lẽ bỏ qua và ghi mất khi lưu lại.
@@ -427,13 +231,15 @@ Có một project duy nhất để build ra đúng một file exe, và test tham
 
 Tiến độ chi tiết và các bước đã xong nằm ở [docs/design.md](docs/design.md#7-tiến-độ).
 
-## ToolBox Platform (preview)
+</details>
 
-Thư mục [platform/](platform/README.md) chứa sản phẩm song song với app WPF: Control Plane (.NET) điều phối và Worker (Rust) chạy tiến trình thật, đang ở bản preview G1 trên một máy. G3 thêm workflow: một DAG có version, các bước độc lập chạy song song trên nhiều Worker, mỗi bước là một execution thật (`tbx wf run <id> --wait`, tab **Runs** trên dashboard; xem [docs/plan-platform-g3.md](docs/plan-platform-g3.md)). Hướng dẫn chạy và kiểm tra: [platform/README.md](platform/README.md). Trạng thái nghiệm thu: [docs/architecture/ACCEPTANCE_G1.md](docs/architecture/ACCEPTANCE_G1.md).
+Tiến độ chi tiết và các bước đã xong nằm ở [docs/design.md](docs/design.md#7-tiến-độ).
 
-## Tài liệu liên quan
+## Tài liệu
 
+- [Hướng dẫn sử dụng](docs/guide.md): tính năng, cách dùng, kết nối agent, dữ liệu và sao lưu, kiến trúc.
 - [docs/design.md](docs/design.md): thiết kế, định dạng dữ liệu, quy tắc đăng ký và tiến độ.
+- [docs/architecture/ADR](docs/architecture/ADR): các quyết định thiết kế (workflow v2 là ADR-009 đến ADR-013).
 
 ## Giấy phép
 

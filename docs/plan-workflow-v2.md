@@ -92,3 +92,43 @@ Nghiệm thu:
 Kiểm tay: dùng UI Automation trên Toolbox.exe thật với dữ liệu tạm (`TOOLBOX_DATA`): mở form sửa, thấy đủ ô mới (Khi workflow lỗi, Chạy theo phụ thuộc, Dòng log chứa, Hạn chờ, Xuất biến, Chạy sau bước), bật tắt `graph` không đổi số bước, bấm Chạy hiện trạng thái từng bước, bấm Dừng. Trong lần thử đó bước API "chờ dòng log" bị dừng thì ghi "tác vụ đã thoát mà chưa xuất API_URL" (đã sửa thành báo "bị dừng"). Người dùng chưa tự bấm thử.
 
 Ghi chú cho 1D (`.toolbox/workspace.json`, ADR-008): khi làm phải mang đủ `graph`, `onFail` và các trường bước mới (`waitLog`, `timeout`, `id`, `needs`, `exports`); `StackStep.Clone()` là chỗ chép.
+
+## Giai đoạn giao diện U1–U2 (ADR-010, 2026-11-30)
+
+Sau W1–W4, phần giao diện theo artifact "Workflow theo chặng" được làm một phần. Thiết kế ở `docs/architecture/ADR/ADR-010-workflow-graph-ui.md`.
+
+| Giai đoạn | Nội dung | Trạng thái |
+|---|---|---|
+| U1 | `StackGraphLayout` (bố cục cột/làn, có test), `StackGraphWindow` (canvas WPF, trạng thái sống 500 ms, panel chi tiết, mở log), nút **Sơ đồ** trên thẻ workflow | Xong; test bố cục tự động, đã mở và bấm bằng UI Automation |
+| U2 | `StackRunner.StartTo`, `StepStatus.Skipped`, "Chạy tới bước này" kèm xem trước khi rê chuột, MCP `run to` | Xong; test chạy tiến trình thật và qua MCP |
+
+Chưa làm (cần ADR riêng): sửa trực tiếp trên sơ đồ (nối dây, panel thay form), đổi profile theo bước và preset, quy tắc "Khi… thì…" kèm agent, timeline nhiều giờ, lần chạy sống qua lúc đóng app. Dây nối hai bước cách xa nhau có thể đi sau nút ở cột giữa. Người dùng chưa tự bấm thử sơ đồ.
+
+## Giai đoạn U3–U6 (ADR-011, 2026-11-30)
+
+| Giai đoạn | Nội dung | Trạng thái |
+|---|---|---|
+| U3 | Sửa trên sơ đồ (`StackGraphEditor`, panel sửa, Lưu/Huỷ), `StackDef.Clone` | Xong; test logic, đã bấm bằng UI Automation (đổi phụ thuộc, thêm bước, lưu, đọc lại file) |
+| U4 | `StackDef.Presets`, `StartWith`/`StartPreset`, chọn profile theo bước, chọn và xoá preset, MCP `run preset` và `save presets`, chia sẻ gói | Xong; test chạy tiến trình thật và MCP; đã bấm chạy preset và đổi profile bằng UI Automation |
+| U5 | `StackStep.Retry`/`RetryDelaySec`, `WithRetry` trong bộ chạy, ô trên panel sửa | Xong; test chạy thật (lỗi lần đầu rồi thành công, hết lượt, không khai báo, người dùng dừng) |
+| U6 | `StackTimeline`, nút Dòng thời gian, `StepProgress.StartedAt/FinishedAt` | Xong; test tính toán và ghi giờ, đã xem bằng UI Automation |
+
+Phần còn lại làm ở U7–U9 bên dưới.
+
+## Giai đoạn U7–U9 (ADR-012, 2026-11-30)
+
+| Giai đoạn | Nội dung | Trạng thái |
+|---|---|---|
+| U7 | `StackDef.Rules`, `RuleWatcher`, `StackRun.Notes`, cửa sổ Quy tắc, MCP `rules` (không đặt được `do=agent`), gói chia sẻ bỏ quy tắc agent | Xong; test chạy tiến trình thật (log→dừng, lỗi→agent giả, chậm→ghi chú) và MCP; đã bấm bằng UI Automation |
+| U8 | `LogAnalysis` (lời nhắc coi log là dữ liệu), nút Nhờ agent phân tích log, xác nhận mỗi lần | Xong phần dựng lời nhắc và gọi hàm (test với hàm giả); chưa thử với `claude -p` thật, chưa bấm nút |
+| U9 | `Toolbox.exe --run-stack`, `DetachedRuns`, `HeadlessRunner`, `DetachedMirror`, nút Chạy nền, gắn lại khi mở app, dừng bằng file | Xong; test gồm bật Toolbox.exe thật; đã đóng app lúc đang chạy nền, mở lại thấy tiếp và dừng được bằng UI Automation |
+
+Bổ sung cùng đợt: sự kiện `exited` và việc `stopdeps` (tự dừng bước phụ thuộc khi dịch vụ gốc chết), `StepStatus.Stopped` (hết kẹt "đang chạy" sau khi dừng), sửa `AgentRunner.Resolve` chọn nhầm script sh của npm, đã gọi `claude -p` thật qua nút trên GUI.
+
+Bổ sung tiếp: việc `run` (bật bước khác từ quy tắc), hiện lại kết quả lần chạy nền gần nhất trong 24 giờ khi mở Toolbox, tiến trình nền chờ agent xong mới thoát (`HasPendingWork`); quy tắc `agent` đã chạy với `claude -p` thật.
+
+Thêm cửa sổ "Lần chạy nền…" (danh sách tối đa 30 lần, xem kết quả hoặc dừng).
+
+U13: chạy lại lần chạy nền bị ngắt sau khi đăng nhập Windows (ADR-013, opt-in theo workflow, mục `HKCU\...\Run`; Task Scheduler không dùng được vì đòi quyền quản trị).
+
+Chưa làm: chạy song song nhiều lần nền của cùng workflow; thử với đăng xuất/khởi động lại máy thật. Người dùng chưa tự bấm thử.

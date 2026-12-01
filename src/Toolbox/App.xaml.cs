@@ -16,6 +16,11 @@ namespace Toolbox
         {
             base.OnStartup(e);
 
+            // --data-dir <thư mục>: dùng thư mục dữ liệu này (giống đặt TOOLBOX_DATA); mục khởi động "chạy lại sau khi đăng nhập" của thư mục tuỳ chỉnh dùng nó.
+            var dataDir = ValueOf(e.Args, AutoResume.DataDirFlag);
+            if (!string.IsNullOrWhiteSpace(dataDir))
+                Environment.SetEnvironmentVariable(DataDir.EnvironmentVariable, dataDir);
+
             // Toolbox.exe --mcp: chạy MCP server qua stdio cho agent, không mở cửa sổ.
             if (e.Args.Contains("--mcp", StringComparer.OrdinalIgnoreCase))
             {
@@ -28,6 +33,34 @@ namespace Toolbox
                 var agent = workspaceId != null || agentId != null ? AgentContext.Default(agentId) : null;
                 new McpServer(() => ToolStore.Load(ToolStore.DefaultPath), workspaceId, () => WorkspaceStore.Load(WorkspaceStore.DefaultPath), agent: agent)
                     .Run(input, output);
+                Environment.Exit(0);
+            }
+
+            // Toolbox.exe --run-stack ...: lần chạy nền tách khỏi cửa sổ (ADR-012 D3), sống tiếp khi cửa sổ đóng.
+            if (e.Args.Contains("--run-stack", StringComparer.OrdinalIgnoreCase))
+            {
+                var request = DetachedRuns.ParseArguments(e.Args, out var problem);
+                if (request == null)
+                {
+                    Console.Error.WriteLine(problem);
+                    Environment.Exit(2);
+                }
+                Environment.Exit(HeadlessRunner.Run(request, WorkspaceStore.DefaultPath, TaskHost.DefaultRunsDir, TimeSpan.FromMilliseconds(500)));
+            }
+
+            // Toolbox.exe --resume-runs: chạy ở lúc đăng nhập (giá trị Run của người dùng), chạy lại lần chạy nền bị ngắt của workflow đã bật cờ (ADR-013).
+            if (e.Args.Contains(AutoResume.Flag, StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
+                    AutoResume.Resume(WorkspaceStore.DefaultPath, TaskHost.DefaultRunsDir, exe);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException)
+                {
+                    Console.Error.WriteLine(ex.Message);
+                    Environment.Exit(1);
+                }
                 Environment.Exit(0);
             }
 
@@ -47,6 +80,7 @@ namespace Toolbox
                 Environment.Exit(0);
 
             Theme.Initialize(Theme.Parse(Settings.Load().Theme));
+            SyncAutoResume();
             var window = new MainWindow(fileToOpen);
             _instance?.Listen(message => Dispatcher.BeginInvoke(new Action(() =>
             {
@@ -59,6 +93,20 @@ namespace Toolbox
         }
 
         private SingleInstance _instance;
+
+        /// <summary>Đồng bộ mục khởi động "chạy lại sau khi đăng nhập" với các workflow đang bật cờ (đăng ký khi còn, gỡ khi hết, cập nhật đường dẫn exe).</summary>
+        internal static void SyncAutoResume()
+        {
+            try
+            {
+                var exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
+                AutoResume.Sync(WorkspaceStore.Load(WorkspaceStore.DefaultPath).Workspaces, exe);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is InvalidOperationException)
+            {
+                // Không đăng ký được (ví dụ chính sách chặn ghi khoá Run): bỏ qua, workflow vẫn chạy bình thường.
+            }
+        }
 
         // ---- Lỗi không lường trước ----
 
@@ -120,6 +168,7 @@ namespace Toolbox
                 try
                 {
                     installer.Uninstall();
+                    AutoResume.Unregister();
                     installer.ScheduleRemoveFiles();
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException)

@@ -51,7 +51,9 @@ namespace Toolbox.Mcp
                         ("action", "string", "Profile: hậu tố (id lệnh); bỏ trống = chạy lệnh gốc của tool."), ("variant", "string", "Profile: id biến thể."), ("vals", "object", "Profile: tham số theo key."),
                         ("pairs", "array", "Profile: Tham số dạng cặp theo thứ tự: [{\"key\":\"--project\",\"value\":\"A.csproj\"},{\"key\":\"--dry-run\"},{\"key\":\"\",\"value\":\"all\"},{\"key\":\"--name\",\"ask\":true}]. key rỗng = đối số vị trí; value rỗng = công tắc; key lặp được; key \"--\" tách tham số của app; ask=true: hỏi giá trị lúc chạy."),
                         ("variableGroup", "string", VariableGroupLinkDoc),
-                        ("steps", "array", "Bộ chạy: các bước (kind, action, variant, profile, wait, port, group, waitLog, timeout). wait: none|port|exit|log; log chờ dòng output chứa waitLog (không phân biệt hoa thường); timeout là hạn chờ (giây). group > 0: các bước liền nhau cùng số chạy song song; bước sau nhóm chờ mọi bước trong nhóm đạt wait. Chạy theo phụ thuộc: id (a-z, 0-9, _, -) và needs (mảng id các bước đứng trước), kèm graph=true ở bộ chạy; không dùng cùng group. exports: mảng tên biến mà lệnh của bước in ra bằng dòng ::toolbox-set-env::TÊN=GIÁ_TRỊ để các bước sau nhận làm biến môi trường (giá trị không chứa & | < > ^ \" %; không dùng cho secret)."),
+                        ("steps", "array", "Bộ chạy: các bước (kind, action, variant, profile, wait, port, group, waitLog, timeout). wait: none|port|exit|log; log chờ dòng output chứa waitLog (không phân biệt hoa thường); timeout là hạn chờ (giây). group > 0: các bước liền nhau cùng số chạy song song; bước sau nhóm chờ mọi bước trong nhóm đạt wait. Chạy theo phụ thuộc: id (a-z, 0-9, _, -) và needs (mảng id các bước đứng trước), kèm graph=true ở bộ chạy; không dùng cùng group. exports: mảng tên biến mà lệnh của bước in ra bằng dòng ::toolbox-set-env::TÊN=GIÁ_TRỊ để các bước sau nhận làm biến môi trường (giá trị không chứa & | < > ^ \" %; không dùng cho secret). retry (0–5) và retryDelay (giây): thử lại bước khi lỗi, dừng tác vụ cũ của bước rồi bật lại."),
+                        ("presets", "array", PresetsDoc + " Bỏ trống khi sửa: giữ nguyên; mảng rỗng: xoá hết."),
+                        ("rules", "array", RulesDoc + " Bỏ trống khi sửa: giữ nguyên."),
                         ("graph", "boolean", "Bộ chạy: chạy theo phụ thuộc (needs); bỏ trống khi sửa là giữ nguyên."),
                         ("onFail", "string", "Bộ chạy: keep (mặc định, giữ tác vụ đã bật để xem log) hoặc stop (khi lỗi thì dừng các tác vụ do lần chạy này bật)."),
                         ("commandLine", "string", "Lệnh riêng: dòng lệnh."), ("cwd", "string", "Thư mục chạy, tương đối so với workspace."), ("window", "boolean", "Lệnh riêng: chạy trong cửa sổ riêng."),
@@ -68,7 +70,8 @@ namespace Toolbox.Mcp
                         ("args", "string", "Tool thư viện: tham số thay cho mặc định."), ("kind", "string", "Action: loại tool."), ("action", "string", "Action: id lệnh."),
                         ("variant", "string", "Action: id biến thể."), ("vals", "object", "Action: tham số theo key."),
                         ("answers", "array", "Profile: giá trị cho các tham số hỏi lúc chạy (ask), theo thứ tự."),
-                        ("variableGroup", "string", "Custom, action: " + VariableGroupRunDoc)), "type"),
+                        ("variableGroup", "string", "Custom, action: " + VariableGroupRunDoc),
+                        ("to", "array", "Stack: " + RunToDoc), ("preset", "string", "Stack: " + RunPresetDoc)), "type"),
                 Tool("logs", $"Xem log gần nhất của một lần chạy hoặc tác vụ do phiên này khởi chạy. Mặc định {DefaultLogLines} dòng.",
                     Props(("id", "string", "Id lần chạy hoặc tác vụ."), ("tail", "integer", $"Số dòng. Tối đa {MaxTailLines}.")), "id"),
                 Tool("propose", "Đề xuất sửa hoặc xoá một tool dùng chung trong thư viện. Không có hiệu lực cho tới khi người dùng duyệt trong Toolbox.",
@@ -400,6 +403,8 @@ namespace Toolbox.Mcp
                         view = new Dictionary<string, object>
                         {
                             ["id"] = s.Id, ["label"] = s.Label, ["graph"] = StackPlan.IsGraph(s), ["onFail"] = s.OnFail ?? OnFailKind.Keep,
+                            ["presets"] = PresetsView(s),
+                            ["rules"] = RulesView(s),
                             ["steps"] = s.Steps.Select(t =>
                             {
                                 var step = new Dictionary<string, object>
@@ -416,6 +421,10 @@ namespace Toolbox.Mcp
                                     step["needs"] = t.Needs.ToArray();
                                 if (t.Exports != null && t.Exports.Count > 0)
                                     step["exports"] = t.Exports.ToArray();
+                                if (t.Retry > 0)
+                                    step["retry"] = t.Retry;
+                                if (t.RetryDelaySec > 0)
+                                    step["retryDelay"] = t.RetryDelaySec;
                                 return (object)step;
                             }).ToArray(),
                         };
