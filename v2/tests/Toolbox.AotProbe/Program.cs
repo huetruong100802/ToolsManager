@@ -187,6 +187,33 @@ switch (args[0])
         Console.WriteLine(fails.Count == 0 ? "flow ok" : "flow sai: " + string.Join(", ", fails));
         return fails.Count == 0 ? 0 : 1;
     }
+    case "agents":
+    {
+        var fails = new List<string>();
+        void Expect(bool ok, string what) { if (!ok) fails.Add(what); }
+        var tmp = Directory.CreateTempSubdirectory("tbx-aot-agents-").FullName;
+        try
+        {
+            using var conn = Schema.OpenAndMigrate(Path.Combine(tmp, "a.db"));
+            var agents = new Toolbox.Core.Agents.AgentStore(conn);
+            var a = agents.Add("claude-code", tmp, Toolbox.Core.Agents.AgentMode.Ask);
+            Expect(agents.Find("CLAUDE-CODE")?.ProjectPath == Path.GetFullPath(tmp), "agent + phạm vi");
+            var args1 = new Dictionary<string, string?> { ["task"] = "build" };
+            Expect(Toolbox.Core.Agents.RunApprovals.Check(conn, a, "run_task", args1, tmp) is not null, "hỏi trước");
+            var p = new Toolbox.Core.Agents.ProposalStore(conn).Pending().Single();
+            Toolbox.Core.Agents.RunApprovals.Decide(conn, p.Id, approve: true);
+            Expect(Toolbox.Core.Agents.RunApprovals.Check(conn, a, "run_task", args1, tmp) is null, "duyệt một lần");
+            Expect(Toolbox.Core.Agents.RunApprovals.Check(conn, a, "run_task", args1, tmp) is not null, "duyệt đã dùng");
+            Expect(new Toolbox.Core.Agents.ActivityLog(conn).Read().Any(e => e.Action == "approve"), "nhật ký");
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(tmp, true); } catch (IOException) { }
+        }
+        Console.WriteLine(fails.Count == 0 ? "agents ok" : "agents sai: " + string.Join(", ", fails));
+        return fails.Count == 0 ? 0 : 1;
+    }
     default:
         Console.Error.WriteLine("lệnh lạ: " + args[0]);
         return 2;

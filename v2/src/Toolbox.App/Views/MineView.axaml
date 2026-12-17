@@ -151,6 +151,28 @@
                       Body="Cài MCP server từ Khám phá. Server bạn tự thêm vào Claude Code, Codex, Cursor… sẽ hiện ở đây để nhận quản lý." />
 
         <TextBlock Classes="group" Text="Cần chú ý" IsVisible="{Binding HasAttention}" />
+        <ItemsControl x:Name="ProposalList" ItemsSource="{Binding Proposals}" IsVisible="{Binding HasProposals}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ProposalItemViewModel">
+              <Border Classes="surface" Margin="0,0,0,8" Padding="16,12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="3">
+                    <TextBlock Classes="title" Text="{Binding Title}" />
+                    <SelectableTextBlock Classes="mono" Text="{Binding Proposal.Target}" IsVisible="{Binding IsRun}" TextWrapping="Wrap" />
+                    <TextBlock Classes="sub" Text="{Binding Reason}" IsVisible="{Binding HasReason}" TextWrapping="Wrap" />
+                    <TextBlock Classes="meta" Text="{Binding Meta}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
+                    <Button Classes="ghost" Content="Từ chối" Command="{Binding RejectCommand}" />
+                    <Button Classes="ghost" Content="Luôn cho lệnh này" Command="{Binding AlwaysCommand}" IsVisible="{Binding IsRun}"
+                            ToolTip.Tip="Lần sau agent chạy đúng lệnh này không cần hỏi; quên ở Cài đặt › Agent" />
+                    <Button Content="{Binding ApproveText}" Command="{Binding ApproveCommand}" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
         <ItemsControl ItemsSource="{Binding Attention}" IsVisible="{Binding HasAttention}" />
         <TextBlock Classes="group" Text="Đang dùng" IsVisible="{Binding HasInUse}" />
         <ItemsControl ItemsSource="{Binding InUse}" IsVisible="{Binding HasInUse}" />

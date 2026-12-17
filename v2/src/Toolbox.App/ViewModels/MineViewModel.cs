@@ -191,6 +191,33 @@ public sealed partial class BundleViewModel(MineViewModel mine, Bundle b, IReadO
 }
 
 /// <summary>
+/// Một đề xuất agent đang chờ (T-501, R-52), hiện ở nhóm Cần chú ý. Duyệt đề xuất cài không cài ngay: mở thẻ ở Khám phá để
+/// người dùng xem lệnh, biến, client rồi bấm Cài &amp; Nối (§4.3: InstallPlan luôn hiện trước khi áp). Duyệt đề xuất chạy thì agent
+/// gọi lại đúng lệnh đó để chạy (một lần, hoặc luôn).
+/// </summary>
+public sealed partial class ProposalItemViewModel(MineViewModel owner, Toolbox.Core.Agents.Proposal proposal) : ObservableObject
+{
+    public Toolbox.Core.Agents.Proposal Proposal { get; } = proposal;
+    public bool IsRun => Proposal.Kind == Toolbox.Core.Agents.ProposalKind.Run;
+    public string Title => IsRun ? $"{Proposal.AgentName} xin chạy lệnh" : $"{Proposal.AgentName} đề xuất cài {Proposal.Target}";
+    public string Detail => IsRun ? Proposal.Target : Proposal.Reason ?? "";
+    /// <summary>Lý do agent tự ghi (đề xuất cài); chữ thường, không mono (font mono thiếu dấu tiếng Việt).</summary>
+    public string Reason => IsRun ? "" : Proposal.Reason ?? "";
+    public bool HasReason => Reason.Length > 0;
+    public string Meta => (Proposal.ProjectPath is { } p ? "Dự án " + p + " · " : "") + Proposal.CreatedAt.ToLocalTime().ToString("dd/MM HH:mm");
+    public string ApproveText => IsRun ? "Cho chạy một lần" : "Xem để cài";
+
+    [RelayCommand]
+    private Task ApproveAsync() => owner.DecideAsync(this, approve: true, always: false);
+
+    [RelayCommand]
+    private Task AlwaysAsync() => owner.DecideAsync(this, approve: true, always: true);
+
+    [RelayCommand]
+    private Task RejectAsync() => owner.DecideAsync(this, approve: false, always: false);
+}
+
+/// <summary>
 /// Lăng kính Của tôi (§5.2): mọi thứ đã cài và đã phát hiện, nhóm Cần chú ý → Đang dùng → Chưa quản lý; chip client để lọc;
 /// hàng bộ công cụ ngang (R-30).
 /// </summary>
@@ -201,6 +228,8 @@ public sealed partial class MineViewModel : ObservableObject
     internal MainViewModel Main { get; }
 
     public ObservableCollection<InstalledCardViewModel> Attention { get; } = [];
+    public ObservableCollection<ProposalItemViewModel> Proposals { get; } = [];
+    public bool HasProposals => Proposals.Count > 0;
     public ObservableCollection<InstalledCardViewModel> InUse { get; } = [];
     public ObservableCollection<UnmanagedViewModel> Unmanaged { get; } = [];
     public ObservableCollection<BundleViewModel> Bundles { get; } = [];
@@ -221,8 +250,8 @@ public sealed partial class MineViewModel : ObservableObject
     [ObservableProperty]
     private string? _error;
 
-    public bool IsEmpty => Loaded && _all.Count == 0 && _allUnmanaged.Count == 0;
-    public bool HasAttention => Attention.Count > 0;
+    public bool IsEmpty => Loaded && _all.Count == 0 && _allUnmanaged.Count == 0 && Proposals.Count == 0;
+    public bool HasAttention => Attention.Count > 0 || Proposals.Count > 0;
     public bool HasInUse => InUse.Count > 0;
     public bool HasUnmanaged => Unmanaged.Count > 0;
     public string FilterClient => ClientChips.FirstOrDefault(c => c.IsChecked)?.Key ?? "";
@@ -242,8 +271,13 @@ public sealed partial class MineViewModel : ObservableObject
             var unmanaged = Discovery.FindUnmanaged(services.Adapters, rows, projectDir);
             var titles = items.ToDictionary(i => i.Id, i => CatalogTitle(conn, i.Name));
             var clients = services.Adapters.Values.Where(a => a.Detect().Installed).Select(a => (a.Id, a.DisplayName)).ToList();
-            return (items, drift, health, bundles, unmanaged, clients, titles);
+            var proposals = new Toolbox.Core.Agents.ProposalStore(conn).Pending();
+            return (items, drift, health, bundles, unmanaged, clients, titles, proposals);
         });
+
+        Proposals.Clear();
+        foreach (var p in data.proposals) Proposals.Add(new ProposalItemViewModel(this, p));
+        OnPropertyChanged(nameof(HasProposals));
 
         Bundles.Clear();
         foreach (var b in data.bundles)
@@ -290,6 +324,19 @@ public sealed partial class MineViewModel : ObservableObject
         OnPropertyChanged(nameof(HasAttention));
         OnPropertyChanged(nameof(HasInUse));
         OnPropertyChanged(nameof(HasUnmanaged));
+    }
+
+    /// <summary>Người dùng quyết định đề xuất (chỉ giao diện; agent không duyệt được). Duyệt đề xuất cài thì mở Khám phá để cài.</summary>
+    internal async Task DecideAsync(ProposalItemViewModel item, bool approve, bool always)
+    {
+        try { await Main.Services.Db(conn => Toolbox.Core.Agents.RunApprovals.Decide(conn, item.Proposal.Id, approve, always)); }
+        catch (InvalidOperationException) { /* đã được xử lý ở nơi khác: chỉ làm mới */ }
+        await RefreshAsync();
+        if (approve && !item.IsRun)
+        {
+            Main.Lens = Lens.Discover;
+            Main.Query = item.Proposal.Target;
+        }
     }
 
     [RelayCommand]

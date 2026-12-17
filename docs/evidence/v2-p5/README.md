@@ -1,0 +1,10 @@
+# Bằng chứng P5 (v2)
+
+Ảnh chụp headless (Avalonia.Headless, `ScreenshotTests`), dữ liệu giả trong thư mục tạm. **Chưa bấm tay.**
+
+| Ảnh | Việc | Nội dung |
+|---|---|---|
+| `cua-toi-de-xuat-{light,dark}.png` | T-501 | Của tôi › Cần chú ý: `claude-code` (phạm vi dự án, chế độ hỏi) xin chạy `run_task test` với ba nút Từ chối / Luôn cho lệnh này / Cho chạy một lần; `codex` đề xuất cài một MCP server kèm lý do, nút "Xem để cài" (mở Khám phá, không cài) |
+| `cai-dat-{light,dark}.png` | T-501 | Cài đặt › Agent: hai agent (dự án / toàn máy, đang kết nối / chưa), chế độ chạy đổi tại chỗ, ô thêm agent với phạm vi mặc định là dự án đang mở |
+
+Luồng trên giao diện kiểm bằng `FlowTests.Agent_quan_ly_o_cai_dat_va_duyet_de_xuat_o_cua_toi`; quy tắc duyệt ở `AgentGovernanceTests`. Đề xuất trong ảnh được tạo thẳng bằng Core vì MCP server (T-502) chưa có.

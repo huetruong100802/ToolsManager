@@ -9,6 +9,41 @@
     <StackPanel Spacing="10" Margin="0,0,4,16" MaxWidth="900" HorizontalAlignment="Left">
       <TextBlock Classes="heading" Text="Cài đặt" />
 
+      <TextBlock Classes="group" Text="Agent" Margin="0,8,0,0" />
+      <Border Classes="surface" Padding="16,12">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="sub" TextWrapping="Wrap"
+                     Text="Mỗi agent (Claude Code, Codex…) gọi Toolbox bằng một tên. Agent chỉ chạy task theo chế độ bạn chọn và chỉ đề xuất cài; bạn duyệt ở Của tôi › Cần chú ý." />
+          <ItemsControl x:Name="AgentList" ItemsSource="{Binding Agents}" IsVisible="{Binding HasAgents}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:AgentRowViewModel">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,8">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Name}" />
+                    <TextBlock Classes="meta" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
+                    <Button Classes="ghost" Content="{Binding ForgetText}" Command="{Binding ForgetCommand}" IsVisible="{Binding HasAllowed}"
+                            HorizontalAlignment="Left" Padding="0,2" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding Modes}"
+                            SelectedItem="{Binding Mode}" MinWidth="200" VerticalAlignment="Top" />
+                  <Button Grid.Column="2" Classes="ghost" Content="Gỡ" Command="{Binding RemoveCommand}" VerticalAlignment="Top" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBox x:Name="NewAgentBox" Text="{Binding NewAgentName}" PlaceholderText="Tên agent, ví dụ claude-code" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding AgentModes}" SelectedItem="{Binding NewAgentMode}" MinWidth="200" />
+            <Button Grid.Column="2" Content="Thêm agent" Command="{Binding AddAgentCommand}" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <RadioButton GroupName="agentScope" Content="Toàn máy" IsChecked="{Binding !NewAgentProjectScope}" />
+            <RadioButton GroupName="agentScope" Content="{Binding ProjectScopeText}" IsChecked="{Binding NewAgentProjectScope}" IsEnabled="{Binding CanScopeProject}" />
+          </StackPanel>
+          <TextBlock Classes="bad" Text="{Binding AgentError}" TextWrapping="Wrap" IsVisible="{Binding AgentError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+      </Border>
+
       <TextBlock Classes="group" Text="Nguồn catalog" Margin="0,8,0,0" />
       <Border Classes="surface" Padding="16,12">
         <StackPanel Spacing="10">

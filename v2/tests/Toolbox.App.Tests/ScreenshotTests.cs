@@ -139,6 +139,22 @@ public sealed class ScreenshotTests
             Shot(h, $"du-an-lan-chay-{theme}");
             h.Vm.Services.Launcher = null;
 
+            // T-501: hai agent (một dự án, một toàn máy), một đề xuất chạy và một đề xuất cài đang chờ.
+            Harness.Wait(h.Vm.Services.Db(conn =>
+            {
+                var agents = new Toolbox.Core.Agents.AgentStore(conn);
+                var claude = agents.Add("claude-code", svc, Toolbox.Core.Agents.AgentMode.Ask);
+                agents.Touch(claude.Id, "claude-code", "2.1.0");
+                var codex = agents.Add("codex", null, Toolbox.Core.Agents.AgentMode.Auto);
+                Toolbox.Core.Agents.RunApprovals.Check(conn, claude, "run_task", new Dictionary<string, string?> { ["project"] = svc, ["task"] = "test" }, svc);
+                new Toolbox.Core.Agents.ProposalStore(conn).Add(codex, Toolbox.Core.Agents.ProposalKind.Install, "io.github.brave/brave-search-mcp-server",
+                    reason: "Cần tìm web để đọc tài liệu API mới.");
+                return 0;
+            }));
+            h.Vm.Lens = Lens.Mine;
+            Harness.Wait(h.Vm.Mine.RefreshAsync());
+            Shot(h, $"cua-toi-de-xuat-{theme}");
+
             h.Vm.Lens = Lens.Settings;
             Harness.Wait(h.Vm.Settings.RefreshAsync());
             Shot(h, $"cai-dat-{theme}");

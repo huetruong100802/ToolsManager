@@ -90,6 +90,14 @@ public sealed class Harness : IDisposable
         t.GetAwaiter().GetResult();
     }
 
+    /// <summary>Như <see cref="Wait(Task, int, int, string)"/>, trả kết quả.</summary>
+    public static T Wait<T>(Task<T> t, int ms = 15000, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0,
+        [System.Runtime.CompilerServices.CallerFilePath] string file = "")
+    {
+        Until(() => t.IsCompleted, ms, line, file);
+        return t.GetAwaiter().GetResult();
+    }
+
     public void Init() => Wait(Vm.InitializeAsync());
 
     public void Dispose()

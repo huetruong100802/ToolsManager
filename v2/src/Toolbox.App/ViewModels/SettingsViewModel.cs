@@ -71,6 +71,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         foreach (var c in clients) Clients.Add(c);
         Runtimes.Clear();
         foreach (var r in runtimes) Runtimes.Add(r);
+        await RefreshAgentsAsync();
     }
 
     [RelayCommand]
@@ -110,4 +111,124 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [RelayCommand]
     private Task OpenDataDirAsync() => _main.Host.OpenAsync(DataDir);
+}
+
+/// <summary>
+/// Một agent trong Cài đặt (T-501, R-52): phạm vi, chế độ chạy, lần cuối kết nối, lệnh đã "luôn cho". Chỉ giao diện đổi được
+/// các thứ này; agent không tự cấp quyền.
+/// </summary>
+public sealed partial class AgentRowViewModel : ObservableObject
+{
+    private readonly SettingsViewModel _owner;
+    private bool _loading = true;
+
+    internal AgentRowViewModel(SettingsViewModel owner, Toolbox.Core.Agents.AgentRecord agent, int allowed)
+    {
+        _owner = owner;
+        Agent = agent;
+        Allowed = allowed;
+        Mode = SettingsViewModel.ModeNames[(int)agent.Mode];
+        _loading = false;
+    }
+
+    public Toolbox.Core.Agents.AgentRecord Agent { get; }
+    public IReadOnlyList<string> Modes => SettingsViewModel.ModeNames;
+    public string Name => Agent.Name;
+    public int Allowed { get; }
+    public bool HasAllowed => Allowed > 0;
+    public string ForgetText => $"Quên {Allowed} lệnh đã cho luôn";
+
+    public string Meta
+    {
+        get
+        {
+            var scope = Agent.IsGlobal ? "Toàn máy" : "Dự án " + Agent.ProjectPath;
+            var seen = Agent.LastSeenAt is { } t
+                ? (Toolbox.Core.Agents.AgentPresence.IsConnected(Agent, DateTime.UtcNow) ? "đang kết nối" : "lần cuối " + t.ToLocalTime().ToString("dd/MM HH:mm"))
+                : "chưa kết nối";
+            var client = Agent.ClientName is { } c ? $" · {c} {Agent.ClientVersion}".TrimEnd() : "";
+            return $"{scope} · {seen}{client}";
+        }
+    }
+
+    [ObservableProperty]
+    private string _mode;
+
+    partial void OnModeChanged(string value)
+    {
+        // ComboBox đặt null khi dựng lại danh sách: bỏ qua giá trị lạ, không coi là "tự chạy".
+        var i = Array.IndexOf(SettingsViewModel.ModeNames, value);
+        if (_loading || i < 0 || i == (int)Agent.Mode) return;
+        var mode = (Toolbox.Core.Agents.AgentMode)i;
+        _ = _owner.ChangeAsync(conn => new Toolbox.Core.Agents.AgentStore(conn).SetMode(Agent.Id, mode));
+    }
+
+    [RelayCommand]
+    private Task ForgetAsync() => _owner.ChangeAsync(conn => new Toolbox.Core.Agents.AgentStore(conn).ForgetAllowed(Agent.Id) > 0);
+
+    [RelayCommand]
+    private Task RemoveAsync() => _owner.ChangeAsync(conn => new Toolbox.Core.Agents.AgentStore(conn).Remove(Agent.Id));
+}
+
+public sealed partial class SettingsViewModel
+{
+    /// <summary>Tên chế độ theo thứ tự <see cref="Toolbox.Core.Agents.AgentMode"/>.</summary>
+    internal static readonly string[] ModeNames = ["Tự chạy task", "Hỏi trước mỗi lần chạy", "Không cho chạy"];
+    public IReadOnlyList<string> AgentModes => ModeNames;
+
+    public ObservableCollection<AgentRowViewModel> Agents { get; } = [];
+    public bool HasAgents => Agents.Count > 0;
+
+    [ObservableProperty]
+    private string _newAgentName = "";
+
+    [ObservableProperty]
+    private string _newAgentMode = ModeNames[(int)Toolbox.Core.Agents.AgentMode.Ask];
+
+    /// <summary>Agent mới chỉ thấy dự án đang mở (mặc định khi có dự án) hay toàn máy.</summary>
+    [ObservableProperty]
+    private bool _newAgentProjectScope;
+
+    [ObservableProperty]
+    private string? _agentError;
+
+    public bool CanScopeProject => _main.Project.Path is not null;
+    public string ProjectScopeText => _main.Project.Path is { } p ? "Chỉ dự án " + System.IO.Path.GetFileName(p) : "Chỉ dự án (chưa mở dự án)";
+
+    internal async Task RefreshAgentsAsync()
+    {
+        var rows = await _main.Services.Db(conn =>
+        {
+            var store = new Toolbox.Core.Agents.AgentStore(conn);
+            return store.All().Select(a => (a, store.AllowedRuns(a.Id).Count)).ToList();
+        });
+        Agents.Clear();
+        foreach (var (a, n) in rows) Agents.Add(new AgentRowViewModel(this, a, n));
+        OnPropertyChanged(nameof(HasAgents));
+        OnPropertyChanged(nameof(CanScopeProject));
+        OnPropertyChanged(nameof(ProjectScopeText));
+        // Mặc định: agent mới chỉ thấy dự án đang mở (an toàn hơn toàn máy); không đè lựa chọn khi đang gõ dở.
+        if (NewAgentName.Length == 0 || !CanScopeProject) NewAgentProjectScope = CanScopeProject;
+    }
+
+    internal async Task ChangeAsync(Func<Microsoft.Data.Sqlite.SqliteConnection, bool> change)
+    {
+        await _main.Services.Db(change);
+        await RefreshAgentsAsync();
+    }
+
+    [RelayCommand]
+    public async Task AddAgentAsync()
+    {
+        AgentError = null;
+        var name = NewAgentName.Trim();
+        if (name.Length == 0) { AgentError = "Đặt tên cho agent, ví dụ claude-code."; return; }
+        var project = NewAgentProjectScope ? _main.Project.Path : null;
+        var i = Array.IndexOf(ModeNames, NewAgentMode);
+        var mode = i < 0 ? Toolbox.Core.Agents.AgentMode.Ask : (Toolbox.Core.Agents.AgentMode)i;
+        try { await _main.Services.Db(conn => new Toolbox.Core.Agents.AgentStore(conn).Add(name, project, mode)); }
+        catch (InvalidOperationException ex) { AgentError = ex.Message; return; }
+        NewAgentName = "";
+        await RefreshAgentsAsync();
+    }
 }

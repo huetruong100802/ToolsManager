@@ -285,6 +285,79 @@ public sealed class FlowTests
         Assert.Equal(lockText, File.ReadAllText(Path.Combine(project, ".toolbox", "lock.json")));
     }
 
+    /// <summary>
+    /// T-501 trên giao diện: thêm agent ở Cài đặt (phạm vi dự án đang mở, chế độ hỏi), đổi chế độ, đề xuất của agent hiện ở
+    /// Của tôi › Cần chú ý; duyệt chạy một lần / luôn / từ chối; duyệt đề xuất cài mở Khám phá (không cài); gỡ agent.
+    /// </summary>
+    [AvaloniaFact]
+    public void Agent_quan_ly_o_cai_dat_va_duyet_de_xuat_o_cua_toi()
+    {
+        using var h = new Harness();
+        h.Init();
+        var repo = Directory.CreateDirectory(Path.Combine(h.Dir, "repo")).FullName;
+        Harness.Wait(h.Vm.Project.OpenAsync(repo));
+
+        h.Vm.Lens = Lens.Settings;
+        Harness.Wait(h.Vm.Settings.RefreshAsync());
+        Assert.True(h.Vm.Settings.NewAgentProjectScope);
+        h.Vm.Settings.NewAgentName = "claude-code";
+        Harness.Wait(h.Vm.Settings.AddAgentAsync());
+        var row = Assert.Single(h.Vm.Settings.Agents);
+        Assert.Equal(Toolbox.Core.Agents.AgentMode.Ask, row.Agent.Mode);
+        Assert.Equal(repo, row.Agent.ProjectPath);
+        h.Vm.Settings.NewAgentName = "Claude-Code";
+        Harness.Wait(h.Vm.Settings.AddAgentAsync());
+        Assert.NotNull(h.Vm.Settings.AgentError); // trùng tên
+        Assert.Single(h.Vm.Settings.Agents);
+
+        var args = new Dictionary<string, string?> { ["project"] = repo, ["task"] = "build" };
+        string? Ask() => Harness.Wait(h.Vm.Services.Db(conn =>
+            Toolbox.Core.Agents.RunApprovals.Check(conn, new Toolbox.Core.Agents.AgentStore(conn).Find("claude-code")!, "run_task", args, repo)));
+        Assert.NotNull(Ask());
+        Harness.Wait(h.Vm.Services.Db(conn => new Toolbox.Core.Agents.ProposalStore(conn).Add(
+            new Toolbox.Core.Agents.AgentStore(conn).Find("claude-code")!, Toolbox.Core.Agents.ProposalKind.Install, "ai.autorfp/mcp", reason: "cần RFP")));
+
+        h.Vm.Lens = Lens.Mine;
+        Harness.Wait(h.Vm.Mine.RefreshAsync());
+        Assert.True(h.Vm.Mine.HasAttention);
+        Assert.Equal(2, h.Vm.Mine.Proposals.Count);
+        Assert.Equal(2, Named<ItemsControl>(h, "ProposalList").ItemCount);
+
+        // Chạy: một lần → agent gọi lại chạy được đúng một lần.
+        var run = h.Vm.Mine.Proposals.Single(p => p.IsRun);
+        Assert.Contains("run_task", run.Detail);
+        Harness.Wait(run.ApproveCommand.ExecuteAsync(null));
+        Assert.Null(Ask());
+        Assert.NotNull(Ask());
+        // Luôn cho → không hỏi lại.
+        Harness.Wait(h.Vm.Mine.RefreshAsync());
+        Harness.Wait(h.Vm.Mine.Proposals.Single(p => p.IsRun).AlwaysCommand.ExecuteAsync(null));
+        Assert.Null(Ask());
+        Assert.Null(Ask());
+
+        // Cài: duyệt không cài, chỉ mở Khám phá ở mục đó.
+        var install = h.Vm.Mine.Proposals.Single(p => !p.IsRun);
+        Harness.Wait(install.ApproveCommand.ExecuteAsync(null));
+        Assert.Equal(Lens.Discover, h.Vm.Lens);
+        Assert.Equal("ai.autorfp/mcp", h.Vm.Query);
+        Assert.Empty(Harness.Wait(h.Vm.Services.Db(conn => new Toolbox.Core.Install.InstalledStore(conn).List())));
+        Assert.Empty(h.Vm.Mine.Proposals);
+
+        // Cài đặt: lệnh đã cho luôn, đổi chế độ sang cấm, quên, gỡ.
+        h.Vm.Lens = Lens.Settings;
+        Harness.Wait(h.Vm.Settings.RefreshAsync());
+        row = h.Vm.Settings.Agents.Single();
+        Assert.Equal(1, row.Allowed);
+        row.Mode = h.Vm.Settings.AgentModes[(int)Toolbox.Core.Agents.AgentMode.Deny];
+        Harness.Until(() => h.Vm.Settings.Agents.Single().Agent.Mode == Toolbox.Core.Agents.AgentMode.Deny);
+        Assert.Equal(Toolbox.Core.Agents.RunApprovals.DeniedMessage, Ask());
+        Harness.Wait(h.Vm.Settings.Agents.Single().ForgetCommand.ExecuteAsync(null));
+        Assert.Equal(0, h.Vm.Settings.Agents.Single().Allowed);
+        Harness.Wait(h.Vm.Settings.Agents.Single().RemoveCommand.ExecuteAsync(null));
+        Assert.Empty(h.Vm.Settings.Agents);
+        Assert.Contains(Harness.Wait(h.Vm.Services.Db(conn => new Toolbox.Core.Agents.ActivityLog(conn).Read())), e => e.Action == "approve");
+    }
+
     /// <summary>T-402 trên giao diện: dự án Go → thấy stack, tạo mise.toml mẫu (mở cho xem), không ghi đè lần hai, nút tìm công cụ theo stack.</summary>
     [AvaloniaFact]
     public void Du_an_phat_hien_stack_va_tao_mise_toml()

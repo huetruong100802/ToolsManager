@@ -111,6 +111,8 @@ Check 'T-005 sửa mise.toml giữ chú thích (AOT)' ($t.Code -eq 0 -and $t.Out
 
 $f = Invoke-Exe $probe @('flow')
 Check 'T-403…T-405 sơ đồ, flow.toml, lớp chạy (AOT)' ($f.Code -eq 0 -and $f.Out -match '^flow ok') "$($f.Out.Trim()) $($f.Err.Trim())"
+$ag = Invoke-Exe $probe @('agents')
+Check 'T-501 quản trị agent, duyệt chạy (AOT)' ($ag.Code -eq 0 -and $ag.Out -match '^agents ok') "$($ag.Out.Trim()) $($ag.Err.Trim())"
 
 $c = Invoke-Exe $probe @('catalog', (Join-Path $out 'probe-catalog.db'), (Join-Path $v2 'tests/Toolbox.Core.Tests/fixtures'))
 Check 'T-101…T-106 catalog (AOT)' ($c.Code -eq 0 -and $c.Out -match '^catalog ok') "$($c.Out.Trim()) $($c.Err.Trim())"
