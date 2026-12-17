@@ -1,0 +1,22 @@
+# Sinh bởi Toolbox theo stack phát hiện: Android (Gradle)
+# Chạy: mise run build | test | smoke | ci. Task smoke chạy test có tên/nhãn "Smoke": sửa theo dự án.
+# Android SDK không do mise cài: cần ANDROID_HOME (Android Studio hoặc sdkmanager). Runner GitHub có sẵn SDK.
+
+[tools]
+java = "17"
+
+[tasks.build]
+run = "./gradlew assembleDebug"
+run_windows = "gradlew.bat assembleDebug"
+
+[tasks.test]
+run = "./gradlew testDebugUnitTest"
+run_windows = "gradlew.bat testDebugUnitTest"
+
+[tasks.smoke]
+run = "./gradlew testDebugUnitTest --tests \"*Smoke*\""
+run_windows = "gradlew.bat testDebugUnitTest --tests \"*Smoke*\""
+
+[tasks.ci]
+description = "Việc CI chạy (mise run ci)"
+depends = ["build", "test"]

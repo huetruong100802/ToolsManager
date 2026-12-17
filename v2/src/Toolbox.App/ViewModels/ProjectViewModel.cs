@@ -59,6 +59,21 @@ public sealed partial class ProjectNeedViewModel(ProjectViewModel owner, Project
         : need.Fix is { } fix ? owner.Main.Host.CopyAsync(fix) : Task.CompletedTask;
 }
 
+/// <summary>Một stack phát hiện trong dự án (T-402), có nút tìm công cụ agent hợp với stack.</summary>
+public sealed partial class StackChip(ProjectViewModel owner, StackDetection d, string query) : ObservableObject
+{
+    public string Text => StackDetector.DisplayName(d.Stack) + (d.Dir.Length > 0 ? $" · {d.Dir}/" : "");
+    public string Reason => d.Reason;
+    public string FindText => "Tìm công cụ cho " + StackDetector.DisplayName(d.Stack);
+
+    [RelayCommand]
+    private void Find()
+    {
+        owner.Main.Lens = Lens.Discover;
+        owner.Main.Query = query;
+    }
+}
+
 /// <summary>
 /// Lăng kính Dự án (§5.2, T-401): công cụ dự án khai trong <c>.toolbox/project.toml</c> + lock, so với máy này (R-32), tin dự án (R-33),
 /// một nút "Cài đủ cho dự án này" (J4). Workflow và lần chạy là T-404, T-405.
@@ -92,6 +107,18 @@ public sealed partial class ProjectViewModel : ObservableObject
     [ObservableProperty]
     private string _clientsText = "";
 
+    /// <summary>Stack phát hiện (R-44).</summary>
+    public ObservableCollection<StackChip> Stacks { get; } = [];
+    public bool HasStacks => Stacks.Count > 0;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCreateMise))]
+    private bool _hasMise;
+
+    public bool CanCreateMise => HasStacks && !HasMise;
+
+    [ObservableProperty]
+    private string _workflowText = "";
+
     public bool HasNeeds => Needs.Count > 0;
     public bool HasNotes => Notes.Count > 0;
     public bool HasRecent => Recent.Count > 0;
@@ -112,6 +139,7 @@ public sealed partial class ProjectViewModel : ObservableObject
             var st = path is null ? null : new ProjectSync(conn, services.Adapters, services.Env).Inspect(path);
             return (rec, st);
         });
+        var scan = path is null ? null : await Task.Run(() => StackDetector.Detect(path));
         if (path != Path) return;
         Recent.Clear();
         foreach (var r in recent.Where(r => r != path)) Recent.Add(new RecentProject(this, r));
@@ -129,6 +157,17 @@ public sealed partial class ProjectViewModel : ObservableObject
             ClientsText = status.Clients.Count == 0 ? "Không có client nào trên máy này nhận cấu hình theo dự án."
                 : "Client của dự án: " + string.Join(", ", status.Clients.Select(c => services.Adapters.TryGetValue(c, out var a) ? a.DisplayName : c));
         }
+        Stacks.Clear();
+        if (path is not null && scan is not null)
+        {
+            foreach (var d in scan.Detections) Stacks.Add(new StackChip(this, d, StackTemplates.For(path, d).SuggestQuery));
+            HasMise = File.Exists(System.IO.Path.Combine(path, StackTemplates.FileName));
+            WorkflowText = HasMise ? "Dự án đã có mise.toml: chạy được bằng mise run build | test | ci ở máy và ở CI."
+                : scan.Detections.Count > 0 ? "Chưa có mise.toml. Toolbox sinh mẫu tasks build, test, smoke, ci theo stack; bạn xem và sửa trước khi commit."
+                : "Không nhận ra stack nào (.NET, Angular, Spring Boot, Android, Go, Rust)" + (scan.Truncated ? " trong thời gian quét; repo quá lớn." : ".");
+        }
+        OnPropertyChanged(nameof(HasStacks));
+        OnPropertyChanged(nameof(CanCreateMise));
         OnPropertyChanged(nameof(HasNeeds));
         OnPropertyChanged(nameof(HasNotes));
         OnPropertyChanged(nameof(HasRecent));
@@ -192,6 +231,23 @@ public sealed partial class ProjectViewModel : ObservableObject
         finally { Busy = false; }
         await Main.RefreshInstalledAsync();
         await RefreshAsync();
+    }
+
+    /// <summary>T-402: ghi mise.toml mẫu theo stack (không ghi đè file có sẵn), rồi mở file cho người dùng xem.</summary>
+    [RelayCommand]
+    public async Task CreateMiseAsync()
+    {
+        if (Path is not { } p || !CanCreateMise) return;
+        var job = Main.Activity.Run("Tạo mise.toml", (job, _) =>
+        {
+            var d = StackDetector.Detect(p).Detections;
+            if (!StackTemplates.WriteIfMissing(p, d)) { job.Fail("Đã có mise.toml, không ghi đè."); return Task.CompletedTask; }
+            job.Summary = $"Đã tạo mise.toml cho {string.Join(", ", d.Select(x => StackDetector.DisplayName(x.Stack)))}";
+            return Task.CompletedTask;
+        });
+        await job.Completion;
+        await RefreshAsync();
+        if (HasMise) await Main.Host.OpenAsync(System.IO.Path.Combine(p, StackTemplates.FileName));
     }
 
     [RelayCommand]

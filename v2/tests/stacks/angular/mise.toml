@@ -1,0 +1,26 @@
+# Sinh bởi Toolbox theo stack phát hiện: Angular
+# Chạy: mise run build | test | smoke | ci. Task smoke chạy test có tên/nhãn "Smoke": sửa theo dự án.
+# `ng test` cần trình duyệt headless (Karma) hoặc trình chạy test dự án đã cấu hình; CI phải có Chrome.
+
+[tools]
+node = "lts"
+
+[tasks.install]
+description = "Cài phụ thuộc npm"
+run = "npm ci"
+
+[tasks.build]
+depends = ["install"]
+run = "npx ng build"
+
+[tasks.test]
+depends = ["install"]
+run = "npx ng test --watch=false"
+
+[tasks.smoke]
+depends = ["install"]
+run = "npx ng test --watch=false --include=\"**/*.smoke.spec.ts\""
+
+[tasks.ci]
+description = "Việc CI chạy (mise run ci)"
+depends = ["build", "test"]

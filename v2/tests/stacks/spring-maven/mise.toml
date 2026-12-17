@@ -1,0 +1,21 @@
+# Sinh bởi Toolbox theo stack phát hiện: Spring Boot (Maven)
+# Chạy: mise run build | test | smoke | ci. Task smoke chạy test có tên/nhãn "Smoke": sửa theo dự án.
+
+[tools]
+java = "21"
+
+[tasks.build]
+run = "./mvnw -B package -DskipTests"
+run_windows = "mvnw.cmd -B package -DskipTests"
+
+[tasks.test]
+run = "./mvnw -B test"
+run_windows = "mvnw.cmd -B test"
+
+[tasks.smoke]
+run = "./mvnw -B test -Dtest=\"*Smoke*\" -Dsurefire.failIfNoSpecifiedTests=false"
+run_windows = "mvnw.cmd -B test -Dtest=\"*Smoke*\" -Dsurefire.failIfNoSpecifiedTests=false"
+
+[tasks.ci]
+description = "Việc CI chạy (mise run ci)"
+depends = ["build", "test"]

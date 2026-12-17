@@ -1,0 +1,18 @@
+# Sinh bởi Toolbox theo stack phát hiện: Go
+# Chạy: mise run build | test | smoke | ci. Task smoke chạy test có tên/nhãn "Smoke": sửa theo dự án.
+
+[tools]
+go = "1.24"
+
+[tasks.build]
+run = "go build ./..."
+
+[tasks.test]
+run = "go test ./..."
+
+[tasks.smoke]
+run = "go test -run Smoke ./..."
+
+[tasks.ci]
+description = "Việc CI chạy (mise run ci)"
+depends = ["build", "test"]

@@ -433,7 +433,8 @@ Ký hiệu: **Lấy từ** xem §8. Mỗi giai đoạn kết thúc bằng một 
 | Kiểm P3 | Xong | `verify.ps1` đạt trên Linux và CI Windows run 50000216904 (commit 6d04f41): 149 + 24 test, publish 56,6 MB, mở cửa sổ 204 ms, **RAM rảnh 106 MB với catalog thật 95 832 mục**; ảnh Windows trong artifact CI | Publish Windows còn cách ngưỡng 60 MB 3,4 MB: theo dõi ở P4 |
 | Cổng P3 | Đạt một phần | J1–J3 bằng test headless lái giao diện thật; ngưỡng D7 đạt trên CI Windows | Còn: J1–J3 bấm tay trên máy người dùng |
 | T-401 | Xong (chỉ test tự động) | Test `ProjectTests` (9: đọc/sửa `project.toml` giữ chú thích, J4 trên hai thư mục dữ liệu với server remote và npm thật, chỉ nối, bộ không có trên máy, không có trong catalog, khôi phục skill, tin dự án); `FlowTests.J4_may_thu_hai_mo_du_an_tin_roi_cai_du` (hai cửa sổ, hai thư mục dữ liệu); ảnh `docs/evidence/v2-p4/du-an-moi-*.png` | **Chưa bấm tay J4 trên máy thứ hai.** Lệch §11 P4 |
-| T-402 … T-406 | Chưa làm | | |
+| T-402 | Đang làm (chờ CI) | Test `StackDetectorTests` (phát hiện 8 stack + monorepo, phiên bản ghim, bản vàng `mise.toml` trong `v2/tests/stacks/*`, không ghi đè); `mise run build` thật bằng mise 2026.12.10 trên .NET, Go, Rust, Angular, monorepo (công cụ từ PATH); job CI `stacks`; `FlowTests.Du_an_phat_hien_stack_va_tao_mise_toml`; ảnh `docs/evidence/v2-p4/du-an-moi-*.png` | Lệch §11 P4 |
+| T-403 … T-406 | Chưa làm | | |
 | T-501 … T-504 | Chưa làm | | |
 | T-601 … T-604 | Chưa làm | | |
 
@@ -528,6 +529,11 @@ Ngưỡng ADR-014 D7: ≤ 60 MB, ≤ 1000 ms, ≤ 150 MB. Runner CI là máy ả
 - **RAM rảnh và cách đo.** Sau P3, `verify.ps1` trên container Linux đo 190–204 MB (P0: 134 MB, P2: 135 MB), vượt 150 MB. Phân tích `/proc/<pid>/smaps` khi app rảnh với catalog 95k mục: ~61 MB vùng nhớ ẩn danh (heap .NET + bề mặt Skia), **46 MB `libLLVM` + 9 MB `libgallium`** (Mesa llvmpipe: Xvfb render bằng phần mềm, máy thật dùng GPU), 29 MB exe, 11 MB font CJK dự phòng (do ký tự trong mô tả catalog). Đã thử: làm chi tiết thẻ lười (chỉ dựng khi mở) và ảo hoá danh sách Khám phá (232 → 191 MB); chỉ mục SQLite, các biến GC (`gcConcurrent`, `GCConserveMemory`, `GCgen0size`) không đổi gì. Quyết định: (1) `verify.ps1` đo trên thư mục dữ liệu riêng `artifacts/<rid>/gui-data` có catalog đầy đủ đồng bộ bằng CLI trước khi đo (trước đây đo trên thư mục mặc định của máy chạy, nên phụ thuộc máy, và catalog trống thì đo lúc đang đồng bộ); (2) ngưỡng 150 MB chỉ áp trên Windows, đúng tiêu chí T-002 ("RAM rảnh trên Windows"); trên Linux số ghi "tham khảo". Kết quả CI Windows (run 50000216904): 106 MB với catalog đầy đủ, đạt; publish 56,6 MB, mở 204 ms.
 
 ### 2026-12-17, P4
+
+- **T-402 "bộ công cụ agent đề xuất" theo stack** chưa có danh sách cố định: chưa có nguồn nào nói server nào hợp stack nào, và §0.3 cấm đoán tên server. Thay bằng nút "Tìm công cụ cho <stack>" mở Khám phá với từ khoá của stack. Danh sách đề xuất cụ thể đưa vào §10 khi có nguồn.
+- **Task `smoke` theo quy ước "test có tên/nhãn Smoke"** (`Category=Smoke`, `*Smoke*`, `-run Smoke`, `*.smoke.spec.ts`), vì không có quy ước chung giữa các hệ. File sinh ra ghi rõ để người dùng sửa.
+- **Repo mẫu Spring Boot, Android, MAUI chỉ kiểm phát hiện và mẫu**, không build trên CI (tiêu chí T-402 chỉ yêu cầu .NET, Angular, Go, Rust). Android SDK và workload MAUI không do mise cài; file sinh ra ghi chú điều đó.
+- **Đã có `mise.toml` thì không ghi đè**; thêm task vào file có sẵn là T-403.
 
 - **Tin dự án chặn cả "Cài đủ"**, không chỉ chạy task (R-33 chỉ nói task): cài MCP server từ file của repo là chạy lệnh trên máy (`npx`, `uvx`, `docker`), nên dự án chưa tin thì chỉ liệt kê. Tin theo đường dẫn thư mục (khái niệm Workspace Trust của VS Code, research §8).
 - **Giá trị không bí mật cũng không nằm trong repo.** §4.4 chỉ cho `env` là tên biến; nên ở máy thứ hai, biến bắt buộc (kể cả `api_host` không bí mật) phải có ở biến môi trường cùng tên hoặc nhập ở thẻ ("Cần nhập giá trị", nút "Mở thẻ để nhập"). Không thêm chỗ lưu giá trị trong repo vì không có trong spec; ghi vào §10 nếu người dùng muốn.

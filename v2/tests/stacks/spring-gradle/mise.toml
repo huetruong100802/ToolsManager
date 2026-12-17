@@ -1,0 +1,21 @@
+# Sinh bởi Toolbox theo stack phát hiện: Spring Boot (Gradle)
+# Chạy: mise run build | test | smoke | ci. Task smoke chạy test có tên/nhãn "Smoke": sửa theo dự án.
+
+[tools]
+java = "17"
+
+[tasks.build]
+run = "./gradlew build -x test"
+run_windows = "gradlew.bat build -x test"
+
+[tasks.test]
+run = "./gradlew test"
+run_windows = "gradlew.bat test"
+
+[tasks.smoke]
+run = "./gradlew test --tests \"*Smoke*\""
+run_windows = "gradlew.bat test --tests \"*Smoke*\""
+
+[tasks.ci]
+description = "Việc CI chạy (mise run ci)"
+depends = ["build", "test"]

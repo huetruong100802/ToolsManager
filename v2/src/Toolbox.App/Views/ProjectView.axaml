@@ -79,6 +79,33 @@
         <c:EmptyState IsVisible="{Binding !HasNeeds}" Margin="0,24,0,8" Title="Dự án chưa có công cụ nào"
                       Body="Áp một bộ ở Của tôi, hoặc mở một thẻ ở Khám phá, rồi chọn phạm vi dự án. Toolbox ghi .toolbox/project.toml và lock.json để máy khác cài đủ bằng một nút; không chứa bí mật."
                       ActionText="Mở Của tôi" Command="{Binding GoMineCommand}" />
+        <!-- Workflow (T-402): stack phát hiện, mẫu mise.toml. Sơ đồ và chạy task: T-404, T-405. -->
+        <Grid ColumnDefinitions="*,Auto" Margin="0,16,0,4">
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Classes="group" Text="Workflow" />
+            <TextBlock Classes="meta" Text="{Binding WorkflowText}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button x:Name="CreateMiseButton" Grid.Column="1" Classes="ghost" Content="Tạo mise.toml" Command="{Binding CreateMiseCommand}"
+                  IsVisible="{Binding CanCreateMise}" VerticalAlignment="Top" />
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Stacks}" IsVisible="{Binding HasStacks}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:StackChip">
+              <Border Classes="surface" Padding="16,8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Classes="title" Text="{Binding Text}" />
+                    <TextBlock Classes="meta" Text="{Binding Reason}" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="ghost" Content="{Binding FindText}" Command="{Binding FindCommand}" VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
         <Button Classes="ghost" Content="Thôi tin dự án này" Command="{Binding UntrustCommand}" IsVisible="{Binding Trusted}" HorizontalAlignment="Left" />
       </StackPanel>
       <TextBlock Classes="group" Text="Gần đây" Margin="0,12,0,0" IsVisible="{Binding HasRecent}" />

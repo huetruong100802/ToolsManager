@@ -284,4 +284,29 @@ public sealed class FlowTests
         Assert.Equal(toml, File.ReadAllText(Path.Combine(project, ".toolbox", "project.toml")));
         Assert.Equal(lockText, File.ReadAllText(Path.Combine(project, ".toolbox", "lock.json")));
     }
+
+    /// <summary>T-402 trên giao diện: dự án Go → thấy stack, tạo mise.toml mẫu (mở cho xem), không ghi đè lần hai, nút tìm công cụ theo stack.</summary>
+    [AvaloniaFact]
+    public void Du_an_phat_hien_stack_va_tao_mise_toml()
+    {
+        using var h = new Harness();
+        h.Init();
+        var repo = Directory.CreateDirectory(Path.Combine(h.Dir, "svc")).FullName;
+        File.WriteAllText(Path.Combine(repo, "go.mod"), "module example.com/svc\n\ngo 1.24\n");
+        Harness.Wait(h.Vm.Project.OpenAsync(repo));
+        var chip = Assert.Single(h.Vm.Project.Stacks);
+        Assert.Equal("Go", chip.Text);
+        Assert.True(h.Vm.Project.CanCreateMise);
+
+        Harness.Wait(h.Vm.Project.CreateMiseCommand.ExecuteAsync(null));
+        var mise = Path.Combine(repo, "mise.toml");
+        Assert.Contains("go = \"1.24\"", File.ReadAllText(mise));
+        Assert.Contains(mise, h.Host.Opened);
+        Assert.True(h.Vm.Project.HasMise);
+        Assert.False(h.Vm.Project.CanCreateMise);
+
+        chip.FindCommand.Execute(null);
+        Assert.Equal(Lens.Discover, h.Vm.Lens);
+        Assert.Equal("golang", h.Vm.Query);
+    }
 }
