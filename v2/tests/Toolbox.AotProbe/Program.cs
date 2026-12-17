@@ -187,6 +187,48 @@ switch (args[0])
         Console.WriteLine(fails.Count == 0 ? "flow ok" : "flow sai: " + string.Join(", ", fails));
         return fails.Count == 0 ? 0 : 1;
     }
+    case "mcpcall":
+    {
+        // T-502: client MCP gọi exe đã publish (NativeAOT) với tham số chuỗi/số/long?: kiểm ràng buộc tham số không cần reflection.
+        var fails = new List<string>();
+        void Expect(bool ok, string what) { if (!ok) fails.Add(what); }
+        var tmp = Directory.CreateTempSubdirectory("tbx-aot-mcp-").FullName;
+        try
+        {
+            var project = Directory.CreateDirectory(Path.Combine(tmp, "repo")).FullName;
+            File.WriteAllText(Path.Combine(project, "mise.toml"), "[tasks.build]\nrun = \"echo b\"\n");
+            using (var conn = Schema.OpenAndMigrate(Path.Combine(tmp, "toolbox.db")))
+                new Toolbox.Core.Agents.AgentStore(conn).Add("aot", project, Toolbox.Core.Agents.AgentMode.Ask);
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            await using var client = await ModelContextProtocol.Client.McpClient.CreateAsync(new ModelContextProtocol.Client.StdioClientTransport(
+                new ModelContextProtocol.Client.StdioClientTransportOptions
+                {
+                    Name = "toolbox", Command = args[1], Arguments = ["mcp", "--agent", "aot"],
+                    EnvironmentVariables = new Dictionary<string, string?> { ["TOOLBOX2_DATA"] = tmp },
+                }));
+            async Task<(bool Err, string Text)> Call(string tool, Dictionary<string, object?> a)
+            {
+                var r = await client.CallToolAsync(tool, a);
+                return (r.IsError == true, string.Concat(r.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(t => t.Text)));
+            }
+            var info = await Call("project", new() { ["project"] = project });
+            Expect(!info.Err && info.Text.Contains("\"name\":\"build\""), "project: " + info.Text);
+            var search = await Call("search", new() { ["query"] = "khong-co", ["limit"] = 5 });
+            Expect(!search.Err && search.Text == "[]", "search: " + search.Text);
+            var run = await Call("run_task", new() { ["task"] = "build", ["project"] = project, ["wait_seconds"] = 5 });
+            Expect(run.Err && run.Text.Contains("chưa được người dùng tin"), "run_task: " + run.Text);
+            var logs = await Call("logs", new() { ["run_id"] = 42L, ["tail"] = 10 });
+            Expect(logs.Err && logs.Text.Contains("42"), "logs: " + logs.Text);
+        }
+        catch (Exception ex) { fails.Add(ex.GetType().Name + ": " + ex.Message); }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(tmp, true); } catch (IOException) { }
+        }
+        Console.WriteLine(fails.Count == 0 ? "mcpcall ok" : "mcpcall sai: " + string.Join(" | ", fails));
+        return fails.Count == 0 ? 0 : 1;
+    }
     case "agents":
     {
         var fails = new List<string>();

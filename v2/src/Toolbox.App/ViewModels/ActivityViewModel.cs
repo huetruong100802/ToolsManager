@@ -13,11 +13,12 @@ public sealed partial class ActivityJob : ObservableObject
     private readonly ActivityViewModel _owner;
     private CancellationTokenSource _cts = new();
 
-    internal ActivityJob(ActivityViewModel owner, string title, Func<ActivityJob, CancellationToken, Task> work)
+    internal ActivityJob(ActivityViewModel owner, string title, Func<ActivityJob, CancellationToken, Task> work, string? notice = null)
     {
         _owner = owner;
         _work = work;
         Title = title;
+        Notice = notice;
     }
 
     public string Title { get; }
@@ -35,6 +36,9 @@ public sealed partial class ActivityJob : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ChipText))]
     private string? _summary;
 
+    /// <summary>Chip báo tin (không phải việc làm xong), vd. agent gửi đề xuất: hiện "Chờ duyệt · …" thay vì "Xong · …".</summary>
+    public string? Notice { get; init; }
+
     public bool IsRunning => State == JobState.Running;
     public bool IsFailed => State == JobState.Failed;
     public bool CanRetry => State is JobState.Failed or JobState.Cancelled;
@@ -42,7 +46,7 @@ public sealed partial class ActivityJob : ObservableObject
     public string ChipText => State switch
     {
         JobState.Running => $"{Title}…" + (Progress is { } p ? $" {p}%" : "") + (Summary is { } s ? $" {s}" : ""),
-        JobState.Done => "Xong · " + (Summary ?? Title),
+        JobState.Done => (Notice ?? "Xong") + " · " + (Summary ?? Title),
         JobState.Failed => "Lỗi · " + (Summary ?? Title),
         _ => "Đã huỷ · " + Title,
     };
@@ -122,6 +126,21 @@ public sealed partial class ActivityViewModel : ObservableObject
     public ActivityJob Run(string title, Func<ActivityJob, CancellationToken, Task> work)
     {
         var job = new ActivityJob(this, title, work);
+        Jobs.Add(job);
+        OnPropertyChanged(nameof(IsEmpty));
+        job.Start();
+        return job;
+    }
+
+    /// <summary>Chip báo tin: xong ngay, nội dung ở <paramref name="summary"/>, chi tiết ở log.</summary>
+    public ActivityJob Notify(string notice, string summary, params string[] lines)
+    {
+        var job = new ActivityJob(this, summary, (j, _) =>
+        {
+            j.Summary = summary;
+            foreach (var l in lines) j.Write(l);
+            return Task.CompletedTask;
+        }, notice);
         Jobs.Add(job);
         OnPropertyChanged(nameof(IsEmpty));
         job.Start();

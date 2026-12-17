@@ -317,6 +317,14 @@ public sealed class FlowTests
         Harness.Wait(h.Vm.Services.Db(conn => new Toolbox.Core.Agents.ProposalStore(conn).Add(
             new Toolbox.Core.Agents.AgentStore(conn).Find("claude-code")!, Toolbox.Core.Agents.ProposalKind.Install, "ai.autorfp/mcp", reason: "cần RFP")));
 
+        // Đề xuất đến từ tiến trình khác (MCP): chip "Chờ duyệt" ở dải hoạt động.
+        Harness.Wait(h.Vm.CheckProposalsAsync());
+        Assert.Contains(h.Vm.Activity.Jobs, j => j.ChipText == "Chờ duyệt · claude-code xin chạy build");
+        Assert.Contains(h.Vm.Activity.Jobs, j => j.ChipText == "Chờ duyệt · claude-code đề xuất cài ai.autorfp/mcp");
+        var chips = h.Vm.Activity.Jobs.Count;
+        Harness.Wait(h.Vm.CheckProposalsAsync());
+        Assert.Equal(chips, h.Vm.Activity.Jobs.Count); // không báo lại
+
         h.Vm.Lens = Lens.Mine;
         Harness.Wait(h.Vm.Mine.RefreshAsync());
         Assert.True(h.Vm.Mine.HasAttention);

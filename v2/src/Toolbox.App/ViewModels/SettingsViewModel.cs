@@ -134,6 +134,11 @@ public sealed partial class AgentRowViewModel : ObservableObject
     public Toolbox.Core.Agents.AgentRecord Agent { get; }
     public IReadOnlyList<string> Modes => SettingsViewModel.ModeNames;
     public string Name => Agent.Name;
+
+    /// <summary>Lệnh MCP để cấu hình trong client của agent này (T-502), chỉ đọc, chép được.</summary>
+    public string McpCommand => $"{Quote(Environment.ProcessPath ?? "toolbox")} mcp --agent {Quote(Agent.Name)}";
+
+    private static string Quote(string s) => s.Contains(' ') ? "\"" + s + "\"" : s;
     public int Allowed { get; }
     public bool HasAllowed => Allowed > 0;
     public string ForgetText => $"Quên {Allowed} lệnh đã cho luôn";

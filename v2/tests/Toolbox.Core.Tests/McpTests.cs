@@ -20,20 +20,22 @@ public sealed class McpTests
     {
         var r = await HealthChecker.CheckAsync(ToolboxMcp(), ct: TestContext.Current.CancellationToken);
         Assert.True(r.Ok, r.Error);
-        Assert.Equal(["ping"], r.ToolNames);
+        Assert.Equal(McpAgentToolsTests.ToolNames, r.ToolNames.Order(StringComparer.Ordinal));
         Assert.True(r.TokenEstimate > 0);
     }
 
     [Fact]
-    public async Task Goi_ping_tra_ve_pong()
+    public async Task Goi_status_tra_ve_json()
     {
         var spec = ToolboxMcp();
+        using var db = new TestDb(); // thư mục dữ liệu tạm: không đụng thư mục dữ liệu thật của máy
         await using var client = await McpClient.CreateAsync(new StdioClientTransport(new StdioClientTransportOptions
         {
             Name = spec.Name, Command = spec.Command, Arguments = [.. spec.Arguments],
+            EnvironmentVariables = new Dictionary<string, string?> { ["TOOLBOX2_DATA"] = db.Dir },
         }), cancellationToken: TestContext.Current.CancellationToken);
-        var result = await client.CallToolAsync("ping", cancellationToken: TestContext.Current.CancellationToken);
-        Assert.StartsWith("pong", result.Content.OfType<TextContentBlock>().Single().Text);
+        var result = await client.CallToolAsync("status", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.StartsWith("{\"dataDir\"", result.Content.OfType<TextContentBlock>().Single().Text);
     }
 
     [Fact]

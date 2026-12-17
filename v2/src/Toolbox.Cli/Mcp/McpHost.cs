@@ -11,16 +11,20 @@ namespace Toolbox.Cli.Mcp;
 /// </summary>
 public static class McpHost
 {
+    /// <summary><c>toolbox mcp [--agent &lt;tên&gt;]</c>. Tên agent khớp agent người dùng thêm ở Cài đặt › Agent (T-501).</summary>
     public static async Task<int> RunAsync(string[] args, CancellationToken ct = default)
     {
-        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { Args = args });
+        var a = new Args(args);
+        McpSession.Configure(Toolbox.Core.ToolboxPaths.Default(), a.Value("--agent"));
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Logging.AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace);
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         builder.Services
             .AddMcpServer(o => o.ServerInfo = new() { Name = "toolbox", Version = ThisAssembly.Version })
             .WithStdioServerTransport()
             .WithTools<ToolboxTools>();
-        await builder.Build().RunAsync(ct);
+        try { await builder.Build().RunAsync(ct); }
+        finally { McpSession.Tasks.StopAll(); } // phiên kết thúc: dừng mọi tác vụ phiên đã bật (v1 SessionRuns)
         return 0;
     }
 }

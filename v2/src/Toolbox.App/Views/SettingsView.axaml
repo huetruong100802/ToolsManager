@@ -21,6 +21,8 @@
                   <StackPanel>
                     <TextBlock Text="{Binding Name}" />
                     <TextBlock Classes="meta" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
+                    <SelectableTextBlock Classes="mono meta" Text="{Binding McpCommand}" TextWrapping="Wrap"
+                                         ToolTip.Tip="Lệnh MCP (stdio) cho client của agent này" />
                     <Button Classes="ghost" Content="{Binding ForgetText}" Command="{Binding ForgetCommand}" IsVisible="{Binding HasAllowed}"
                             HorizontalAlignment="Left" Padding="0,2" />
                   </StackPanel>

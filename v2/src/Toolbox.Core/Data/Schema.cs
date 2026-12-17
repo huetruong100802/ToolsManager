@@ -9,7 +9,7 @@ namespace Toolbox.Core.Data;
 public static class Schema
 {
     /// <summary>Danh sách script theo thứ tự. Thêm script mới vào cuối và tăng <see cref="Version"/>.</summary>
-    internal static readonly string[] Migrations = ["001_init.sql", "002_health_fix.sql", "003_catalog_updated_idx.sql", "004_agents.sql"];
+    internal static readonly string[] Migrations = ["001_init.sql", "002_health_fix.sql", "003_catalog_updated_idx.sql", "004_agents.sql", "005_run_owner.sql"];
 
     public static int Version => Migrations.Length;
 

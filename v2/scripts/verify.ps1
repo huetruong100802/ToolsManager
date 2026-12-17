@@ -80,7 +80,9 @@ Check 'cli version' ($ver.Code -eq 0 -and $ver.Out.Trim().Length -gt 0) $ver.Out
 
 $self = Invoke-Exe $exe @('check', '--json', '--', $exe, 'mcp')
 $selfJson = if ($self.Code -eq 0) { $self.Out | ConvertFrom-Json } else { $null }
-Check 'T-003 MCP server ping (AOT)' ($null -ne $selfJson -and $selfJson.toolNames -contains 'ping') "$($self.Out.Trim()) $($self.Err.Trim())"
+$mcpTools = @('logs', 'project', 'propose_install', 'run_task', 'search', 'show', 'status', 'stop')
+$names = if ($null -ne $selfJson) { @($selfJson.toolNames | Sort-Object) -join ',' } else { '' }
+Check 'T-502 MCP server 8 tool, không có tool cài (AOT)' ($names -eq ($mcpTools -join ',')) "$names $($self.Err.Trim())"
 
 $npx = Get-Command ($(if ($IsWindows) { 'npx.cmd' } else { 'npx' })) -ErrorAction SilentlyContinue
 $npmCheck = $null
@@ -111,6 +113,8 @@ Check 'T-005 sửa mise.toml giữ chú thích (AOT)' ($t.Code -eq 0 -and $t.Out
 
 $f = Invoke-Exe $probe @('flow')
 Check 'T-403…T-405 sơ đồ, flow.toml, lớp chạy (AOT)' ($f.Code -eq 0 -and $f.Out -match '^flow ok') "$($f.Out.Trim()) $($f.Err.Trim())"
+$mc = Invoke-Exe $probe @('mcpcall', $exe) -timeoutSec 120
+Check 'T-502 gọi tool MCP có tham số (AOT)' ($mc.Code -eq 0 -and $mc.Out -match '^mcpcall ok') "$($mc.Out.Trim()) $($mc.Err.Trim())"
 $ag = Invoke-Exe $probe @('agents')
 Check 'T-501 quản trị agent, duyệt chạy (AOT)' ($ag.Code -eq 0 -and $ag.Out -match '^agents ok') "$($ag.Out.Trim()) $($ag.Err.Trim())"
 

@@ -76,9 +76,54 @@ public sealed partial class MainViewModel : ObservableObject
     {
         // Lần chạy dở từ phiên trước (ứng dụng tắt giữa chừng): ghi là bị ngắt, không tự chạy lại.
         await Services.Db(conn => new Toolbox.Core.Flow.RunStore(conn).MarkInterrupted());
+        _lastProposal = await Services.Db(conn => Convert.ToInt64(Toolbox.Core.Data.Db.Scalar(conn, "SELECT COALESCE(MAX(id), 0) FROM proposal;"), System.Globalization.CultureInfo.InvariantCulture));
+        _proposalTimer ??= new Avalonia.Threading.DispatcherTimer(TimeSpan.FromSeconds(3), Avalonia.Threading.DispatcherPriority.Background,
+            (_, _) => _ = CheckProposalsAsync());
+        _proposalTimer.Start();
         await RefreshInstalledAsync();
         await Discover.RefreshAsync();
         if (Discover.IsEmptyCatalog) _ = Discover.SyncAsync();
+    }
+
+    private long _lastProposal;
+    private Avalonia.Threading.DispatcherTimer? _proposalTimer;
+    private bool _checkingProposals;
+
+    /// <summary>
+    /// Agent (MCP/CLI, tiến trình khác) gửi đề xuất mới: báo bằng chip ở dải hoạt động (§5.6) và làm mới Của tôi nếu đang mở.
+    /// Gọi định kỳ 3 giây (T-502, §11 P5).
+    /// </summary>
+    public async Task CheckProposalsAsync()
+    {
+        if (_checkingProposals) return;
+        _checkingProposals = true;
+        try
+        {
+            var last = _lastProposal;
+            var fresh = await Services.Db(conn => new Toolbox.Core.Agents.ProposalStore(conn).Pending().Where(p => p.Id > last).ToList());
+            if (fresh.Count == 0) return;
+            _lastProposal = fresh.Max(p => p.Id);
+            foreach (var p in fresh)
+                Activity.Notify("Chờ duyệt", p.Kind == Toolbox.Core.Agents.ProposalKind.Run
+                        ? $"{p.AgentName} xin chạy {RunTaskName(p.Target)}" : $"{p.AgentName} đề xuất cài {p.Target}",
+                    p.Target, "Duyệt hoặc từ chối ở Của tôi › Cần chú ý.");
+            if (Lens == Lens.Mine) await Mine.RefreshAsync();
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException) { /* cơ sở dữ liệu đang bận: lần sau xem lại */ }
+        finally { _checkingProposals = false; }
+    }
+
+    /// <summary>Tên task trong lệnh chuẩn hoá <c>run_task {"project":…,"task":"build"}</c>; không đọc được thì cả chuỗi.</summary>
+    private static string RunTaskName(string print)
+    {
+        var i = print.IndexOf('{');
+        if (i < 0) return print;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(print[i..]);
+            return doc.RootElement.TryGetProperty("task", out var t) && t.GetString() is { } task ? task : print;
+        }
+        catch (System.Text.Json.JsonException) { return print; }
     }
 
     partial void OnLensChanged(Lens value)

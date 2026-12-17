@@ -8,3 +8,7 @@
 | `cai-dat-{light,dark}.png` | T-501 | Cài đặt › Agent: hai agent (dự án / toàn máy, đang kết nối / chưa), chế độ chạy đổi tại chỗ, ô thêm agent với phạm vi mặc định là dự án đang mở |
 
 Luồng trên giao diện kiểm bằng `FlowTests.Agent_quan_ly_o_cai_dat_va_duyet_de_xuat_o_cua_toi`; quy tắc duyệt ở `AgentGovernanceTests`. Đề xuất trong ảnh được tạo thẳng bằng Core vì MCP server (T-502) chưa có.
+
+## T-502
+
+[`claude-code-mcp.md`](claude-code-mcp.md): Claude Code thật gọi `run_task build` (chờ duyệt rồi chạy xong) và `propose_install` (tạo đề xuất, không cài). Ảnh `cai-dat-*` có lệnh `… mcp --agent <tên>` dưới mỗi agent.

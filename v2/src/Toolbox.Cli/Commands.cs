@@ -47,11 +47,7 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
         var hits = store.Search(string.Join(' ', a.Positional), kind, int.TryParse(a.Value("--limit"), out var n) ? n : 20);
         if (a.Json)
         {
-            await Write(new JsonArray(hits.Select(h => (JsonNode)new JsonObject
-            {
-                ["kind"] = CatalogStore.KindText(h.Kind), ["name"] = h.Name, ["version"] = h.Version, ["title"] = h.Title,
-                ["description"] = h.Description, ["source"] = h.SourceId, ["deprecated"] = h.Deprecated,
-            }).ToArray()));
+            await Write(SearchJson(hits));
             return 0;
         }
         if (hits.Count == 0) await stdout.WriteLineAsync("Không có kết quả.");
@@ -60,13 +56,38 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
         return 0;
     }
 
+    /// <summary>JSON của <c>search --json</c> (dùng chung với MCP <c>search</c>).</summary>
+    internal static JsonArray SearchJson(IReadOnlyList<CatalogHit> hits) => new(hits.Select(h => (JsonNode)new JsonObject
+    {
+        ["kind"] = CatalogStore.KindText(h.Kind), ["name"] = h.Name, ["version"] = h.Version, ["title"] = h.Title,
+        ["description"] = h.Description, ["source"] = h.SourceId, ["deprecated"] = h.Deprecated,
+    }).ToArray());
+
     // ---------------- show ----------------
 
     public async Task<int> ShowAsync(Args a)
     {
         if (a.Positional.Count != 1) return await Usage("toolbox show <tên> [--json]");
         using var conn = Open();
-        if (McpSetup.FindServer(conn, a.Positional[0]) is not { } server) return await NotFound(a.Positional[0]);
+        if (ShowJson(conn, a.Positional[0]) is not { } result) return await NotFound(a.Positional[0]);
+        var plans = (JsonArray)result["options"]!;
+        if (a.Json) { await Write(result); return 0; }
+        await stdout.WriteLineAsync($"{result["name"]}  {result["version"]}\n{result["description"]}\n");
+        foreach (var p in plans.OfType<JsonObject>())
+        {
+            await stdout.WriteLineAsync($"[{p["index"]}] {p["registryType"]} · {p["transport"]}{((bool)p["supported"]! ? "" : " · " + p["reason"])}");
+            if (p["command"] is { } c) await stdout.WriteLineAsync("    " + (string?)c);
+            foreach (var i in (p["inputs"] as JsonArray ?? []).OfType<JsonObject>())
+                await stdout.WriteLineAsync($"    biến {i["id"]}{((bool)i["required"]! ? " (bắt buộc)" : "")}{((bool)i["secret"]! ? " (bí mật)" : "")}: {i["description"]}");
+            if (p["runtime"] is JsonObject rt && !(bool)rt["found"]!) await stdout.WriteLineAsync($"    thiếu {rt["name"]}: {rt["installHint"]}");
+        }
+        return 0;
+    }
+
+    /// <summary>JSON của <c>show --json</c>: các cách cài, lệnh mẫu (không có giá trị bí mật), biến cần nhập, runtime. Null nếu không có.</summary>
+    internal static JsonObject? ShowJson(SqliteConnection conn, string name)
+    {
+        if (McpSetup.FindServer(conn, name) is not { } server) return null;
         var options = RunSpecBuilder.Options(server);
         var plans = new JsonArray();
         foreach (var o in options)
@@ -90,17 +111,7 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
         {
             ["name"] = Str(server, "name"), ["version"] = Str(server, "version"), ["description"] = Str(server, "description"), ["options"] = plans,
         };
-        if (a.Json) { await Write(result); return 0; }
-        await stdout.WriteLineAsync($"{result["name"]}  {result["version"]}\n{result["description"]}\n");
-        foreach (var p in plans.OfType<JsonObject>())
-        {
-            await stdout.WriteLineAsync($"[{p["index"]}] {p["registryType"]} · {p["transport"]}{((bool)p["supported"]! ? "" : " · " + p["reason"])}");
-            if (p["command"] is { } c) await stdout.WriteLineAsync("    " + (string?)c);
-            foreach (var i in (p["inputs"] as JsonArray ?? []).OfType<JsonObject>())
-                await stdout.WriteLineAsync($"    biến {i["id"]}{((bool)i["required"]! ? " (bắt buộc)" : "")}{((bool)i["secret"]! ? " (bí mật)" : "")}: {i["description"]}");
-            if (p["runtime"] is JsonObject rt && !(bool)rt["found"]!) await stdout.WriteLineAsync($"    thiếu {rt["name"]}: {rt["installHint"]}");
-        }
-        return 0;
+        return result;
     }
 
     // ---------------- add ----------------
@@ -249,22 +260,7 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
         var runtimes = RuntimeProbe.ProbeAll();
         if (a.Json)
         {
-            await Write(new JsonObject
-            {
-                ["dataDir"] = paths.DataDir,
-                ["installed"] = new JsonArray(items.Select(i => (JsonNode)new JsonObject
-                {
-                    ["kind"] = i.Kind, ["name"] = i.Name, ["version"] = i.Version, ["installedAt"] = i.InstalledAt,
-                    ["connections"] = new JsonArray(drift.Where(d => d.Connection.InstalledId == i.Id).Select(d => (JsonNode)new JsonObject
-                    {
-                        ["client"] = d.Connection.Client, ["scope"] = d.Connection.Scope.Text, ["project"] = d.Connection.Scope.ProjectDir,
-                        ["state"] = d.State switch { DriftState.Khop => "ok", DriftState.Mat => "missing", _ => "drifted" },
-                    }).ToArray()),
-                }).ToArray()),
-                ["clients"] = new JsonArray(Adapters.Values.Select(c => (JsonNode)new JsonObject { ["id"] = c.Id, ["installed"] = c.Detect().Installed }).ToArray()),
-                ["runtimes"] = new JsonArray(runtimes.Select(r => (JsonNode)new JsonObject
-                    { ["name"] = r.Runtime.ToString(), ["found"] = r.Found, ["version"] = r.Version, ["installHint"] = r.Found ? null : r.InstallHint }).ToArray()),
-            });
+            await Write(StatusJson(paths, items, drift, runtimes, Adapters));
             return 0;
         }
         await stdout.WriteLineAsync($"Thư mục dữ liệu: {paths.DataDir}");
@@ -279,6 +275,28 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
         await stdout.WriteLineAsync("Client: " + string.Join(", ", Adapters.Values.Select(c => c.DisplayName + (c.Detect().Installed ? " ✓" : " –"))));
         await stdout.WriteLineAsync("Runtime: " + string.Join(", ", runtimes.Select(r => $"{r.Runtime} {(r.Found ? r.Version ?? "✓" : "–")}")));
         return 0;
+    }
+
+    /// <summary>JSON của <c>status --json</c> (dùng chung với MCP <c>status</c>).</summary>
+    internal static JsonObject StatusJson(ToolboxPaths paths, IReadOnlyList<InstalledItem> items, IReadOnlyList<DriftReport> drift,
+        IReadOnlyList<RuntimeInfo> runtimes, IReadOnlyDictionary<string, IClientAdapter> adapters)
+    {
+        return new JsonObject
+            {
+                ["dataDir"] = paths.DataDir,
+                ["installed"] = new JsonArray(items.Select(i => (JsonNode)new JsonObject
+                {
+                    ["kind"] = i.Kind, ["name"] = i.Name, ["version"] = i.Version, ["installedAt"] = i.InstalledAt,
+                    ["connections"] = new JsonArray(drift.Where(d => d.Connection.InstalledId == i.Id).Select(d => (JsonNode)new JsonObject
+                    {
+                        ["client"] = d.Connection.Client, ["scope"] = d.Connection.Scope.Text, ["project"] = d.Connection.Scope.ProjectDir,
+                        ["state"] = d.State switch { DriftState.Khop => "ok", DriftState.Mat => "missing", _ => "drifted" },
+                    }).ToArray()),
+                }).ToArray()),
+                ["clients"] = new JsonArray(adapters.Values.Select(c => (JsonNode)new JsonObject { ["id"] = c.Id, ["installed"] = c.Detect().Installed }).ToArray()),
+                ["runtimes"] = new JsonArray(runtimes.Select(r => (JsonNode)new JsonObject
+                    { ["name"] = r.Runtime.ToString(), ["found"] = r.Found, ["version"] = r.Version, ["installHint"] = r.Found ? null : r.InstallHint }).ToArray()),
+            };
     }
 
     // ---------------- tiện ích ----------------
@@ -347,7 +365,7 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
 /// <summary>Tham số dòng lệnh: cờ <c>--x</c>, cờ có giá trị <c>--x v</c> (lặp được), còn lại là vị trí.</summary>
 internal sealed class Args
 {
-    private static readonly HashSet<string> WithValue = ["--kind", "--limit", "--client", "--project", "--option", "--set"];
+    private static readonly HashSet<string> WithValue = ["--kind", "--limit", "--client", "--project", "--option", "--set", "--agent"];
     private readonly List<(string Key, string? Value)> _flags = [];
     public List<string> Positional { get; } = [];
 

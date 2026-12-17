@@ -172,6 +172,21 @@ public sealed class CatalogStore(SqliteConnection conn)
         return hits;
     }
 
+    /// <summary>Mục có đúng tên này (mọi loại, mọi nguồn); trùng tên thì ưu tiên MCP rồi mục mới cập nhật. Null nếu không có.</summary>
+    public CatalogHit? Find(string name)
+    {
+        using var cmd = Command(null, """
+            SELECT c.id, c.kind, c.source_id, c.name, c.version, c.title, c.description, c.status FROM catalog_item c
+            WHERE c.name = $n ORDER BY c.kind = 'mcp' DESC, c.updated_at DESC LIMIT 1;
+            """);
+        cmd.Parameters.AddWithValue("$n", name);
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return null;
+        return new CatalogHit(r.GetInt64(0), ParseKind(r.GetString(1)), r.GetString(2), r.GetString(3),
+            r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5),
+            r.IsDBNull(6) ? null : r.GetString(6), r.GetString(7) == "deprecated");
+    }
+
     /// <summary>
     /// Đổi chữ người dùng gõ thành biểu thức FTS5 an toàn: tách theo ký tự không phải chữ/số (giống tokenizer unicode61),
     /// bọc từng từ trong ngoặc kép và thêm <c>*</c> để khớp tiền tố. Không có từ nào thì null.
