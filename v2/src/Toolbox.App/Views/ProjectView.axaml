@@ -91,7 +91,7 @@
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
             <Button x:Name="CreateMiseButton" Classes="ghost" Content="Tạo mise.toml" Command="{Binding CreateMiseCommand}"
                     IsVisible="{Binding CanCreateMise}" />
-            <Button x:Name="OpenWorkflowButton" Classes="accent" Content="Mở sơ đồ workflow" Command="{Binding OpenWorkflowCommand}"
+            <Button x:Name="OpenWorkflowButton" Classes="ghost" Content="Mở sơ đồ workflow" Command="{Binding OpenWorkflowCommand}"
                     IsVisible="{Binding HasMise}" />
           </StackPanel>
         </Grid>
@@ -110,6 +110,22 @@
                   <Button Grid.Column="1" Classes="ghost" Content="{Binding FindText}" Command="{Binding FindCommand}" VerticalAlignment="Center" />
                 </Grid>
               </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Classes="group" Text="Lần chạy" Margin="0,16,0,4" IsVisible="{Binding HasRuns}" />
+        <ItemsControl x:Name="RunList" ItemsSource="{Binding Runs}" IsVisible="{Binding HasRuns}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:RunItem">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2">
+                <TextBlock Classes="meta num" Text="{Binding When}" Width="84" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Margin="12,0" Text="{Binding StatusText}" VerticalAlignment="Center"
+                           Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                           Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
+                           Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
+                <Button Grid.Column="3" Classes="ghost" Content="Log" Command="{Binding OpenLogCommand}" IsVisible="{Binding HasLog}" />
+              </Grid>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>

@@ -18,6 +18,8 @@ public sealed class App : Application
             var window = new MainWindow { DataContext = vm };
             desktop.MainWindow = window;
             window.Opened += async (_, _) => await vm.InitializeAsync();
+            desktop.ShutdownRequested += (_, _) => vm.StopAllRuns();
+            window.Closing += (_, _) => vm.StopAllRuns();
             StartupProbe.AttachIfRequested(window, desktop);
         }
         base.OnFrameworkInitializationCompleted();

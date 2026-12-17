@@ -18,12 +18,33 @@
         <TextBlock Classes="meta num" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
       </StackPanel>
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-        <Button Classes="ghost" Content="Đọc lại" Command="{Binding ReloadCommand}" ToolTip.Tip="Đọc lại mise.toml từ đĩa" />
+        <Button Classes="ghost" Content="Đọc lại" Command="{Binding ReloadCommand}" ToolTip.Tip="Đọc lại mise.toml và flow.toml từ đĩa" />
         <Button Classes="ghost" Content="Mở mise.toml" Command="{Binding OpenFileCommand}" />
+        <Button x:Name="StopRunButton" Classes="ghost" Content="Dừng" Command="{Binding StopCommand}" IsVisible="{Binding HasLiveProcesses}"
+                ToolTip.Tip="Dừng mọi tác vụ lần chạy này đã bật, kể cả dịch vụ" />
+        <Button x:Name="RunToButton" Classes="ghost" Content="{Binding RunToText}" Command="{Binding RunToCommand}" IsEnabled="{Binding CanRun}"
+                ToolTip.Tip="Chạy task đang chọn và mọi task nó chờ" />
+        <Button x:Name="RunAllButton" Classes="accent" Content="Chạy tất cả" Command="{Binding RunAllCommand}" IsEnabled="{Binding CanRun}" />
       </StackPanel>
     </Grid>
 
-    <TextBlock Grid.Row="1" Classes="sub" Margin="0,8,0,0" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
+    <StackPanel Grid.Row="1" Spacing="4" Margin="0,8,0,0">
+      <!-- R-33: chưa tin thì không chạy lệnh của repo -->
+      <Border Classes="inset" IsVisible="{Binding NeedsTrust}">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="sub" VerticalAlignment="Center" TextWrapping="Wrap"
+                     Text="Dự án chưa được tin: sửa sơ đồ được, nhưng chạy task cần tin dự án (lệnh trong mise.toml chạy trên máy bạn)." />
+          <Button x:Name="TrustFromGraphButton" Grid.Column="1" Classes="ghost" Content="Tin dự án này" Command="{Binding TrustCommand}" />
+        </Grid>
+      </Border>
+      <TextBlock x:Name="RunStatus" Classes="sub" Text="{Binding RunText}" TextWrapping="Wrap" IsVisible="{Binding HasRunText}" />
+      <TextBlock Classes="sub" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
+      <ItemsControl ItemsSource="{Binding RunNotes}" IsVisible="{Binding HasRunNotes}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="x:String"><TextBlock Classes="meta" Text="{Binding}" TextWrapping="Wrap" /></DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
 
     <!-- Sơ đồ -->
     <Border Grid.Row="2" Classes="surface" Margin="0,8,0,0" ClipToBounds="True">
@@ -46,10 +67,20 @@
                   <Button Classes="node" Classes.selected="{Binding IsSelected}" Width="{Binding Width}" Height="{Binding Height}"
                           Command="{Binding SelectCommand}" ToolTip.Tip="{Binding Meta}" Padding="0">
                     <Border Classes="node" Classes.selected="{Binding IsSelected}" Classes.problem="{Binding HasProblem}">
-                      <StackPanel VerticalAlignment="Center" Margin="12,0">
-                        <TextBlock Classes="title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Classes="meta mono" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
-                      </StackPanel>
+                      <Grid ColumnDefinitions="*,Auto" Margin="12,0,8,0">
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Classes="title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="meta mono" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" IsVisible="{Binding !HasState}" />
+                          <TextBlock Classes="meta" Text="{Binding StateText}" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasState}"
+                                     Classes.ok="{Binding StateKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                                     Classes.warn="{Binding StateKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
+                                     Classes.bad="{Binding StateKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}"
+                                     Classes.run="{Binding StateKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=run}" />
+                        </StackPanel>
+                        <!-- Có phần chỉ chạy trong Toolbox (flow.toml) -->
+                        <Path Grid.Column="1" Classes="toolbox-mark" Data="M 4 0 L 8 4 L 4 8 L 0 4 Z" VerticalAlignment="Top" Margin="4,8,0,0"
+                              IsVisible="{Binding HasToolboxPart}" ToolTip.Tip="{Binding ToolboxTip}" />
+                      </Grid>
                     </Border>
                   </Button>
                 </DataTemplate>
@@ -82,6 +113,12 @@
             <TextBlock Classes="meta" Text="Task này gọi task khác trong run; sửa lệnh trong mise.toml." IsVisible="{Binding RunLocked}" TextWrapping="Wrap" />
             <TextBlock Classes="meta" Text="Mô tả" />
             <TextBox Text="{Binding EditDescription}" />
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+              <TextBlock Classes="meta" Text="Chờ dòng log báo sẵn sàng (chỉ Toolbox, flow.toml)" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="ghost" Content="Mở flow.toml" Command="{Binding OpenFlowFileCommand}" Padding="4,0" />
+            </Grid>
+            <TextBox x:Name="ReadyLogBox" Text="{Binding EditReadyLog}" PlaceholderText="ví dụ Now listening on (để trống: chờ lệnh thoát)" />
+            <TextBlock Classes="meta" Text="{Binding RulesText}" TextWrapping="Wrap" IsVisible="{Binding RulesText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
           <StackPanel Grid.Row="1" Grid.Column="2" Spacing="4" Margin="0,8,0,0">
             <TextBlock Classes="meta" Text="Chờ (depends)" />

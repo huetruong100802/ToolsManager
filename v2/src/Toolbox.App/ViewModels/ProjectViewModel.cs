@@ -74,6 +74,28 @@ public sealed partial class StackChip(ProjectViewModel owner, StackDetection d, 
     }
 }
 
+/// <summary>Một lần chạy workflow đã ghi (khối "Lần chạy" của lăng kính Dự án, §5.2).</summary>
+public sealed partial class RunItem(ProjectViewModel owner, Toolbox.Core.Flow.RunRow row)
+{
+    public string Title => row.Task;
+    public string StatusText => row.Status switch
+    {
+        "succeeded" => "xong",
+        "failed" => "lỗi",
+        "cancelled" => "đã dừng",
+        "interrupted" => "bị ngắt (ứng dụng tắt)",
+        "running" => "đang chạy",
+        _ => row.Status,
+    };
+    public string StatusKind => row.Status switch { "succeeded" => "ok", "failed" => "bad", "interrupted" => "warn", _ => "none" };
+    public string When => DateTime.TryParse(row.StartedAt, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var t)
+        ? t.ToLocalTime().ToString("dd/MM HH:mm", System.Globalization.CultureInfo.InvariantCulture) : row.StartedAt;
+    public bool HasLog => row.LogPath is { } l && File.Exists(l);
+
+    [RelayCommand]
+    private Task OpenLogAsync() => row.LogPath is { } l ? owner.Main.Host.OpenAsync(l) : Task.CompletedTask;
+}
+
 /// <summary>
 /// Lăng kính Dự án (§5.2, T-401): công cụ dự án khai trong <c>.toolbox/project.toml</c> + lock, so với máy này (R-32), tin dự án (R-33),
 /// một nút "Cài đủ cho dự án này" (J4). Workflow và lần chạy là T-404, T-405.
@@ -94,6 +116,10 @@ public sealed partial class ProjectViewModel : ObservableObject
     public ObservableCollection<RecentProject> Recent { get; } = [];
     public ObservableCollection<ProjectNeedViewModel> Needs { get; } = [];
     public ObservableCollection<string> Notes { get; } = [];
+
+    /// <summary>Lần chạy workflow gần nhất của dự án (T-405).</summary>
+    public ObservableCollection<RunItem> Runs { get; } = [];
+    public bool HasRuns => Runs.Count > 0;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowTrustBanner), nameof(CanInstallAll))]
     private bool _trusted;
@@ -133,11 +159,12 @@ public sealed partial class ProjectViewModel : ObservableObject
     {
         var path = Path;
         var services = Main.Services;
-        var (recent, status) = await services.Db(conn =>
+        var (recent, status, runs) = await services.Db(conn =>
         {
             var rec = new ProjectStore(conn).Recent().Select(p => p.Path).ToList();
             var st = path is null ? null : new ProjectSync(conn, services.Adapters, services.Env).Inspect(path);
-            return (rec, st);
+            var runs = path is null ? [] : new Toolbox.Core.Flow.RunStore(conn).Recent(path, 5);
+            return (rec, st, runs);
         });
         var scan = path is null ? null : await Task.Run(() => StackDetector.Detect(path));
         if (path != Path) return;
@@ -157,6 +184,9 @@ public sealed partial class ProjectViewModel : ObservableObject
             ClientsText = status.Clients.Count == 0 ? "Không có client nào trên máy này nhận cấu hình theo dự án."
                 : "Client của dự án: " + string.Join(", ", status.Clients.Select(c => services.Adapters.TryGetValue(c, out var a) ? a.DisplayName : c));
         }
+        Runs.Clear();
+        foreach (var r in runs) Runs.Add(new RunItem(this, r));
+        OnPropertyChanged(nameof(HasRuns));
         Stacks.Clear();
         if (path is not null && scan is not null)
         {

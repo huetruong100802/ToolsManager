@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Toolbox.Core;
 using Toolbox.Core.Clients;
 using Toolbox.Core.Data;
+using Toolbox.Core.Flow;
 using Toolbox.Core.Install;
 using Toolbox.Core.Secrets;
 
@@ -25,6 +26,33 @@ public sealed class AppServices(ToolboxPaths paths, IReadOnlyDictionary<string, 
     public HttpClient? Http { get; init; }
 
     public static AppServices Default() => new(ToolboxPaths.Default());
+
+    /// <summary>Bộ bật task (T-405). Null: <c>mise run</c> thật, mise tìm trên PATH. Test thay bằng bản giả.</summary>
+    public FlowLauncher? Launcher { get; set; }
+
+    /// <summary>Nhờ agent đọc log (quy tắc <c>do = "agent"</c>). Null: <c>claude -p</c> nếu có trên PATH.</summary>
+    public Func<string, string, CancellationToken, Task<string>>? Analyze { get; set; }
+
+    /// <summary>Bộ chạy workflow; null kèm lý do khi máy chưa có mise.</summary>
+    public FlowRunner? CreateRunner(out string? problem)
+    {
+        problem = null;
+        var launcher = Launcher;
+        if (launcher is null)
+        {
+            var mise = RuntimeProbe.Probe(Runtime.Mise, readVersion: false);
+            if (mise is not { Found: true, Path: { } path })
+            {
+                problem = "Cần mise để chạy task" + (mise.InstallHint is { } h ? $": {h}" : " (xem mise.jdx.dev).");
+                return null;
+            }
+            launcher = MiseLauncher.Create(path, Env);
+        }
+        var analyze = Analyze;
+        if (analyze is null && RuntimeProbe.Probe(Runtime.Claude, readVersion: false) is { Found: true, Path: { } claude })
+            analyze = LogAnalysis.Claude(claude);
+        return new FlowRunner(launcher, analyze);
+    }
 
     public SqliteConnection Open()
     {

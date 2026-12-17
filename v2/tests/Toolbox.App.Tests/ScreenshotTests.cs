@@ -115,6 +115,28 @@ public sealed class ScreenshotTests
             Shot(h, $"workflow-them-{theme}");
             h.Vm.Project.CloseWorkflow();
 
+            // Chạy (T-405): dự án đã tin, dịch vụ api sẵn sàng có cổng, smoke xong, lint không chạy; dấu "chỉ Toolbox" trên api.
+            var svc = Directory.CreateDirectory(Path.Combine(h.Dir, "svc")).FullName;
+            File.WriteAllText(Path.Combine(svc, "mise.toml"), FlowTests.RunSample);
+            Directory.CreateDirectory(Path.Combine(svc, ".toolbox"));
+            File.WriteAllText(Path.Combine(svc, ".toolbox", "flow.toml"), FlowTests.RunFlow);
+            var started = new System.Collections.Concurrent.ConcurrentDictionary<string, FlowTests.FakeProcess>();
+            h.Vm.Services.Launcher = FlowTests.FakeLauncher(started);
+            Harness.Wait(h.Vm.Project.OpenAsync(svc));
+            Harness.Wait(h.Vm.Project.TrustAsync());
+            h.Vm.Project.OpenWorkflow();
+            FlowTests.Click(h, "smoke");
+            h.Vm.Project.Workflow.RunToCommand.Execute(null);
+            Harness.Until(() => !h.Vm.Project.Workflow.IsRunning && h.Vm.Project.Workflow.HasRunText);
+            h.Vm.Project.Workflow.CloseEditorCommand.Execute(null);
+            Shot(h, $"workflow-chay-{theme}");
+            h.Vm.Project.Workflow.StopCommand.Execute(null);
+            Harness.Until(() => !h.Vm.Project.Workflow.HasLiveProcesses);
+            h.Vm.Project.CloseWorkflow();
+            Harness.Wait(h.Vm.Project.RefreshAsync());
+            Shot(h, $"du-an-lan-chay-{theme}");
+            h.Vm.Services.Launcher = null;
+
             h.Vm.Lens = Lens.Settings;
             Harness.Wait(h.Vm.Settings.RefreshAsync());
             Shot(h, $"cai-dat-{theme}");

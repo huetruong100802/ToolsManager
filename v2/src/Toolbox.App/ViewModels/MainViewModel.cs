@@ -34,6 +34,15 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public AppServices Services { get; }
+
+    /// <summary>Lần chạy workflow gần nhất của mỗi dự án (T-405); chạy nền, còn khi đổi lăng kính hay đóng sơ đồ.</summary>
+    public Dictionary<string, Toolbox.Core.Flow.FlowRun> Runs { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Đóng ứng dụng: dừng mọi tác vụ đã bật, kể cả dịch vụ còn chạy (R-42 "dừng tác vụ đã bật").</summary>
+    public void StopAllRuns()
+    {
+        foreach (var run in Runs.Values) run.Stop();
+    }
     public IUiHost Host { get; set; }
     public ActivityViewModel Activity { get; }
     public DiscoverViewModel Discover { get; }
@@ -65,6 +74,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Nạp lần đầu: trạng thái đã cài, kết quả Khám phá; danh mục trống thì đồng bộ ở nền (R-01, không chặn giao diện).</summary>
     public async Task InitializeAsync()
     {
+        // Lần chạy dở từ phiên trước (ứng dụng tắt giữa chừng): ghi là bị ngắt, không tự chạy lại.
+        await Services.Db(conn => new Toolbox.Core.Flow.RunStore(conn).MarkInterrupted());
         await RefreshInstalledAsync();
         await Discover.RefreshAsync();
         if (Discover.IsEmptyCatalog) _ = Discover.SyncAsync();

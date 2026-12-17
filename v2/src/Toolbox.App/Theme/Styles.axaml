@@ -148,6 +148,14 @@
   <Style Selector="Border.node.problem">
     <Setter Property="BorderBrush" Value="{DynamicResource TbBad}" />
   </Style>
+  <!-- Màu nhấn dành cho hành động chính (§5.7a): dấu "chỉ Toolbox" và trạng thái đang chạy dùng chữ phụ. -->
+  <Style Selector="Path.toolbox-mark">
+    <Setter Property="Fill" Value="{DynamicResource TbText3}" />
+  </Style>
+  <Style Selector="TextBlock.run">
+    <Setter Property="Foreground" Value="{DynamicResource TbText1}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
   <Style Selector="Border.node.selected">
     <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
     <Setter Property="BorderThickness" Value="2" />

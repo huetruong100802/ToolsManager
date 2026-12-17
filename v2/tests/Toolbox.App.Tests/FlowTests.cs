@@ -422,6 +422,122 @@ public sealed class FlowTests
         Assert.False(h.Vm.Project.IsWorkflowOpen);
     }
 
+    /// <summary>Tiến trình giả cho lớp chạy: kịch bản theo tên task.</summary>
+    internal sealed class FakeProcess(Action<string> onLine) : Toolbox.Core.Flow.IFlowProcess
+    {
+        private readonly TaskCompletionSource<int> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<int> Exited => _exit.Task;
+        public bool Killed { get; private set; }
+        public void Emit(string line) => onLine(line);
+        public void Exit(int code) => _exit.TrySetResult(code);
+        public void Kill() { Killed = true; _exit.TrySetResult(137); }
+    }
+
+    internal static Toolbox.Core.Flow.FlowLauncher FakeLauncher(System.Collections.Concurrent.ConcurrentDictionary<string, FakeProcess> started) => (dir, task, onLine) =>
+    {
+        var p = new FakeProcess(onLine);
+        started[task] = p;
+        _ = Task.Run(() =>
+        {
+            if (task == "api") p.Emit("info: Now listening on: http://localhost:5000"); // dịch vụ: chạy tới khi bị dừng
+            else { p.Emit(task + " ok"); p.Exit(0); }
+        });
+        return p;
+    };
+
+    internal const string RunSample = """
+        [tasks.api]
+        run = "dotnet run --project api"
+        [tasks.smoke]
+        run = "curl -f localhost:5000/health"
+        depends = ["api"]
+        [tasks.lint]
+        run = "dotnet format --verify-no-changes"
+        """;
+
+    internal const string RunFlow = """
+        # phần chỉ Toolbox
+        [task.api]
+        ready_log = "Now listening on"
+
+        [[task.api.rule]]
+        on = "exited"
+        do = "note"
+        """;
+
+    [AvaloniaFact]
+    public void Workflow_chay_can_tin_cho_log_dich_vu_roi_dung()
+    {
+        using var h = new Harness();
+        h.Init();
+        var started = new System.Collections.Concurrent.ConcurrentDictionary<string, FakeProcess>();
+        h.Vm.Services.Launcher = FakeLauncher(started);
+        var repo = Directory.CreateDirectory(Path.Combine(h.Dir, "svc")).FullName;
+        File.WriteAllText(Path.Combine(repo, "mise.toml"), RunSample);
+        Directory.CreateDirectory(Path.Combine(repo, ".toolbox"));
+        File.WriteAllText(Path.Combine(repo, ".toolbox", "flow.toml"), RunFlow);
+        Harness.Wait(h.Vm.Project.OpenAsync(repo));
+        h.Vm.Lens = Lens.Project;
+        h.Vm.Project.OpenWorkflow();
+        var wf = h.Vm.Project.Workflow;
+        Harness.Until(() => NodeButtons(h).Count == 3);
+
+        // Dấu "chỉ trong Toolbox" trên nút api (§5.5).
+        var api = wf.Nodes.Single(n => n.Name == "api");
+        Assert.True(api.HasToolboxPart);
+        Assert.Contains("chờ dòng log \"Now listening on\"", api.ToolboxTip);
+        Assert.False(wf.Nodes.Single(n => n.Name == "lint").HasToolboxPart);
+
+        // R-33: chưa tin thì không chạy gì.
+        Assert.True(Named<Button>(h, "TrustFromGraphButton").IsEffectivelyVisible);
+        Named<Button>(h, "RunAllButton").Command!.Execute(null);
+        Assert.Contains("chưa được tin", wf.Message);
+        Assert.Empty(started);
+
+        Harness.Wait(wf.TrustCommand.ExecuteAsync(null));
+        Assert.False(wf.NeedsTrust);
+
+        // Chạy tới smoke: api bật trước, smoke chỉ bật sau khi api in dòng sẵn sàng; lint không chạy.
+        Click(h, "smoke");
+        Assert.Equal("Chạy tới smoke", Named<Button>(h, "RunToButton").Content);
+        Named<Button>(h, "RunToButton").Command!.Execute(null);
+        Harness.Until(() => !wf.IsRunning && wf.HasRunText);
+        Assert.Equal(["api", "smoke"], started.Keys.Order());
+        Assert.Equal("sẵn sàng · :5000", wf.Nodes.Single(n => n.Name == "api").StateText);
+        Assert.Equal("xong", wf.Nodes.Single(n => n.Name == "smoke").StateText);
+        Assert.Equal("", wf.Nodes.Single(n => n.Name == "lint").StateText);
+        Assert.Contains("dịch vụ còn chạy: api", wf.RunText);
+        Assert.True(Named<Button>(h, "StopRunButton").IsEffectivelyVisible);
+        var job = h.Vm.Activity.Jobs.Last();
+        Harness.Until(() => job.Log.Contains("[smoke] smoke ok"));
+        Assert.Equal("Chạy tới smoke · svc", job.Title);
+
+        // Dừng: tắt dịch vụ; quy tắc exited không báo vì người dùng dừng.
+        Named<Button>(h, "StopRunButton").Command!.Execute(null);
+        Harness.Until(() => !wf.HasLiveProcesses);
+        Assert.True(started["api"].Killed);
+        Assert.Equal("đã dừng", wf.Nodes.Single(n => n.Name == "api").StateText);
+        Assert.Empty(wf.RunNotes);
+
+        // Sửa dòng log sẵn sàng ở bảng sửa: ghi flow.toml, giữ chú thích.
+        Click(h, "api");
+        Named<TextBox>(h, "ReadyLogBox").Text = "Application started";
+        Named<Button>(h, "SaveTaskButton").Command!.Execute(null);
+        var flow = File.ReadAllText(Path.Combine(repo, ".toolbox", "flow.toml"));
+        Assert.Contains("ready_log = \"Application started\"", flow);
+        Assert.StartsWith("# phần chỉ Toolbox", flow);
+
+        // Lần chạy ghi vào cơ sở dữ liệu, hiện ở lăng kính Dự án; log có tên task.
+        h.Vm.Escape();
+        h.Vm.Escape();
+        Assert.False(h.Vm.Project.IsWorkflowOpen);
+        Harness.Until(() => h.Vm.Project.Runs.Count == 1);
+        var row = h.Vm.Project.Runs[0];
+        Assert.Equal("Chạy tới smoke", row.Title);
+        Assert.Equal("xong", row.StatusText);
+        Assert.True(row.HasLog);
+    }
+
     internal static T? NamedOrNull<T>(Harness h, string name) where T : Control =>
         h.Window.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name);
 

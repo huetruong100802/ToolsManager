@@ -16,6 +16,8 @@ using Toolbox.Core.Flow;
 //   install <thư mục fixtures>           P2 dưới AOT: dựng lệnh từ server.json, MCPB, ghi/đọc Codex + JSON client, lệch,
 //                                        hash skill khớp npx skills, lock; Windows thêm DPAPI. In "install ok"
 //   catalog-count <file.db>              in số mục catalog (verify ghi kèm số đo RAM); không có file thì in 0
+//   flow                                 P4 dưới AOT: đồ thị depends, sửa sơ đồ, flow.toml, chạy với tiến trình giả
+//                                        (chờ dòng log, cổng, quy tắc). In "flow ok"
 if (args.Length == 0) { Console.Error.WriteLine("thiếu lệnh"); return 2; }
 
 switch (args[0])
@@ -149,7 +151,53 @@ switch (args[0])
         Console.WriteLine(fails.Count == 0 ? "install ok" : "install sai: " + string.Join(", ", fails));
         return fails.Count == 0 ? 0 : 1;
     }
+    case "flow":
+    {
+        var fails = new List<string>();
+        void Expect(bool ok, string what) { if (!ok) fails.Add(what); }
+        var mise = MiseFile.Parse("""
+            [tasks.api]
+            run = "dotnet run"
+            [tasks."build:web"]
+            run = "npm run build"
+            [tasks.smoke]
+            run = "curl localhost:5000"
+            depends = ["api", "build:*"]
+            """);
+        var graph = FlowGraph.Build(mise);
+        Expect(graph["smoke"]!.Needs.SequenceEqual(["api", "build:web"]) && graph["smoke"]!.Cell.Column == 1, "đồ thị");
+        Expect(FlowEditor.Link(mise, "api", "smoke") is { } cyc && cyc.Contains("vòng"), "từ chối vòng");
+        var flow = FlowFile.Parse("[task.api]\nready_log = \"Now listening\"   # giữ\n[[task.smoke.rule]]\non = \"failed\"\ndo = \"note\"\n");
+        flow.SetReadyLog("api", "Now listening on");
+        Expect(flow.ToString().Contains("ready_log = \"Now listening on\"   # giữ"), "flow.toml giữ chú thích");
+        FlowLauncher launcher = (dir, task, onLine) =>
+        {
+            var p = new ProbeProcess(onLine);
+            _ = Task.Run(() => { if (task == "api") p.Emit("info: Now listening on: http://localhost:5000"); else if (task == "smoke") { p.Emit("500"); p.Exit(1); } else p.Exit(0); });
+            return p;
+        };
+        var run = new FlowRunner(launcher) { Poll = TimeSpan.FromMilliseconds(20) }.Start(Path.GetTempPath(), mise, flow, null);
+        Expect(run.Completion.Wait(10000), "lần chạy xong");
+        Expect(run["api"]!.State == StepState.Ready && run["api"]!.Ports.SequenceEqual([5000]), "dịch vụ sẵn sàng + cổng");
+        Expect(run.State == RunState.Failed && run["smoke"]!.ExitCode == 1, "task lỗi");
+        var until = DateTime.UtcNow.AddSeconds(5);
+        while (run.Notes.Count == 0 && DateTime.UtcNow < until) Thread.Sleep(20);
+        Expect(run.Notes.Count == 1 && run.Notes[0].Contains("Quy tắc failed → note · smoke"), "quy tắc");
+        run.Stop();
+        Console.WriteLine(fails.Count == 0 ? "flow ok" : "flow sai: " + string.Join(", ", fails));
+        return fails.Count == 0 ? 0 : 1;
+    }
     default:
         Console.Error.WriteLine("lệnh lạ: " + args[0]);
         return 2;
+}
+
+/// <summary>Tiến trình giả cho lệnh <c>flow</c>.</summary>
+sealed class ProbeProcess(Action<string> onLine) : IFlowProcess
+{
+    private readonly TaskCompletionSource<int> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task<int> Exited => _exit.Task;
+    public void Emit(string line) => onLine(line);
+    public void Exit(int code) => _exit.TrySetResult(code);
+    public void Kill() => _exit.TrySetResult(137);
 }
