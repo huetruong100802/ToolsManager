@@ -1,0 +1,197 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Toolbox.App.ViewModels"
+             xmlns:c="using:Toolbox.App.Controls"
+             x:Class="Toolbox.App.Views.DiscoverView"
+             x:DataType="vm:DiscoverViewModel">
+  <!-- Lăng kính Khám phá (§5.2, §5.4): chip lọc dưới omnibar, thẻ mở tại chỗ, chỉ một thẻ mở một lúc. -->
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
+      <WrapPanel IsVisible="{Binding !IsEmptyCatalog}">
+        <ItemsControl ItemsSource="{Binding Kinds}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:FilterChip">
+              <Button Classes="chip" Classes.on="{Binding IsChecked}" Content="{Binding Text}"
+                      Command="{Binding $parent[UserControl].((vm:DiscoverViewModel)DataContext).SelectKindCommand}" CommandParameter="{Binding}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Rectangle Width="1" Height="18" Margin="10,0" Fill="{DynamicResource TbBorder}" VerticalAlignment="Center" />
+        <ItemsControl ItemsSource="{Binding Runs}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:FilterChip">
+              <Button Classes="chip" Classes.on="{Binding IsChecked}" Content="{Binding Text}"
+                      Command="{Binding $parent[UserControl].((vm:DiscoverViewModel)DataContext).SelectRunCommand}" CommandParameter="{Binding}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Rectangle Width="1" Height="18" Margin="10,0" Fill="{DynamicResource TbBorder}" VerticalAlignment="Center" IsVisible="{Binding HasManySources}" />
+        <ItemsControl ItemsSource="{Binding Sources}" IsVisible="{Binding HasManySources}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:FilterChip">
+              <Button Classes="chip" Classes.on="{Binding IsChecked}" Content="{Binding Text}"
+                      Command="{Binding $parent[UserControl].((vm:DiscoverViewModel)DataContext).SelectSourceCommand}" CommandParameter="{Binding}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </WrapPanel>
+      <TextBlock Classes="group" Text="{Binding Heading}" Margin="2,6,0,0" IsVisible="{Binding HasResults}" />
+    </StackPanel>
+
+    <Panel>
+      <c:EmptyState IsVisible="{Binding IsEmptyCatalog}" Title="Danh mục đang trống"
+                    Body="Toolbox cần tải danh sách MCP server từ registry chính thức một lần (khoảng một phút), sau đó tìm được cả khi không có mạng."
+                    ActionText="Đồng bộ registry" Command="{Binding SyncCommand}" />
+      <c:EmptyState IsVisible="{Binding NoMatch}" Title="{Binding NoMatchText}"
+                    Body="Thử từ khác, bỏ bớt bộ lọc, hoặc đồng bộ để lấy mục mới nhất."
+                    ActionText="Đồng bộ registry" Command="{Binding SyncCommand}" />
+      <!-- Danh sách ảo hoá: chỉ thẻ đang thấy được dựng. -->
+      <ItemsControl x:Name="CardList" ItemsSource="{Binding Cards}" IsVisible="{Binding HasResults}">
+          <ItemsControl.Template>
+            <ControlTemplate>
+              <ScrollViewer x:Name="CardScroll"><ItemsPresenter Margin="0,0,4,16" /></ScrollViewer>
+            </ControlTemplate>
+          </ItemsControl.Template>
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:CardViewModel">
+              <Border Classes="surface" Classes.selected="{Binding IsSelected}" Margin="0,0,0,8" Padding="16,12">
+                <StackPanel Spacing="10">
+                  <!-- Thẻ đóng: bấm phần đầu để mở/đóng -->
+                  <Grid ColumnDefinitions="*,Auto">
+                    <Button Classes="ghost" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            Command="{Binding ToggleCommand}" Focusable="False">
+                      <StackPanel Spacing="3">
+                        <TextBlock Classes="title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="sub" Text="{Binding Description}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="meta" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </Button>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Top" Margin="12,0,0,0">
+                      <TextBlock Classes="meta" Text="{Binding StatusText}" VerticalAlignment="Center"
+                                 Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                                 Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
+                                 Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
+                      <Button Classes.accent="{Binding IsSelected}" Content="{Binding PrimaryText}" Command="{Binding PrimaryCommand}" IsEnabled="{Binding !Busy}"
+                              IsVisible="{Binding !ReenterMode}" />
+                    </StackPanel>
+                  </Grid>
+
+                  <!-- Thẻ mở tại chỗ -->
+                  <!-- Chỉ dựng khi thẻ mở (Details = null khi đóng): 60 thẻ đóng không mang theo form, ô chọn, danh sách (RAM, ADR-014 D7). -->
+                  <ContentControl Content="{Binding Details}">
+                    <ContentControl.ContentTemplate>
+                      <DataTemplate x:DataType="vm:CardViewModel">
+                        <StackPanel Classes="details" Spacing="12">
+                        <Separator Margin="0" />
+                        <StackPanel Spacing="6" IsVisible="{Binding HasManyOptions}">
+                          <TextBlock Classes="group" Text="Cách chạy" />
+                          <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Option}" MinWidth="240">
+                            <ComboBox.ItemTemplate>
+                              <DataTemplate x:DataType="vm:OptionChoice"><TextBlock Text="{Binding Text}" /></DataTemplate>
+                            </ComboBox.ItemTemplate>
+                          </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Spacing="6" IsVisible="{Binding HasClients}">
+                          <TextBlock Classes="group" Text="Nối tới" />
+                          <ItemsControl ItemsSource="{Binding Clients}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:ClientChoice">
+                                <CheckBox Classes="chip" Margin="0,0,6,6" Content="{Binding Name}" IsChecked="{Binding IsChecked}"
+                                          IsEnabled="{Binding IsAvailable}" ToolTip.Tip="{Binding Reason}" />
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Classes="sub" Text="Phạm vi:" VerticalAlignment="Center" />
+                            <RadioButton GroupName="{Binding Name}" Content="Toàn máy" IsChecked="{Binding !ProjectScope}" />
+                            <RadioButton GroupName="{Binding Name}" Content="{Binding ProjectScopeText}" IsChecked="{Binding ProjectScope}" IsEnabled="{Binding CanUseProject}" />
+                          </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Spacing="8" IsVisible="{Binding HasInputs}">
+                          <TextBlock Classes="group" Text="Cần nhập" />
+                          <ItemsControl ItemsSource="{Binding Inputs}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:InputFieldViewModel">
+                                <Grid ColumnDefinitions="200,*" Margin="0,0,0,6">
+                                  <TextBlock Classes="mono" Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
+                                  <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBox Classes="field" Text="{Binding Value}" PasswordChar="{Binding PasswordChar}" PlaceholderText="{Binding Placeholder}" IsVisible="{Binding IsFreeText}" />
+                                    <ComboBox Classes="field" ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" IsVisible="{Binding HasChoices}" MinWidth="240"
+                                              PlaceholderText="Chọn…" />
+                                    <TextBlock Classes="meta" Text="{Binding Description}" TextWrapping="Wrap" />
+                                  </StackPanel>
+                                </Grid>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+
+                        <StackPanel Spacing="6" IsVisible="{Binding IsMcp}">
+                          <TextBlock Classes="group" Text="Lệnh sẽ chạy" />
+                          <Border Classes="inset">
+                            <Grid ColumnDefinitions="*,Auto">
+                              <SelectableTextBlock Classes="mono" Text="{Binding CommandText}" TextWrapping="Wrap" />
+                              <Button Grid.Column="1" Classes="ghost" Content="Chép" Command="{Binding CopyCommandCommand}" VerticalAlignment="Top" />
+                            </Grid>
+                          </Border>
+                          <TextBlock Classes="meta" Text="Giá trị bí mật chỉ ghi vào client và lưu mã hoá; lệnh trên chỉ hiện tên biến." />
+                        </StackPanel>
+
+                        <TextBlock Classes="warn" Text="{Binding RuntimeMissing}" TextWrapping="Wrap" IsVisible="{Binding RuntimeMissing, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <ItemsControl ItemsSource="{Binding Notices}" IsVisible="{Binding HasNotices}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String"><TextBlock Classes="sub" Text="{Binding}" TextWrapping="Wrap" /></DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Kết quả kiểm gần nhất + nút sửa (J3) -->
+                        <Border Classes="inset" IsVisible="{Binding Health, Converter={x:Static ObjectConverters.IsNotNull}}">
+                          <StackPanel Spacing="6">
+                            <TextBlock Text="{Binding HealthText}" TextWrapping="Wrap"
+                                       Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                                       Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
+                                       Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
+                            <TextBlock Classes="sub" Text="{Binding FixHint}" TextWrapping="Wrap" IsVisible="{Binding HasHealthError}" />
+                            <Button Content="{Binding FixText}" Command="{Binding FixCommand}" IsVisible="{Binding HasHealthError}" />
+                            <Expander Header="Danh sách tool" IsVisible="{Binding HasTools}">
+                              <ItemsControl ItemsSource="{Binding ToolNames}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate x:DataType="x:String">
+                                    <Border Classes="badge" Margin="0,0,4,4"><TextBlock Classes="mono" Text="{Binding}" /></Border>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </Expander>
+                          </StackPanel>
+                        </Border>
+
+                        <TextBlock Classes="bad" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                        <!-- Hành động phụ -->
+                        <WrapPanel>
+                          <Button Classes="accent" Margin="0,0,8,0" Content="Lưu và nối lại" Command="{Binding SaveValuesCommand}" IsVisible="{Binding ReenterMode}" />
+                          <Button Classes="ghost" Content="Kiểm" Command="{Binding CheckCommand}" IsVisible="{Binding IsInstalled}" IsEnabled="{Binding !Busy}" />
+                          <Button Classes="ghost" Content="Gỡ" Command="{Binding RemoveCommand}" IsVisible="{Binding IsInstalled}" IsEnabled="{Binding !Busy}" />
+                          <TextBlock Classes="warn" Text="Bấm Gỡ lần nữa để gỡ khỏi mọi client đã nối." VerticalAlignment="Center" IsVisible="{Binding ConfirmRemove}" />
+                          <Button Classes="ghost" Content="Xem nguồn" Command="{Binding OpenSourceCommand}" IsVisible="{Binding HasSource}" />
+                        </WrapPanel>
+                      </StackPanel>
+                      </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                  </ContentControl>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Panel>
+  </DockPanel>
+</UserControl>

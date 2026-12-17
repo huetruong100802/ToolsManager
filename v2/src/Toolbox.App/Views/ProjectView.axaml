@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Toolbox.App.ViewModels"
+             xmlns:c="using:Toolbox.App.Controls"
+             x:Class="Toolbox.App.Views.ProjectView"
+             x:DataType="vm:ProjectViewModel">
+  <!-- Lăng kính Dự án (§5.2). P3: chọn dự án + mục đã nối cho dự án. project.toml, Cài đủ, workflow, lần chạy: P4. -->
+  <ScrollViewer>
+    <StackPanel Spacing="10" Margin="0,0,4,16">
+      <StackPanel IsVisible="{Binding !HasProject}">
+        <c:EmptyState Title="Chưa mở dự án"
+                      Body="Mở thư mục một dự án để nối công cụ chỉ cho dự án đó (file cấu hình nằm trong repo) và áp bộ cho nó."
+                      ActionText="Mở thư mục…" Command="{Binding PickCommand}" />
+      </StackPanel>
+      <StackPanel Spacing="4" IsVisible="{Binding HasProject}">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Classes="heading" Text="{Binding Name}" />
+            <TextBlock Classes="meta" Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
+            <Button Classes="ghost" Content="Mở thư mục khác…" Command="{Binding PickCommand}" />
+            <Button Classes="ghost" Content="Đóng dự án" Command="{Binding CloseCommand}" />
+          </StackPanel>
+        </Grid>
+        <TextBlock Classes="group" Text="Công cụ của dự án" Margin="0,12,0,4" />
+        <Border Classes="surface" Padding="16,12" IsVisible="{Binding HasTools}">
+          <ItemsControl ItemsSource="{Binding Tools}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" Margin="0,3" TextWrapping="Wrap" /></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+        <c:EmptyState IsVisible="{Binding !HasTools}" Margin="0,24,0,8" Title="Dự án chưa có công cụ nào"
+                      Body="Áp một bộ ở Của tôi, hoặc mở một thẻ ở Khám phá, rồi chọn phạm vi dự án. Cấu hình được ghi vào repo, không chứa bí mật."
+                      ActionText="Mở Của tôi" Command="{Binding GoMineCommand}" />
+      </StackPanel>
+      <TextBlock Classes="group" Text="Gần đây" Margin="0,12,0,0" IsVisible="{Binding HasRecent}" />
+      <ItemsControl ItemsSource="{Binding Recent}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:RecentProject">
+            <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding OpenCommand}">
+              <StackPanel>
+                <TextBlock Text="{Binding Name}" />
+                <TextBlock Classes="meta" Text="{Binding Path}" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

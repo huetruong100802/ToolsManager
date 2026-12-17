@@ -1,0 +1,120 @@
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Styling;
+using Toolbox.App.ViewModels;
+using Toolbox.Core.Clients;
+using Toolbox.Core.Health;
+using Toolbox.Core.Install;
+
+namespace Toolbox.App.Tests;
+
+/// <summary>
+/// Ảnh headless sáng/tối/trống cho mỗi lăng kính (§5.8, tiêu chí T-301, T-303, T-305, T-306). Ảnh ghi vào
+/// <c>TOOLBOX_SHOTS</c> hoặc <c>v2/artifacts/screens</c>. Ảnh là bằng chứng để người xem, test chỉ kiểm ảnh có nội dung.
+/// </summary>
+public sealed class ScreenshotTests
+{
+    private static string ShotsDir()
+    {
+        if (Environment.GetEnvironmentVariable("TOOLBOX_SHOTS") is { Length: > 0 } d) return Directory.CreateDirectory(d).FullName;
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Toolbox.slnx"))) dir = dir.Parent;
+        return Directory.CreateDirectory(Path.Combine(dir?.FullName ?? Path.GetTempPath(), "artifacts", "screens")).FullName;
+    }
+
+    private static void Shot(Harness h, string name)
+    {
+        Harness.Until(() => true);
+        using var frame = h.Window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Không chụp được khung hình.");
+        Assert.True(frame.PixelSize.Width >= 720);
+        frame.Save(Path.Combine(ShotsDir(), name + ".png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+    }
+
+    private static void Theme(string variant) =>
+        Application.Current!.RequestedThemeVariant = variant == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+
+    /// <summary>Một mục đã cài, một kết nối bị sửa tay, một bộ, một server tự thêm vào Codex, một lần kiểm lỗi 401.</summary>
+    private static void SeedMine(Harness h)
+    {
+        var card = h.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp");
+        card.IsExpanded = true;
+        card.Inputs.Single().Value = "api.eu.autorfp.ai";
+        Harness.Wait(card.PrimaryAsync());
+        File.WriteAllText(h.CursorConfig, File.ReadAllText(h.CursorConfig).Replace("api.eu.autorfp.ai", "api.us.autorfp.ai"));
+        File.AppendAllText(h.CodexConfig, "\n[mcp_servers.tu-them]\ncommand = \"uvx\"\nargs = [\"mcp-server-fetch\"]\n");
+        using var conn = h.Vm.Services.Open();
+        var item = new InstalledStore(conn).Find("mcp", "ai.autorfp/mcp")!;
+        new HealthStore(conn).Record(item.Id, new HealthResult(false, 0, [], 812, 0, "Server trả 401 Unauthorized.", HealthCode.Unauthorized, "Kiểm lại token rồi nhập lại."));
+        var b = new BundleStore(conn).Create("Web");
+        new BundleStore(conn).Add(b, item.Id);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void Chup_moi_lang_kinh(string theme)
+    {
+        Theme(theme);
+        try
+        {
+            using var h = new Harness();
+            h.Init();
+            Shot(h, $"kham-pha-{theme}");
+
+            h.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp").IsExpanded = true;
+            Shot(h, $"kham-pha-the-mo-{theme}");
+
+            h.Vm.Query = ">";
+            Harness.Until(() => h.Vm.Palette.IsOpen);
+            Shot(h, $"omnibar-lenh-{theme}");
+            h.Vm.Escape();
+
+            SeedMine(h);
+            h.Vm.Lens = Lens.Mine;
+            Harness.Wait(h.Vm.Mine.RefreshAsync());
+            foreach (var c in h.Vm.Mine.Attention) c.IsExpanded = true;
+            Shot(h, $"cua-toi-{theme}");
+
+            h.Vm.Activity.TogglePanelCommand.Execute(null);
+            Shot(h, $"nhat-ky-{theme}");
+            h.Vm.Activity.ClosePanelCommand.Execute(null);
+
+            h.Vm.Lens = Lens.Project;
+            Harness.Wait(h.Vm.Project.RefreshAsync());
+            Shot(h, $"du-an-trong-{theme}");
+
+            Harness.Wait(h.Vm.Project.OpenAsync(h.Dir));
+            h.Vm.Lens = Lens.Project;
+            Harness.Wait(h.Vm.Project.RefreshAsync());
+            Shot(h, $"du-an-{theme}");
+
+            h.Vm.Lens = Lens.Settings;
+            Harness.Wait(h.Vm.Settings.RefreshAsync());
+            Shot(h, $"cai-dat-{theme}");
+        }
+        finally { Theme("default"); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void Chup_trang_thai_trong(string theme)
+    {
+        Theme(theme);
+        try
+        {
+            using var h = new Harness(seed: false);
+            // Không gọi InitializeAsync: nó sẽ đồng bộ registry thật khi danh mục trống.
+            Harness.Wait(h.Vm.RefreshInstalledAsync());
+            Harness.Wait(h.Vm.Discover.RefreshAsync());
+            Assert.True(h.Vm.Discover.IsEmptyCatalog);
+            Shot(h, $"kham-pha-trong-{theme}");
+            h.Vm.Lens = Lens.Mine;
+            Harness.Wait(h.Vm.Mine.RefreshAsync());
+            Assert.True(h.Vm.Mine.IsEmpty);
+            Shot(h, $"cua-toi-trong-{theme}");
+        }
+        finally { Theme("default"); }
+    }
+}

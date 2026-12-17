@@ -200,7 +200,7 @@ name = "web-design-guidelines"
 ┌─────────────────────────────────────────────────────────────────────┐
 │ ◆ Toolbox   [ Dự án: shop-api ▾ ]                      ⚙   ─ □ ✕   │  thanh tiêu đề (kéo được)
 ├─────────────────────────────────────────────────────────────────────┤
-│  🔍  Tìm công cụ, hoặc gõ lệnh…                          Ctrl+K     │  omnibar
+│  Tìm công cụ, hoặc gõ lệnh…                              Ctrl+K     │  omnibar
 │      ( Khám phá )  ( Của tôi )  ( Dự án )                           │  ba lăng kính
 ├─────────────────────────────────────────────────────────────────────┤
 │  ┌─ Playwright MCP ─────────────── npm · microsoft ✓ ─── [Cài & Nối] │  thẻ đóng
@@ -247,6 +247,24 @@ Một dòng ở đáy, luôn có. Mỗi việc nền là một chip (đang chạ
 ### 5.7 Hình thức
 
 Theme Fluent của Avalonia, theo sáng/tối hệ thống, màu nhấn theo Windows. Font Inter (gói `Avalonia.Fonts.Inter`) cho giao diện, mono cho lệnh. Khoảng cách theo lưới 4 px. Không biểu tượng trang trí; biểu tượng chỉ khi mang nghĩa (loại, trạng thái). Trạng thái trống luôn có một câu nói phải làm gì và một nút.
+
+### 5.7a Hệ thống hình thức (bổ sung 2026-12-17, học nguyên tắc từ StellarHub, research §7)
+
+Chỉ lấy nguyên tắc; không chép mã, màu thương hiệu, font hay hình của StellarHub (GPLv3).
+
+- **Token, không số rời.** Mọi màu, bo góc, khoảng cách, cỡ chữ nằm trong `Theme/Tokens.axaml` (hai bộ sáng/tối). View không viết mã màu trực tiếp.
+  - Khoảng cách: 4 / 8 / 12 / 16 / 24 / 32.
+  - Bo góc: 4 (chip nhỏ), 8 (ô nhập, nút), 12 (thẻ, bảng), viên thuốc (chip lọc, lăng kính).
+  - Cỡ chữ: 12 (metadata) / 13 (phụ) / 14 (thân) / 16 (tiêu đề thẻ) / 20 (tiêu đề khối) / 26 (trạng thái trống). Số liệu (tool, ms, %) dùng chữ số đều.
+- **Một công thức bề mặt** cho thẻ, bảng log, menu omnibar: nền bề mặt, viền 1 px, bóng mềm lệch xuống. Không glow màu, không blur nền.
+- **Màu nhấn cho đúng một thứ mỗi vùng**: hành động chính của thẻ đang chọn, lăng kính đang bật. Màu trạng thái (ok/cảnh báo/lỗi) chỉ khi mang nghĩa trạng thái.
+- **Ba bậc chữ**: nội dung, phụ, metadata; cả ba đạt WCAG AA (≥ 4,5:1) trên nền và nền bề mặt ở cả sáng lẫn tối. **Có test tự động đo tương phản token** (StellarHub có, ta làm theo).
+- **Trạng thái trống là một component** (`EmptyState`: tiêu đề một dòng, giải thích ngắn, một nút), không bao giờ là câu trơ trọi.
+- **Thông báo không đè nội dung**: dùng dải hoạt động §5.6 (không thêm làn toast riêng; dải hoạt động đã là làn đó).
+- **Chuyển động**: ease-out, 120–150 ms cho thẻ mở/đóng, không nảy.
+- **Sentence case**, không chữ IN HOA, không emoji trong UI (bỏ ký hiệu 🔍 ở phác thảo §5.1; giữ ✓ ✗ ● vì mang nghĩa trạng thái).
+- **Thanh lăng kính giữ ở trên, dưới omnibar** (không chuyển thành dock dưới như StellarHub): đáy đã là dải hoạt động; lăng kính cạnh omnibar giữ luồng bàn phím (Ctrl+K rồi Ctrl+1/2/3).
+- **Thay đổi hệ thống phải xác nhận và có đường lui**: đã có ở R-18, R-20 (sao lưu), lặp lại ở giao diện bằng câu "đã sao lưu …" trong kết quả.
 
 ### 5.8 Tiêu chí chấp nhận giao diện
 
@@ -406,7 +424,14 @@ Ký hiệu: **Lấy từ** xem §8. Mỗi giai đoạn kết thúc bằng một 
 | T-215 | Xong (Linux) | Test `CliCommandsTests`; `docs/evidence/v2-p2-j1-cli.md`; `verify.ps1` "T-215 CLI status --json (AOT)" | Claude Code xem T-207 |
 | Kiểm P2 dưới AOT | Xong | `verify.ps1`: "T-201…T-214 cài, nối, lệch, hash skill (AOT)", "T-215 CLI status --json (AOT)" đạt trên Linux và trên Windows (CI run 49993642513, commit bf4dc2f: 146 test đạt, publish 54.6 MB, mở cửa sổ 121 ms, RAM rảnh 68 MB) | CI lần đầu hỏng 2 test chỉ có trên Windows (tìm `cmd.exe` ghép thêm đuôi PATHEXT; JSON ghi CRLF) — đã sửa ở bf4dc2f |
 | Cổng P2 | Đạt một phần | J1 bằng CLI với Codex, Cursor | Còn: J1 với Claude Code ngoài phiên Claude Code, trên máy người dùng |
-| T-301 … T-306 | Chưa làm | | |
+| T-301 | Xong (chỉ test tự động) | Test `MainWindowTests` (3); ảnh sáng/tối `docs/evidence/v2-p3/` | Hệ thống hình thức §5.7a; token đạt AA (test `Token_dat_tuong_phan_AA`) |
+| T-302 | Xong (chỉ test tự động) | Test `FlowTests.J1_chi_bang_ban_phim_tim_cai_noi_hai_client` (headless, Codex + Cursor giả, < 60 s), `Thieu_bien_*`, `Thieu_runtime_*`; ảnh `kham-pha-*` | **Chưa bấm tay J1 ≤ 60 s trên máy có màn hình.** Chỉ MCP cài được từ GUI; skill/plugin chỉ xem (§11 P3) |
+| T-303 | Xong (chỉ test tự động) | Test `FlowTests.J2_*`, `J3_*`, `Lech_*`, `Go_*`; `BundlesTests` (3); ảnh `cua-toi-*` | |
+| T-304 | Xong (chỉ test tự động) | Test `ViewModelTests` (lệnh `>`/`@`/`#`, tìm mờ bỏ dấu, ↑↓/Space/Esc); J1 trong `FlowTests` chỉ dùng phím | J2, J3 có test nhưng gọi ViewModel, chưa lái hoàn toàn bằng phím. **Chưa bấm tay** |
+| T-305 | Xong (chỉ test tự động) | Test `ViewModelTests.Dai_hoat_dong_*`, `Viec_xong_*`; ảnh `nhat-ky-*` | |
+| T-306 | Xong (chỉ test tự động) | Ảnh `cai-dat-*` | Thêm nguồn catalog/skill/marketplace gọi lại Core P1 đã có test |
+| Kiểm P3 | Xong (Linux) | `verify.ps1` đạt: 149 + 24 test, publish 51,3 MB, mở cửa sổ 126 ms; RAM rảnh đo với catalog thật 95 831 mục (§11 P3) | Chờ CI Windows |
+| Cổng P3 | Đạt một phần | J1–J3 bằng test headless lái giao diện thật | Còn: J1–J3 bấm tay trên máy người dùng; RAM rảnh trên Windows với catalog đầy đủ (CI) |
 | T-401 … T-406 | Chưa làm | | |
 | T-501 … T-504 | Chưa làm | | |
 | T-601 … T-604 | Chưa làm | | |
@@ -486,6 +511,20 @@ Ngưỡng ADR-014 D7: ≤ 60 MB, ≤ 1000 ms, ≤ 150 MB. Runner CI là máy ả
 14. **Lock dự án `.toolbox/lock.json`** có `installedAt` (R-16 yêu cầu "thời điểm") dù `skills-lock.json` cố ý bỏ thời điểm để dễ gộp nhánh. Giữ theo R-16; xem lại ở T-401 nếu gây xung đột merge.
 15. **CLI nhận bí mật chỉ qua biến môi trường cùng tên hoặc nhập ẩn**, từ chối `--set` cho biến bí mật (lộ trong lịch sử shell). Lệnh in ra là bản mẫu, env/header chỉ hiện tên.
 16. **`tests/Toolbox.FakeMcp`**: project mới, MCP server giả nhiều kiểu hỏng cho T-211; không ship.
+
+### 2026-12-17, P3
+
+- **Bắt đầu P3 khi cổng P2 mới "Đạt một phần".** Phần thiếu (J1 với Claude Code ngoài phiên Claude Code) chỉ làm được trên máy người dùng, không làm được trong container. Người dùng yêu cầu làm tiếp ("hoàn thành"). P3 không phụ thuộc phần thiếu đó: GUI gọi cùng adapter Claude Code đã có test với CLI giả. Cổng P2 vẫn để "Đạt một phần" cho tới khi người dùng chạy J1.
+- **§5 thêm §5.7a** (hệ thống hình thức học từ StellarHub, theo yêu cầu người dùng, research §7). Không đổi bố cục §5.1 trừ bỏ emoji trong omnibar.
+- **Tách luồng "Cài & Nối" khỏi CLI** sang `Toolbox.Core` (`Install/McpSetup.cs`) để GUI và CLI dùng chung, không viết lại logic. Không thêm tính năng.
+- **Tiêu chí "bấm tay" của T-302, T-304** (J1 ≤ 60 s trên GUI, J1–J3 chỉ bằng bàn phím) không làm được trong container không có màn hình. Làm bằng test headless lái giao diện thật (bấm, gõ phím) và ghi "chỉ test tự động"; phần bấm tay chờ người dùng.
+- **Chuỗi giao diện chưa nằm trong file tài nguyên** (lệch R-72 "chuỗi tách ra file tài nguyên"): chuỗi tiếng Việt viết thẳng trong XAML/ViewModel. Tách ra trước cổng P6; P3 ưu tiên luồng chạy được.
+- **Cài skill/plugin từ GUI chưa có**: thẻ skill/plugin ở Khám phá chỉ có "Xem nguồn"; áp bộ có mục không phải MCP thì báo "chưa hỗ trợ". Cài skill/plugin vẫn qua CLI (T-212, T-213). Không thêm ở P3 vì §5.4 chỉ mô tả luồng MCP; đưa vào §10 nếu người dùng cần.
+- **Nhận quản lý (adopt) giữ nguyên `args`** của mục chưa quản lý: env/header được thay bằng `${input:…}` và giá trị vào kho bí mật, nhưng bí mật nằm trong `args` (ví dụ `--token=…`) vẫn vào lock. Giới hạn đã biết.
+- **Lăng kính Dự án ở P3 chỉ có chọn dự án và các mục đã nối/khoá cho dự án**; `project.toml`, "Cài đủ", workflow là P4.
+- **Migration `003_catalog_updated_idx.sql`**: chỉ mục `updated_at` cho danh sách "Mới cập nhật" (tránh quét + sắp xếp 95k dòng mỗi lần mở). Không đổi RAM đo được.
+- **Biểu tượng ⚙ ▾ ✓ ✗ ● thay bằng Path tự vẽ hoặc chữ** ("Xong ·", "Lỗi ·"): Inter không có các ký tự đó nên Skia nạp font dự phòng của hệ thống, mỗi máy một kiểu.
+- **RAM rảnh và cách đo.** Sau P3, `verify.ps1` trên container Linux đo 190–204 MB (P0: 134 MB, P2: 135 MB), vượt 150 MB. Phân tích `/proc/<pid>/smaps` khi app rảnh với catalog 95k mục: ~61 MB vùng nhớ ẩn danh (heap .NET + bề mặt Skia), **46 MB `libLLVM` + 9 MB `libgallium`** (Mesa llvmpipe: Xvfb render bằng phần mềm, máy thật dùng GPU), 29 MB exe, 11 MB font CJK dự phòng (do ký tự trong mô tả catalog). Đã thử: làm chi tiết thẻ lười (chỉ dựng khi mở) và ảo hoá danh sách Khám phá (232 → 191 MB); chỉ mục SQLite, các biến GC (`gcConcurrent`, `GCConserveMemory`, `GCgen0size`) không đổi gì. Quyết định: (1) `verify.ps1` đo trên thư mục dữ liệu riêng `artifacts/<rid>/gui-data` có catalog đầy đủ đồng bộ bằng CLI trước khi đo (trước đây đo trên thư mục mặc định của máy chạy, nên phụ thuộc máy, và catalog trống thì đo lúc đang đồng bộ); (2) ngưỡng 150 MB chỉ áp trên Windows, đúng tiêu chí T-002 ("RAM rảnh trên Windows"); trên Linux số ghi "tham khảo". Nếu CI Windows vượt 150 MB với catalog đầy đủ thì phải giảm tiếp ở P3, không đổi ngưỡng.
 
 ## 12. Rủi ro
 

@@ -1,0 +1,71 @@
+using Microsoft.Data.Sqlite;
+using Toolbox.Core;
+using Toolbox.Core.Clients;
+using Toolbox.Core.Data;
+using Toolbox.Core.Install;
+using Toolbox.Core.Secrets;
+
+namespace Toolbox.App.Services;
+
+/// <summary>
+/// Các dịch vụ Core mà giao diện dùng: thư mục dữ liệu, adapter client, biến môi trường. Mỗi thao tác mở kết nối SQLite riêng
+/// (WAL, T-006) và chạy ngoài luồng giao diện (R-71). Test thay adapter, thư mục dữ liệu và bộ kiểm sức khoẻ.
+/// </summary>
+public sealed class AppServices(ToolboxPaths paths, IReadOnlyDictionary<string, IClientAdapter>? adapters = null,
+    Func<string, string?>? env = null)
+{
+    public ToolboxPaths Paths { get; } = paths;
+    public IReadOnlyDictionary<string, IClientAdapter> Adapters { get; } = adapters ?? ClientRegistry.All(paths);
+    public Func<string, string?> Env { get; } = env ?? Environment.GetEnvironmentVariable;
+
+    /// <summary>Kiểm sức khoẻ ngay sau khi cài (R-27). Test tắt để không chạy npx thật.</summary>
+    public bool CheckAfterInstall { get; init; } = true;
+
+    /// <summary>HttpClient cho đồng bộ registry; null thì tạo theo <see cref="Toolbox.Core.Catalog.RegistryClient.CreateHttpClient"/>.</summary>
+    public HttpClient? Http { get; init; }
+
+    public static AppServices Default() => new(ToolboxPaths.Default());
+
+    public SqliteConnection Open()
+    {
+        Directory.CreateDirectory(Paths.DataDir);
+        return Schema.OpenAndMigrate(Paths.Database);
+    }
+
+    public McpSetup Setup(SqliteConnection conn) => new(conn, Adapters);
+
+    public Lifecycle Lifecycle(SqliteConnection conn) =>
+        new(new InstalledStore(conn), new Connections(conn), SecretStore.IsSupported ? new SecretStore(conn) : null, Adapters, Paths, new ClaudePluginClient());
+
+    /// <summary>Chạy <paramref name="work"/> trên luồng nền với một kết nối riêng.</summary>
+    public Task<T> Db<T>(Func<SqliteConnection, T> work) => Task.Run(() =>
+    {
+        using var conn = Open();
+        return work(conn);
+    });
+
+    public Task<T> DbAsync<T>(Func<SqliteConnection, Task<T>> work) => Task.Run(async () =>
+    {
+        using var conn = Open();
+        return await work(conn);
+    });
+}
+
+/// <summary>Những thứ chỉ cửa sổ làm được (clipboard, chọn thư mục, mở liên kết). Test thay bằng bản giả.</summary>
+public interface IUiHost
+{
+    Task CopyAsync(string text);
+    Task<string?> PickFolderAsync(string title);
+    Task OpenAsync(string uriOrPath);
+}
+
+/// <summary>Bản không làm gì (designer, test không cần).</summary>
+public sealed class NullUiHost : IUiHost
+{
+    public string? Copied { get; private set; }
+    public string? NextFolder { get; set; }
+    public List<string> Opened { get; } = [];
+    public Task CopyAsync(string text) { Copied = text; return Task.CompletedTask; }
+    public Task<string?> PickFolderAsync(string title) => Task.FromResult(NextFolder);
+    public Task OpenAsync(string uriOrPath) { Opened.Add(uriOrPath); return Task.CompletedTask; }
+}

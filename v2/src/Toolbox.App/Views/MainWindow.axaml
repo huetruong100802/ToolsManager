@@ -1,34 +1,134 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Toolbox.App.ViewModels"
+        xmlns:v="using:Toolbox.App.Views"
         x:Class="Toolbox.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="Toolbox"
-        Width="1000" Height="680" MinWidth="720" MinHeight="480">
-  <!-- Bố cục plan §5.1: thanh tiêu đề · omnibar · ba lăng kính · nội dung · dải hoạt động. Không sidebar. -->
-  <DockPanel>
-    <Border DockPanel.Dock="Top" Padding="16,12,16,8">
-      <Grid ColumnDefinitions="Auto,Auto,*">
-        <TextBlock Text="◆ Toolbox" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
-        <Button Grid.Column="1" Margin="16,0,0,0" Padding="10,4" Content="{Binding ProjectName}"
-                ToolTip.Tip="Dự án hiện tại (chưa làm)" />
+        Width="1100" Height="720" MinWidth="720" MinHeight="480"
+        ExtendClientAreaToDecorationsHint="True">
+  <!-- Bố cục plan §5.1: thanh tiêu đề · omnibar + lăng kính · nội dung · dải hoạt động. Không sidebar, không cửa sổ con. -->
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+    <!-- Thanh tiêu đề (kéo được). Chừa chỗ bên phải cho nút cửa sổ của hệ điều hành. -->
+    <Border Grid.Row="0" Height="44" Padding="16,0,150,0" WindowDecorationProperties.ElementRole="TitleBar">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto" VerticalAlignment="Center">
+        <TextBlock Text="Toolbox" FontWeight="SemiBold" FontSize="{StaticResource TbFontBody}" VerticalAlignment="Center" />
+        <Button x:Name="ProjectButton" Grid.Column="1" Classes="ghost" Margin="12,0,0,0"
+                Command="{Binding PickProjectCommand}" ToolTip.Tip="Chọn dự án (#)"
+                WindowDecorationProperties.ElementRole="User">
+          <!-- Biểu tượng vẽ bằng Path, không dùng ký tự ▾/⚙: Inter không có các ký tự đó, Skia phải nạp font dự phòng của hệ thống
+               (trên Linux là font CJK ~11 MB), vừa tốn RAM vừa mỗi máy một kiểu. -->
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="{Binding ProjectButtonText}" VerticalAlignment="Center" />
+            <Path Data="M0,0 L8,0 L4,5 Z" Fill="{DynamicResource TbText2}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="SettingsButton" Grid.Column="3" Classes="ghost" Command="{Binding OpenSettingsCommand}"
+                ToolTip.Tip="Cài đặt" AutomationProperties.Name="Cài đặt"
+                WindowDecorationProperties.ElementRole="User">
+          <!-- Ba thanh trượt (tự vẽ): biểu tượng cài đặt. -->
+          <Path Stroke="{DynamicResource TbText2}" StrokeThickness="1.5" StrokeLineCap="Round" Width="16" Height="14"
+                Data="M1,2 H15 M1,7 H15 M1,12 H15 M5,0 V4 M11,5 V9 M7,10 V14" />
+        </Button>
       </Grid>
     </Border>
-    <StackPanel DockPanel.Dock="Top" Margin="16,0,16,8" Spacing="8">
-      <TextBox x:Name="Omnibar" Text="{Binding Query}" PlaceholderText="Tìm công cụ, hoặc gõ lệnh…   (Ctrl+K)"
-               FontSize="15" Padding="12,8" />
+
+    <!-- Omnibar + menu lệnh + lăng kính -->
+    <StackPanel Grid.Row="1" Margin="16,4,16,8" Spacing="10">
+      <Panel>
+        <TextBox x:Name="Omnibar" Text="{Binding Query}" FontSize="15" Padding="14,9"
+                 PlaceholderText="Tìm công cụ, hoặc gõ  >  lệnh   @  client   #  dự án        Ctrl+K" />
+        <Popup x:Name="PalettePopup" IsOpen="{Binding Palette.IsOpen}" PlacementTarget="{Binding #Omnibar}" Placement="BottomEdgeAlignedLeft"
+               VerticalOffset="4" IsLightDismissEnabled="False" Width="{Binding #Omnibar.Bounds.Width}">
+          <Border Classes="surface" Padding="6" MaxHeight="360">
+            <ScrollViewer>
+              <StackPanel>
+                <ItemsControl x:Name="PaletteItems" ItemsSource="{Binding Palette.Items}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PaletteItem">
+                      <StackPanel>
+                        <TextBlock Classes="meta" Text="{Binding Group}" Margin="8,6,0,2" IsVisible="{Binding ShowGroup}" />
+                        <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,6"
+                                Command="{Binding ExecuteCommand}"
+                                Classes.selectedItem="{Binding IsSelected}">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding Text}" FontWeight="{Binding IsSelected, Converter={x:Static v:Conv.Bold}}" />
+                            <TextBlock Grid.Column="1" Classes="meta" Text="{Binding Hint}" Margin="16,0,0,0" IsVisible="{Binding HasHint}" />
+                          </Grid>
+                        </Button>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="sub" Margin="10,8" Text="{Binding Palette.EmptyText}" IsVisible="{Binding !Palette.HasItems}" />
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Popup>
+      </Panel>
       <StackPanel Orientation="Horizontal" Spacing="4">
-        <ToggleButton Content="Khám phá" IsChecked="{Binding IsDiscover}" />
-        <ToggleButton Content="Của tôi" IsChecked="{Binding IsMine}" />
-        <ToggleButton Content="Dự án" IsChecked="{Binding IsProject}" />
+        <ToggleButton Classes="lens" Content="Khám phá" IsChecked="{Binding IsDiscover}" ToolTip.Tip="Ctrl+1" />
+        <ToggleButton Classes="lens" Content="Của tôi" IsChecked="{Binding IsMine}" ToolTip.Tip="Ctrl+2" />
+        <ToggleButton Classes="lens" Content="Dự án" IsChecked="{Binding IsProject}" ToolTip.Tip="Ctrl+3" />
       </StackPanel>
     </StackPanel>
-    <Border DockPanel.Dock="Bottom" Padding="16,6" BorderThickness="0,1,0,0"
-            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-      <TextBlock Text="{Binding ActivityText}" Opacity="0.7" />
+
+    <!-- Nội dung + bảng log nở lên từ đáy (40% chiều cao, §5.6) -->
+    <Grid Grid.Row="2" RowDefinitions="*,Auto">
+      <Panel Margin="16,0,16,0">
+        <Panel IsVisible="{Binding IsDiscover}"><v:DiscoverView DataContext="{Binding Discover}" /></Panel>
+        <Panel IsVisible="{Binding IsMine}"><v:MineView DataContext="{Binding Mine}" /></Panel>
+        <Panel IsVisible="{Binding IsProject}"><v:ProjectView DataContext="{Binding Project}" /></Panel>
+        <Panel IsVisible="{Binding IsSettings}"><v:SettingsView DataContext="{Binding Settings}" /></Panel>
+      </Panel>
+      <Border x:Name="LogPanel" Grid.Row="1" Classes="surface" Margin="16,8,16,0" CornerRadius="12,12,0,0" Padding="14,10"
+              IsVisible="{Binding Activity.IsPanelOpen}">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="title" Text="{Binding Activity.Selected.Title, FallbackValue=''}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+              <Button Classes="ghost" Content="Huỷ" Command="{Binding Activity.Selected.CancelCommand, FallbackValue={x:Null}}"
+                      IsVisible="{Binding Activity.Selected.IsRunning, FallbackValue=False}" />
+              <Button Classes="ghost" Content="Thử lại" Command="{Binding Activity.Selected.RetryCommand, FallbackValue={x:Null}}"
+                      IsVisible="{Binding Activity.Selected.CanRetry, FallbackValue=False}" />
+              <Button Classes="ghost" Content="Đóng" Command="{Binding Activity.ClosePanelCommand}" ToolTip.Tip="Ctrl+J" />
+            </StackPanel>
+          </Grid>
+          <ScrollViewer Grid.Row="1" Margin="0,8,0,0">
+            <ItemsControl ItemsSource="{Binding Activity.Selected.Log, FallbackValue={x:Null}}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <SelectableTextBlock Classes="mono" Text="{Binding}" TextWrapping="Wrap" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Dải hoạt động: một dòng, luôn có (§5.6) -->
+    <Border Grid.Row="3" Padding="16,6" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource TbBorder}" Background="{DynamicResource TbSurface}">
+      <Grid ColumnDefinitions="*,Auto">
+        <Panel>
+          <TextBlock Classes="meta" Text="{Binding Activity.IdleText}" IsVisible="{Binding Activity.IsEmpty}" VerticalAlignment="Center" />
+          <ItemsControl x:Name="ActivityChips" ItemsSource="{Binding Activity.Jobs}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ActivityJob">
+                <Button Classes="chip" Command="{Binding OpenCommand}" MaxWidth="360">
+                  <TextBlock Text="{Binding ChipText}" TextTrimming="CharacterEllipsis"
+                             Classes.bad="{Binding IsFailed}" Classes.num="True" />
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Panel>
+        <Button Grid.Column="1" Classes="ghost" Content="Nhật ký  Ctrl+J" Command="{Binding Activity.TogglePanelCommand}" />
+      </Grid>
     </Border>
-    <Border Margin="16,8,16,16">
-      <TextBlock Text="{Binding LensHint}" Opacity="0.7" TextWrapping="Wrap" />
-    </Border>
-  </DockPanel>
+  </Grid>
 </Window>

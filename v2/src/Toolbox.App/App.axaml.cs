@@ -14,8 +14,10 @@ public sealed class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var window = new MainWindow { DataContext = new MainViewModel() };
+            var vm = new MainViewModel();
+            var window = new MainWindow { DataContext = vm };
             desktop.MainWindow = window;
+            window.Opened += async (_, _) => await vm.InitializeAsync();
             StartupProbe.AttachIfRequested(window, desktop);
         }
         base.OnFrameworkInitializationCompleted();

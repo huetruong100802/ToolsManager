@@ -1,34 +1,215 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Toolbox.App.Services;
+using Toolbox.Core.Health;
+using Toolbox.Core.Install;
 
 namespace Toolbox.App.ViewModels;
 
-/// <summary>Ba lăng kính của giao diện (plan §5.2).</summary>
-public enum Lens { Discover, Mine, Project }
+/// <summary>Ba lăng kính (§5.2) và Cài đặt, lăng kính thứ tư ẩn mở qua ⚙ (§5.8).</summary>
+public enum Lens { Discover, Mine, Project, Settings }
 
 /// <summary>
-/// Khung cửa sổ chính (plan §5.1). Ở P0 chỉ là khung tĩnh để đo hiệu năng; nội dung từng lăng kính làm ở P3.
+/// Cửa sổ chính (§5.1): thanh tiêu đề (dự án, ⚙), omnibar, ba lăng kính, nội dung, dải hoạt động. Không sidebar.
+/// Giữ bản đồ "đã cài" để thẻ Khám phá biết trạng thái mà không hỏi lại cơ sở dữ liệu.
 /// </summary>
 public sealed partial class MainViewModel : ObservableObject
 {
+    private CancellationTokenSource? _debounce;
+    private Dictionary<string, InstalledItem> _installed = new(StringComparer.Ordinal);
+    private IReadOnlyDictionary<long, HealthResult> _health = new Dictionary<long, HealthResult>();
+
+    public MainViewModel() : this(AppServices.Default(), new NullUiHost()) { }
+
+    public MainViewModel(AppServices services, IUiHost host)
+    {
+        Services = services;
+        Host = host;
+        Activity = new ActivityViewModel();
+        Project = new ProjectViewModel(this);
+        Discover = new DiscoverViewModel(this);
+        Mine = new MineViewModel(this);
+        Settings = new SettingsViewModel(this);
+        Palette = new PaletteViewModel(this);
+    }
+
+    public AppServices Services { get; }
+    public IUiHost Host { get; set; }
+    public ActivityViewModel Activity { get; }
+    public DiscoverViewModel Discover { get; }
+    public MineViewModel Mine { get; }
+    public ProjectViewModel Project { get; }
+    public SettingsViewModel Settings { get; }
+    public PaletteViewModel Palette { get; }
+
+    /// <summary>Cửa sổ đặt con trỏ vào omnibar khi được yêu cầu (bấm tên dự án, lệnh).</summary>
+    public event Action? FocusOmnibarRequested;
+
+    /// <summary>Thẻ vừa mở bằng bàn phím: cửa sổ đặt con trỏ vào ô nhập đầu tiên của thẻ (J1 chỉ bằng bàn phím).</summary>
+    public event Action<CardViewModel>? FocusCardRequested;
+
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDiscover), nameof(IsMine), nameof(IsProject), nameof(LensHint))]
+    [NotifyPropertyChangedFor(nameof(IsDiscover), nameof(IsMine), nameof(IsProject), nameof(IsSettings))]
     private Lens _lens = Lens.Discover;
 
     [ObservableProperty]
     private string _query = "";
 
-    public string ProjectName { get; } = "Chưa mở dự án";
-
     public bool IsDiscover { get => Lens == Lens.Discover; set { if (value) Lens = Lens.Discover; } }
     public bool IsMine { get => Lens == Lens.Mine; set { if (value) Lens = Lens.Mine; } }
     public bool IsProject { get => Lens == Lens.Project; set { if (value) Lens = Lens.Project; } }
+    public bool IsSettings { get => Lens == Lens.Settings; set { if (value) Lens = Lens.Settings; } }
 
-    public string LensHint => Lens switch
+    public IEnumerable<string> InstalledNames => _installed.Keys;
+
+    /// <summary>Nạp lần đầu: trạng thái đã cài, kết quả Khám phá; danh mục trống thì đồng bộ ở nền (R-01, không chặn giao diện).</summary>
+    public async Task InitializeAsync()
     {
-        Lens.Discover => "Khám phá: tìm MCP server, skill, plugin, công cụ. Chưa nối catalog (P1).",
-        Lens.Mine => "Của tôi: những gì đã cài và đã phát hiện trên máy. Chưa làm (P3).",
-        _ => "Dự án: bộ công cụ và workflow của dự án đang mở. Chưa làm (P4).",
-    };
+        await RefreshInstalledAsync();
+        await Discover.RefreshAsync();
+        if (Discover.IsEmptyCatalog) _ = Discover.SyncAsync();
+    }
 
-    public string ActivityText { get; } = "Không có việc nào đang chạy";
+    partial void OnLensChanged(Lens value)
+    {
+        Palette.Close();
+        _ = value switch
+        {
+            Lens.Mine => Mine.RefreshAsync(),
+            Lens.Project => Project.RefreshAsync(),
+            Lens.Settings => Settings.RefreshAsync(),
+            _ => Task.CompletedTask,
+        };
+    }
+
+    partial void OnQueryChanged(string value)
+    {
+        _ = Palette.UpdateAsync(value);
+        if (value.Length > 0 && value[0] is '>' or '@' or '#') return;
+        _debounce?.Cancel();
+        var cts = _debounce = new CancellationTokenSource();
+        _ = DebouncedSearch(cts.Token);
+    }
+
+    private async Task DebouncedSearch(CancellationToken ct)
+    {
+        try { await Task.Delay(120, ct); }
+        catch (OperationCanceledException) { return; }
+        await Discover.RefreshAsync();
+    }
+
+    /// <summary>Đọc lại lock + lần kiểm gần nhất, áp vào thẻ Khám phá, làm mới Của tôi và Dự án.</summary>
+    public async Task RefreshInstalledAsync()
+    {
+        var (items, health) = await Services.Db(conn => (new InstalledStore(conn).List(), new HealthStore(conn).Latest()));
+        _installed = items.Where(i => i.Kind == "mcp").GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        _health = health;
+        ApplyInstalledToCards();
+        if (Mine.Loaded || Lens == Lens.Mine) await Mine.RefreshAsync();
+        if (Lens == Lens.Project) await Project.RefreshAsync();
+    }
+
+    /// <summary>Nút sửa J3 từ Của tôi: mở thẻ của mục ở Khám phá, ở chế độ nhập lại giá trị.</summary>
+    public async Task ReenterAsync(string name)
+    {
+        Lens = Lens.Discover;
+        Query = "";
+        await Discover.RefreshAsync();
+        var card = Discover.Cards.FirstOrDefault(c => c.Name == name);
+        if (card is null)
+        {
+            // Không nằm trong "Mới cập nhật": tìm đúng tên.
+            Query = name;
+            await Discover.RefreshAsync();
+            card = Discover.Cards.FirstOrDefault(c => c.Name == name);
+        }
+        if (card is null) return;
+        card.IsExpanded = true;
+        card.ReenterMode = true;
+        FocusCardRequested?.Invoke(card);
+    }
+
+    internal void ApplyInstalledToCards()
+    {
+        foreach (var c in Discover.Cards) ApplyInstalled(c);
+    }
+
+    internal void ApplyInstalled(CardViewModel card)
+    {
+        var item = card.IsMcp ? _installed.GetValueOrDefault(card.Name) : null;
+        card.Installed = item;
+        card.Health = item is null ? null : _health.GetValueOrDefault(item.Id) ?? card.Health;
+    }
+
+    internal void OnProjectChanged()
+    {
+        OnPropertyChanged(nameof(ProjectButtonText));
+        if (Mine.Loaded) _ = Mine.RefreshAsync();
+    }
+
+    public string ProjectButtonText => Project.Path is null ? "Chưa mở dự án" : Project.Name;
+
+    [RelayCommand]
+    private void PickProject()
+    {
+        Query = "#";
+        FocusOmnibarRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void OpenSettings() => Lens = Lens == Lens.Settings ? Lens.Discover : Lens.Settings;
+
+    [RelayCommand]
+    private void SetLens(string index) => Lens = index switch { "1" => Lens.Discover, "2" => Lens.Mine, "3" => Lens.Project, _ => Lens };
+
+    // ---------------- bàn phím (§5.3) ----------------
+
+    /// <summary>Esc: đóng menu, rồi đóng thẻ đang mở, rồi xoá ô omnibar.</summary>
+    public bool Escape()
+    {
+        if (Palette.IsOpen) { Palette.Close(); Query = ""; return true; }
+        if (Activity.IsPanelOpen) { Activity.ClosePanelCommand.Execute(null); return true; }
+        if (Lens == Lens.Discover && Discover.Cards.FirstOrDefault(c => c.IsExpanded) is { } open) { open.IsExpanded = false; return true; }
+        if (Lens == Lens.Mine && Mine.Attention.Concat(Mine.InUse).FirstOrDefault(c => c.IsExpanded) is { } m) { m.IsExpanded = false; return true; }
+        if (Query.Length > 0) { Query = ""; return true; }
+        return false;
+    }
+
+    /// <summary>↑↓: trong menu thì chọn dòng, ngoài menu thì chọn thẻ.</summary>
+    public bool Move(int delta)
+    {
+        if (Palette.IsOpen) { Palette.Move(delta); return true; }
+        if (Lens == Lens.Discover) { Discover.Move(delta); return true; }
+        return false;
+    }
+
+    /// <summary>Enter trong omnibar: chạy mục menu, hoặc mở thẻ đầu (§5.3 "Enter mở mục đầu").</summary>
+    public async Task<bool> EnterAsync()
+    {
+        if (await Palette.RunSelectedAsync()) return true;
+        if (Lens == Lens.Discover && (Discover.SelectedCard ?? Discover.Cards.FirstOrDefault()) is { } card)
+        {
+            card.IsExpanded = true;
+            FocusCardRequested?.Invoke(card);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Space: mở/đóng thẻ đang chọn.</summary>
+    public bool ToggleSelected()
+    {
+        if (Lens != Lens.Discover || Discover.SelectedCard is not { } card) return false;
+        card.IsExpanded = !card.IsExpanded;
+        return true;
+    }
+
+    /// <summary>Ctrl+Enter: hành động chính của thẻ đang chọn.</summary>
+    public async Task<bool> PrimaryAsync()
+    {
+        if (Lens != Lens.Discover || Discover.SelectedCard is not { } card) return false;
+        if (card.ReenterMode) await card.SaveValuesCommand.ExecuteAsync(null);
+        else await card.PrimaryAsync();
+        return true;
+    }
 }

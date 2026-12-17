@@ -12,6 +12,11 @@
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Dùng chung fixture server.json với Toolbox.Core.Tests; token màu đọc từ nguồn để test tương phản. -->
+    <None Include="../Toolbox.Core.Tests/fixtures/serverjson/*.json" Link="fixtures/serverjson/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Toolbox.App/Theme/Tokens.axaml" Link="Tokens.axaml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

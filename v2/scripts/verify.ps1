@@ -128,10 +128,21 @@ $exeMb = [math]::Round((Get-Item $exe).Length / 1MB, 1)
 
 $canGui = $IsWindows -or $env:DISPLAY -or (Get-Command xvfb-run -ErrorAction SilentlyContinue)
 $measures = @()
+# Đo trên thư mục dữ liệu riêng với catalog đầy đủ (trạng thái người dùng thấy sau lần đồng bộ đầu), không phụ thuộc dữ liệu
+# có sẵn trên máy chạy cổng. Đồng bộ không được (không mạng) thì đo với catalog rỗng: app tự đồng bộ ở nền, số đo ghi rõ.
+$guiData = Join-Path $out 'gui-data'
+$catalogItems = 0
+if ($canGui) {
+    if (-not (Test-Path (Join-Path $guiData 'toolbox.db'))) {
+        $null = Invoke-Exe $exe @('search', 'mcp', '--sync', '--json') @{ TOOLBOX2_DATA = $guiData } -timeoutSec 300
+    }
+    $cnt = Invoke-Exe $probe @('catalog-count', (Join-Path $guiData 'toolbox.db'))
+    if ($cnt.Code -eq 0) { $catalogItems = [int]$cnt.Out.Trim() }
+}
 if ($canGui) {
     for ($i = 1; $i -le $Runs; $i++) {
         $mf = Join-Path $out "startup-$i.json"
-        $envs = @{ TOOLBOX_PROBE_OUT = $mf }
+        $envs = @{ TOOLBOX_PROBE_OUT = $mf; TOOLBOX2_DATA = $guiData }
         if (-not $IsWindows -and -not $env:DISPLAY) { $null = Invoke-Exe 'xvfb-run' @('-a', $exe) $envs -timeoutSec 60 }
         else { $null = Invoke-Exe $exe @() $envs -timeoutSec 60 }
         if (Test-Path $mf) { $measures += Get-Content $mf -Raw | ConvertFrom-Json }
@@ -173,7 +184,7 @@ $($result.os)
 | Thư mục publish (không pdb/dbg) | $totalMb MB | ≤ 60 MB | $(Verdict $totalMb 60) |
 | Riêng exe | $exeMb MB | — | — |
 | Mở cửa sổ (trung bình lần nóng) | $startup ms | ≤ 1000 ms | $(Verdict $startup 1000) |
-| RAM lúc rảnh (working set) | $ram MB | ≤ 150 MB | $(Verdict $ram 150) |
+| RAM lúc rảnh (working set, catalog $catalogItems mục) | $ram MB | ≤ 150 MB | $(if ($IsWindows) { Verdict $ram 150 } else { "tham khảo: render phần mềm Xvfb/llvmpipe, ngưỡng áp trên Windows (T-002)" }) |
 | MCP server tự kiểm (khởi động + tools/list) | $($selfJson.startupMs) ms | — | — |
 | Server npm thật (khởi động + tools/list) | $($npmCheck.startupMs) ms | — | — |
 

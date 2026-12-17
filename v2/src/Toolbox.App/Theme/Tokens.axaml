@@ -1,0 +1,63 @@
+<!--
+  Token hình thức (plan §5.7a). View chỉ dùng tên token, không viết mã màu trực tiếp.
+  Bộ màu tự làm (không lấy màu thương hiệu StellarHub). Tương phản chữ trên nền/bề mặt được đo bằng test TokenContrastTests (WCAG AA).
+  Màu nhấn lấy từ hệ điều hành qua SystemAccentColor của FluentTheme (§5.7).
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <Color x:Key="TbBgColor">#F5F6F8</Color>
+      <Color x:Key="TbSurfaceColor">#FFFFFF</Color>
+      <Color x:Key="TbSurfaceAltColor">#EDEFF3</Color>
+      <Color x:Key="TbBorderColor">#D9DDE4</Color>
+      <Color x:Key="TbText1Color">#15171C</Color>
+      <Color x:Key="TbText2Color">#454B57</Color>
+      <Color x:Key="TbText3Color">#5C6371</Color>
+      <Color x:Key="TbOkColor">#1C7036</Color>
+      <Color x:Key="TbWarnColor">#7E5300</Color>
+      <Color x:Key="TbBadColor">#B0261C</Color>
+      <Color x:Key="TbShadowColor">#1A0F172A</Color>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <Color x:Key="TbBgColor">#101217</Color>
+      <Color x:Key="TbSurfaceColor">#191C23</Color>
+      <Color x:Key="TbSurfaceAltColor">#22262F</Color>
+      <Color x:Key="TbBorderColor">#2F343E</Color>
+      <Color x:Key="TbText1Color">#ECEEF2</Color>
+      <Color x:Key="TbText2Color">#B6BCC7</Color>
+      <Color x:Key="TbText3Color">#9BA2AF</Color>
+      <Color x:Key="TbOkColor">#63C886</Color>
+      <Color x:Key="TbWarnColor">#E3B455</Color>
+      <Color x:Key="TbBadColor">#FF8D84</Color>
+      <Color x:Key="TbShadowColor">#66000000</Color>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+
+  <SolidColorBrush x:Key="TbBg" Color="{DynamicResource TbBgColor}" />
+  <SolidColorBrush x:Key="TbSurface" Color="{DynamicResource TbSurfaceColor}" />
+  <SolidColorBrush x:Key="TbSurfaceAlt" Color="{DynamicResource TbSurfaceAltColor}" />
+  <SolidColorBrush x:Key="TbBorder" Color="{DynamicResource TbBorderColor}" />
+  <SolidColorBrush x:Key="TbText1" Color="{DynamicResource TbText1Color}" />
+  <SolidColorBrush x:Key="TbText2" Color="{DynamicResource TbText2Color}" />
+  <SolidColorBrush x:Key="TbText3" Color="{DynamicResource TbText3Color}" />
+  <SolidColorBrush x:Key="TbOk" Color="{DynamicResource TbOkColor}" />
+  <SolidColorBrush x:Key="TbWarn" Color="{DynamicResource TbWarnColor}" />
+  <SolidColorBrush x:Key="TbBad" Color="{DynamicResource TbBadColor}" />
+
+  <!-- Bo góc: 4 chip nhỏ, 8 ô nhập/nút, 12 thẻ/bảng, viên thuốc. -->
+  <CornerRadius x:Key="TbRadiusS">4</CornerRadius>
+  <CornerRadius x:Key="TbRadiusM">8</CornerRadius>
+  <CornerRadius x:Key="TbRadiusL">12</CornerRadius>
+  <CornerRadius x:Key="TbRadiusPill">999</CornerRadius>
+
+  <!-- Cỡ chữ: 12 metadata / 13 phụ / 14 thân / 16 tiêu đề thẻ / 20 tiêu đề khối / 26 trạng thái trống. -->
+  <x:Double x:Key="TbFontMeta">12</x:Double>
+  <x:Double x:Key="TbFontSub">13</x:Double>
+  <x:Double x:Key="TbFontBody">14</x:Double>
+  <x:Double x:Key="TbFontTitle">16</x:Double>
+  <x:Double x:Key="TbFontHeading">20</x:Double>
+  <x:Double x:Key="TbFontHero">26</x:Double>
+
+  <FontFamily x:Key="TbMono">Cascadia Mono, Consolas, DejaVu Sans Mono, monospace</FontFamily>
+</ResourceDictionary>

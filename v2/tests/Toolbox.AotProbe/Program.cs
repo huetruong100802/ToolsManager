@@ -15,6 +15,7 @@ using Toolbox.Core.Flow;
 //                                        in "catalog ok <số mcp> <số plugin> <số skill>"
 //   install <thư mục fixtures>           P2 dưới AOT: dựng lệnh từ server.json, MCPB, ghi/đọc Codex + JSON client, lệch,
 //                                        hash skill khớp npx skills, lock; Windows thêm DPAPI. In "install ok"
+//   catalog-count <file.db>              in số mục catalog (verify ghi kèm số đo RAM); không có file thì in 0
 if (args.Length == 0) { Console.Error.WriteLine("thiếu lệnh"); return 2; }
 
 switch (args[0])
@@ -53,6 +54,13 @@ switch (args[0])
         var mise = MiseFile.Parse(File.ReadAllText(args[1]), args[1]);
         mise.SetRun(args[2], args[3]);
         Console.Write(mise.ToString());
+        return 0;
+    }
+    case "catalog-count":
+    {
+        if (!File.Exists(args[1])) { Console.Write(0); return 0; }
+        using var conn = Schema.OpenAndMigrate(args[1]);
+        Console.Write(new CatalogStore(conn).Count());
         return 0;
     }
     case "catalog":

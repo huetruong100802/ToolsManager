@@ -1,0 +1,137 @@
+<!-- Kiểu dùng chung (plan §5.7a): một công thức bề mặt, ba bậc chữ, chip viên thuốc, màu nhấn chỉ cho hành động chính và lăng kính đang bật. -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:Toolbox.App.Controls">
+
+  <Style Selector="c|EmptyState">
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,48,0,24" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <StackPanel Spacing="8" MaxWidth="460" HorizontalAlignment="Center">
+          <TextBlock Classes="heading" Text="{TemplateBinding Title}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+          <TextBlock Classes="sub" Text="{TemplateBinding Body}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+          <Button Classes="accent" Margin="0,8,0,0" HorizontalAlignment="Center" Content="{TemplateBinding ActionText}"
+                  Command="{TemplateBinding Command}" CommandParameter="{TemplateBinding CommandParameter}"
+                  IsVisible="{TemplateBinding ActionText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource TbBg}" />
+    <Setter Property="Foreground" Value="{DynamicResource TbText1}" />
+    <Setter Property="FontSize" Value="{StaticResource TbFontBody}" />
+  </Style>
+
+  <!-- Bề mặt: nền, viền 1 px, bóng mềm lệch xuống. Không glow, không blur. -->
+  <Style Selector="Border.surface">
+    <Setter Property="Background" Value="{DynamicResource TbSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TbBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource TbRadiusL}" />
+    <Setter Property="BoxShadow" Value="0 1 3 0 #140F172A" />
+  </Style>
+  <Style Selector="Border.surface.selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
+  </Style>
+  <Style Selector="Border.inset">
+    <Setter Property="Background" Value="{DynamicResource TbSurfaceAlt}" />
+    <Setter Property="CornerRadius" Value="{StaticResource TbRadiusM}" />
+    <Setter Property="Padding" Value="10,8" />
+  </Style>
+
+  <!-- Chữ -->
+  <Style Selector="TextBlock.hero">
+    <Setter Property="FontSize" Value="{StaticResource TbFontHero}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.heading">
+    <Setter Property="FontSize" Value="{StaticResource TbFontHeading}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.title">
+    <Setter Property="FontSize" Value="{StaticResource TbFontTitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.sub">
+    <Setter Property="FontSize" Value="{StaticResource TbFontSub}" />
+    <Setter Property="Foreground" Value="{DynamicResource TbText2}" />
+  </Style>
+  <Style Selector="TextBlock.meta">
+    <Setter Property="FontSize" Value="{StaticResource TbFontMeta}" />
+    <Setter Property="Foreground" Value="{DynamicResource TbText3}" />
+  </Style>
+  <Style Selector="TextBlock.group">
+    <Setter Property="FontSize" Value="{StaticResource TbFontSub}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TbText2}" />
+  </Style>
+  <Style Selector="TextBlock.mono, SelectableTextBlock.mono">
+    <Setter Property="FontFamily" Value="{StaticResource TbMono}" />
+    <Setter Property="FontSize" Value="{StaticResource TbFontSub}" />
+  </Style>
+  <Style Selector="TextBlock.ok"><Setter Property="Foreground" Value="{DynamicResource TbOk}" /></Style>
+  <Style Selector="TextBlock.warn"><Setter Property="Foreground" Value="{DynamicResource TbWarn}" /></Style>
+  <Style Selector="TextBlock.bad"><Setter Property="Foreground" Value="{DynamicResource TbBad}" /></Style>
+  <Style Selector="TextBlock.num"><Setter Property="FontFeatures" Value="+tnum" /></Style>
+
+  <!-- Huy hiệu loại/cách chạy -->
+  <Style Selector="Border.badge">
+    <Setter Property="Background" Value="{DynamicResource TbSurfaceAlt}" />
+    <Setter Property="CornerRadius" Value="{StaticResource TbRadiusS}" />
+    <Setter Property="Padding" Value="6,1" />
+  </Style>
+
+  <!-- Lăng kính: nhóm viên thuốc, cái đang bật mang màu nhấn. -->
+  <Style Selector="ToggleButton.lens">
+    <Setter Property="CornerRadius" Value="{StaticResource TbRadiusPill}" />
+    <Setter Property="Padding" Value="14,5" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="FontSize" Value="{StaticResource TbFontSub}" />
+  </Style>
+
+  <!-- Chip lọc / chip client -->
+  <Style Selector="Button.chip, ToggleButton.chip, CheckBox.chip">
+    <Setter Property="CornerRadius" Value="{StaticResource TbRadiusPill}" />
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="FontSize" Value="{StaticResource TbFontMeta}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TbBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Button.chip.on">
+    <Setter Property="Background" Value="{DynamicResource TbSurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TbText3}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <!-- Nút phụ: không nền, chỉ chữ -->
+  <Style Selector="Button.ghost, DropDownButton.ghost">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="FontSize" Value="{StaticResource TbFontSub}" />
+  </Style>
+  <Style Selector="Button.selectedItem">
+    <Setter Property="Background" Value="{DynamicResource TbSurfaceAlt}" />
+  </Style>
+  <Style Selector="Button">
+    <Setter Property="CornerRadius" Value="{StaticResource TbRadiusM}" />
+  </Style>
+  <Style Selector="TextBox">
+    <Setter Property="CornerRadius" Value="{StaticResource TbRadiusM}" />
+  </Style>
+
+  <!-- Thẻ mở tại chỗ: hiện dần ≤ 150 ms, ease-out, không nảy. -->
+  <Style Selector="StackPanel.details">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.12" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+</Styles>

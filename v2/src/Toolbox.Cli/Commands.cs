@@ -66,7 +66,7 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
     {
         if (a.Positional.Count != 1) return await Usage("toolbox show <tên> [--json]");
         using var conn = Open();
-        if (Server(conn, a.Positional[0]) is not { } server) return await NotFound(a.Positional[0]);
+        if (McpSetup.FindServer(conn, a.Positional[0]) is not { } server) return await NotFound(a.Positional[0]);
         var options = RunSpecBuilder.Options(server);
         var plans = new JsonArray();
         foreach (var o in options)
@@ -111,21 +111,20 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
             return await Usage("toolbox add <tên> [--client a,b] [--project <thư mục>] [--option N] [--set K=V]… [--no-check] [--json]\n  Bí mật: đặt biến môi trường cùng tên (vd. BRAVE_API_KEY=… toolbox add …) hoặc nhập khi được hỏi.");
         var name = a.Positional[0];
         using var conn = Open();
-        if (Server(conn, name) is not { } server) return await NotFound(name);
+        if (McpSetup.FindServer(conn, name) is not { } server) return await NotFound(name);
         var options = RunSpecBuilder.Options(server);
-        var option = a.Value("--option") is { } idx ? options.FirstOrDefault(o => o.Index.ToString() == idx)
-            : options.FirstOrDefault(o => o.Supported && o.RegistryType != "mcpb");
+        var option = a.Value("--option") is { } idx ? options.FirstOrDefault(o => o.Index.ToString() == idx) : McpSetup.DefaultOption(options);
         if (option is null || !option.Supported || option.RegistryType == "mcpb")
-            return await Fail(a, "unsupported", option?.Reason ?? "Không có cách cài nào được hỗ trợ: " +
-                string.Join(" ", options.Select(o => $"[{o.Index}] {o.RegistryType}: {o.Reason ?? (o.RegistryType == "mcpb" ? "gói .mcpb cài qua giao diện (P3)." : "")}")));
+            return await Fail(a, "unsupported", McpSetup.UnsupportedReason(options, option));
+        var (prepared, _) = McpSetup.Prepare(name, server, option.Index);
+        var p = prepared!;
 
         // 1. Kiểm runtime (R-12).
-        if (RunSpecBuilder.RuntimeFor(option.RegistryType) is { } runtime && RuntimeProbe.Probe(runtime, readVersion: false) is { Found: false } missingRt)
-            return await Fail(a, HealthCode.MissingRuntime, $"Chưa có {runtime} trên máy.", missingRt.InstallHint);
+        if (p.MissingRuntime is { } missingRt)
+            return await Fail(a, HealthCode.MissingRuntime, $"Chưa có {missingRt.Runtime} trên máy.", missingRt.InstallHint);
 
-        // 2. Dựng cách chạy, gom giá trị.
-        var clientName = ClientNames.FromRegistry(name);
-        var plan = RunSpecBuilder.Build(server, option, clientName);
+        // 2. Gom giá trị: --set (không nhận bí mật), biến môi trường cùng tên, hỏi ẩn.
+        var plan = p.Plan;
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var kv in a.Values("--set"))
         {
@@ -145,76 +144,40 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
         if (resolved is null)
             return await Fail(a, HealthCode.MissingEnv, $"Thiếu giá trị bắt buộc: {string.Join(", ", missing)}.",
                 $"Đặt biến môi trường {string.Join(", ", missing)} rồi chạy lại.");
-
-        // 3. Ghi lock + bí mật.
-        var store = new InstalledStore(conn);
-        if (store.Find("mcp", name) is { } old)
+        if (new InstalledStore(conn).Find("mcp", name) is { } old)
             return await Fail(a, "already-installed", $"{name} đã cài (phiên bản {old.Version}). Gỡ trước bằng: toolbox remove {name}");
-        var identifier = Identifier(server, option);
-        var id = store.Add("mcp", name, plan.Version, null, null, McpInstallMeta.From(plan, identifier, values).ToJson());
-        var notes = new List<string>(plan.Notices);
-        if (SecretStore.IsSupported)
-            foreach (var (k, v) in McpInstallMeta.SecretValues(plan, values)) new SecretStore(conn).Set(id, k, v);
-        else if (McpInstallMeta.SecretValues(plan, values).Any())
-            notes.Add("Máy này không có DPAPI (chỉ Windows): bí mật đã ghi vào client nhưng Toolbox không lưu, lần nối sau phải nhập lại.");
 
-        // 4. Ghi vào client (R-20).
+        // 3–5. Ghi lock + bí mật, ghi vào client, kiểm sức khoẻ (Core.McpSetup, dùng chung với giao diện).
+        var setup = new McpSetup(conn, Adapters);
         var scope = a.Value("--project") is { } dir ? ClientScope.Project(dir) : ClientScope.User;
-        var connections = new Connections(conn);
         var chosen = a.Value("--client") is { } list ? list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            : Adapters.Values.Where(x => x.Detect().Installed && x.Supports(resolved.Type)).Select(x => x.Id).ToArray();
-        var clientResults = new JsonArray();
-        foreach (var cid in chosen)
-            clientResults.Add((JsonNode)await ConnectOne(connections, id, cid, scope, resolved, ct));
-        if (scope.Kind == ScopeKind.Project)
-            ProjectLock.Put(scope.ProjectDir!, new("mcp", name, option.RegistryType, identifier, plan.Version, null, DateTime.UtcNow.ToString("O")));
+            : setup.DefaultClients(resolved.Type).ToArray();
+        var r = await setup.InstallAsync(p, values, chosen, scope, !a.Has("--no-check"), ct);
+        if (r.Code is not null) return await Fail(a, r.Code, r.Error!, r.Fix);
 
-        // 5. Kiểm sức khoẻ (R-25, R-27).
-        HealthResult? health = null;
-        if (!a.Has("--no-check"))
-            health = await HealthChecker.CheckAsync(resolved, plan.Inputs.Where(i => i.IsRequired).Select(i => i.Id)
-                .Where(i => resolved.Env.ContainsKey(i)), workingDirectory: scope.ProjectDir, ct: ct);
-
+        var clientResults = new JsonArray(r.Clients.Select(c => (JsonNode)Client(c)).ToArray());
         var result = new JsonObject
         {
-            ["name"] = name, ["clientName"] = clientName, ["version"] = plan.Version, ["registryType"] = option.RegistryType,
-            ["command"] = Display(plan.Spec), ["scope"] = scope.Text, ["project"] = scope.ProjectDir, ["clients"] = clientResults,
-            ["health"] = health is null ? null : Health(health), ["notes"] = new JsonArray(notes.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray()),
+            ["name"] = name, ["clientName"] = r.ClientName, ["version"] = r.Version, ["registryType"] = r.RegistryType,
+            ["command"] = r.Command, ["scope"] = scope.Text, ["project"] = scope.ProjectDir, ["clients"] = clientResults,
+            ["health"] = r.Health is null ? null : Health(r.Health), ["notes"] = new JsonArray(r.Notes.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray()),
         };
         if (a.Json) await Write(result);
         else
         {
-            await stdout.WriteLineAsync($"Đã cài {name} {plan.Version} ({option.RegistryType}) → tên trong client: {clientName}");
-            await stdout.WriteLineAsync("  " + Display(plan.Spec));
+            await stdout.WriteLineAsync($"Đã cài {name} {r.Version} ({r.RegistryType}) → tên trong client: {r.ClientName}");
+            await stdout.WriteLineAsync("  " + r.Command);
             foreach (var c in clientResults.OfType<JsonObject>()) await stdout.WriteLineAsync(ClientLine(c));
             if (chosen.Length == 0) await stdout.WriteLineAsync("  Không thấy client nào trên máy; dùng --client để chọn.");
-            foreach (var nte in notes) await stdout.WriteLineAsync("  Lưu ý: " + nte);
-            if (health is not null) await stdout.WriteLineAsync(HealthLine(health));
+            foreach (var nte in r.Notes) await stdout.WriteLineAsync("  Lưu ý: " + nte);
+            if (r.Health is not null) await stdout.WriteLineAsync(HealthLine(r.Health));
         }
-        return health is { Ok: false } || clientResults.OfType<JsonObject>().Any(c => !(bool)c["ok"]!) ? 1 : 0;
+        return r.Ok ? 0 : 1;
     }
 
-    private async Task<JsonObject> ConnectOne(Connections connections, long id, string cid, ClientScope scope, ServerRunSpec spec, CancellationToken ct)
-    {
-        if (!Adapters.TryGetValue(cid, out var adapter)) return new JsonObject { ["client"] = cid, ["ok"] = false, ["error"] = $"Không có client '{cid}'." };
-        if (!adapter.Supports(spec.Type))
-            return new JsonObject { ["client"] = cid, ["ok"] = false, ["error"] = $"{adapter.DisplayName} không hỗ trợ kiểu {spec.Type}." };
-        if (scope.Kind == ScopeKind.Project && !adapter.SupportsProject)
-            return new JsonObject { ["client"] = cid, ["ok"] = false, ["error"] = $"{adapter.DisplayName} không có cấu hình theo dự án." };
-        try
-        {
-            var note = await connections.ConnectAsync(id, adapter, scope, spec, ct);
-            return new JsonObject { ["client"] = cid, ["ok"] = true, ["config"] = adapter.ConfigPath(scope), ["note"] = note };
-        }
-        catch (ClientUnavailableException e)
-        {
-            return new JsonObject { ["client"] = cid, ["ok"] = false, ["error"] = e.Message, ["manualStep"] = e.ManualStep };
-        }
-        catch (Exception e) when (e is InvalidOperationException or InvalidDataException or IOException or NotSupportedException or ArgumentException)
-        {
-            return new JsonObject { ["client"] = cid, ["ok"] = false, ["error"] = e.Message };
-        }
-    }
+    private static JsonObject Client(ClientOutcome c) => c.Ok
+        ? new JsonObject { ["client"] = c.Client, ["ok"] = true, ["config"] = c.Config, ["note"] = c.Note }
+        : new JsonObject { ["client"] = c.Client, ["ok"] = false, ["error"] = c.Error, ["manualStep"] = c.ManualStep };
 
     // ---------------- connect ----------------
 
@@ -225,16 +188,13 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
         using var conn = Open();
         var store = new InstalledStore(conn);
         if (store.Find("mcp", a.Positional[0]) is not { } item) return await NotInstalled(a.Positional[0]);
-        var meta = McpInstallMeta.FromJson(item.MetaJson!);
-        var values = new Dictionary<string, string>(meta.Values);
-        if (SecretStore.IsSupported) foreach (var (k, v) in new SecretStore(conn).RevealAll(item.Id)) values[k] = v;
-        foreach (var i in meta.Inputs.Where(i => !values.ContainsKey(i.Id) && _env(i.Id) is { Length: > 0 })) values[i.Id] = _env(i.Id)!;
-        var (spec, missing) = RunSpecBuilder.Resolve(meta.AsResult(item.Version), values);
+        var setup = new McpSetup(conn, Adapters);
+        var (spec, missing) = setup.ResolveInstalled(item, _env);
         if (spec is null) return await Fail(a, HealthCode.MissingEnv, $"Thiếu giá trị: {string.Join(", ", missing)}.", $"Đặt biến môi trường {string.Join(", ", missing)} rồi chạy lại.");
         var scope = a.Value("--project") is { } dir ? ClientScope.Project(dir) : ClientScope.User;
         var results = new JsonArray();
         foreach (var cid in list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            results.Add((JsonNode)await ConnectOne(new Connections(conn), item.Id, cid, scope, spec, ct));
+            results.Add((JsonNode)Client(await setup.ConnectOneAsync(new Connections(conn), item.Id, cid, scope, spec, ct)));
         if (a.Json) await Write(results);
         else foreach (var c in results.OfType<JsonObject>()) await stdout.WriteLineAsync(ClientLine(c));
         return results.OfType<JsonObject>().All(c => (bool)c["ok"]!) ? 0 : 1;
@@ -273,14 +233,7 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
     {
         using var conn = Open();
         if (new InstalledStore(conn).Find("mcp", a.Positional[0]) is not { } item) return await NotInstalled(a.Positional[0]);
-        var meta = McpInstallMeta.FromJson(item.MetaJson!);
-        var values = new Dictionary<string, string>(meta.Values);
-        if (SecretStore.IsSupported) foreach (var (k, v) in new SecretStore(conn).RevealAll(item.Id)) values[k] = v;
-        foreach (var i in meta.Inputs.Where(i => !values.ContainsKey(i.Id) && _env(i.Id) is { Length: > 0 })) values[i.Id] = _env(i.Id)!;
-        var (spec, missing) = RunSpecBuilder.Resolve(meta.AsResult(item.Version), values);
-        var health = spec is null
-            ? new HealthResult(false, 0, [], 0, 0, $"Thiếu giá trị: {string.Join(", ", missing)}.", HealthCode.MissingEnv, $"Đặt biến môi trường {string.Join(", ", missing)}.")
-            : await HealthChecker.CheckAsync(spec, ct: ct);
+        var health = await new McpSetup(conn, Adapters).CheckInstalledAsync(item, _env, ct);
         if (a.Json) await Write(Health(health));
         else await stdout.WriteLineAsync(HealthLine(health));
         return health.Ok ? 0 : 1;
@@ -330,29 +283,9 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
 
     // ---------------- tiện ích ----------------
 
-    private static JsonElement? Server(SqliteConnection conn, string name)
-    {
-        var store = new CatalogStore(conn);
-        foreach (var src in store.Sources())
-            if (store.GetPayload(src.Id, CatalogKind.Mcp, name) is { } payload)
-            {
-                using var doc = JsonDocument.Parse(payload);
-                return doc.RootElement.Clone();
-            }
-        return null;
-    }
-
-    private static string? Identifier(JsonElement server, InstallOption o) =>
-        o.IsRemote || !server.TryGetProperty("packages", out var p) || p.GetArrayLength() <= o.Index ? null
-            : p[o.Index].TryGetProperty("identifier", out var id) ? id.GetString() : null;
-
     private static string? Str(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    /// <summary>Lệnh hiển thị lấy từ bản mẫu: biến (kể cả bí mật) vẫn là <c>${input:ID}</c>, header/env chỉ hiện tên.</summary>
-    internal static string Display(ServerRunSpec s) => s.Type == SpecType.Stdio
-        ? string.Join(' ', new[] { s.Command! }.Concat(s.Args.Select(x => x.Contains(' ') ? "\"" + x + "\"" : x)))
-            + (s.Env.Count > 0 ? "  [env: " + string.Join(", ", s.Env.Keys.Order(StringComparer.Ordinal)) + "]" : "")
-        : $"{s.Type} {s.Url}" + (s.Headers.Count > 0 ? "  [headers: " + string.Join(", ", s.Headers.Keys.Order(StringComparer.Ordinal)) + "]" : "");
+    internal static string Display(ServerRunSpec s) => McpSetup.Display(s);
 
     private static JsonArray Inputs(IReadOnlyList<InputVariable> inputs) => new(inputs.Select(i => (JsonNode)new JsonObject
     {

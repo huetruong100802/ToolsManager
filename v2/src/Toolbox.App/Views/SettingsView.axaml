@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Toolbox.App.ViewModels"
+             xmlns:c="using:Toolbox.App.Controls"
+             x:Class="Toolbox.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <!-- Cài đặt (T-306): lăng kính ẩn mở qua ⚙, không phải cửa sổ con (§5.8). -->
+  <ScrollViewer>
+    <StackPanel Spacing="10" Margin="0,0,4,16" MaxWidth="900" HorizontalAlignment="Left">
+      <TextBlock Classes="heading" Text="Cài đặt" />
+
+      <TextBlock Classes="group" Text="Nguồn catalog" Margin="0,8,0,0" />
+      <Border Classes="surface" Padding="16,12">
+        <StackPanel Spacing="10">
+          <ItemsControl ItemsSource="{Binding Sources}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SourceRow">
+                <StackPanel Margin="0,0,0,8">
+                  <TextBlock Text="{Binding Title}" />
+                  <TextBlock Classes="meta num" Text="{Binding Meta}" />
+                  <TextBlock Classes="meta" Text="{Binding Url}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Content="Đồng bộ registry" Command="{Binding SyncCommand}" HorizontalAlignment="Left" />
+          <Separator Margin="0" />
+          <TextBlock Classes="sub" TextWrapping="Wrap"
+                     Text="Thêm nguồn: catalog riêng (file hoặc URL theo định dạng server.json), repo git chứa skill, hoặc marketplace plugin Claude Code." />
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <ComboBox ItemsSource="{Binding SourceKinds}" SelectedItem="{Binding NewSourceKind}" MinWidth="130" />
+            <TextBox Grid.Column="1" Text="{Binding NewSource}" PlaceholderText="URL hoặc đường dẫn" />
+            <Button Grid.Column="2" Content="Thêm" Command="{Binding AddSourceCommand}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <TextBlock Classes="group" Text="Client" Margin="0,8,0,0" />
+      <Border Classes="surface" Padding="16,12">
+        <ItemsControl ItemsSource="{Binding Clients}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ClientRow">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                <StackPanel>
+                  <TextBlock Text="{Binding Name}" />
+                  <TextBlock Classes="meta" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="meta" Text="{Binding StateText}"
+                           Classes.ok="{Binding StateKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+
+      <TextBlock Classes="group" Text="Runtime" Margin="0,8,0,0" />
+      <Border Classes="surface" Padding="16,12">
+        <ItemsControl ItemsSource="{Binding Runtimes}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:RuntimeRow">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                <StackPanel>
+                  <TextBlock Text="{Binding Name}" />
+                  <SelectableTextBlock Classes="mono meta" Text="{Binding Meta}" TextWrapping="Wrap" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="meta" Text="{Binding StateText}"
+                           Classes.ok="{Binding StateKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                           Classes.warn="{Binding StateKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+
+      <TextBlock Classes="group" Text="Dữ liệu" Margin="0,8,0,0" />
+      <Border Classes="surface" Padding="16,12">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Text="Thư mục dữ liệu" />
+            <SelectableTextBlock Classes="mono meta" Text="{Binding DataDir}" TextWrapping="Wrap" />
+            <TextBlock Classes="meta" Text="Đổi bằng biến môi trường TOOLBOX2_DATA trước khi mở Toolbox." />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="ghost" Content="Mở thư mục" Command="{Binding OpenDataDirCommand}" VerticalAlignment="Top" />
+        </Grid>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

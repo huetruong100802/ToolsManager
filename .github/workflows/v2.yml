@@ -43,4 +43,5 @@ jobs:
             !v2/artifacts/win-x64/app/*.pdb
             v2/artifacts/win-x64/measure.json
             v2/artifacts/win-x64/measure.md
+            v2/artifacts/screens/*.png
           if-no-files-found: warn
