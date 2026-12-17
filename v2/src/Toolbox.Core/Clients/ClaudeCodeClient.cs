@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -123,32 +122,10 @@ public sealed partial class ClaudeCodeClient(string? configPath = null, Func<str
         return System.Text.Encoding.UTF8.GetString(ms.ToArray());
     }
 
-    /// <summary>Chạy CLI; trên Windows bản npm là <c>claude.cmd</c> nên chạy qua <c>cmd.exe /d /s /c</c> như v1.</summary>
     private static async Task Run(string cli, string[] args, string? stdin, string cwd, CancellationToken ct)
     {
-        var psi = OperatingSystem.IsWindows() && !cli.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-            ? new ProcessStartInfo("cmd.exe", $"/d /s /c \"\"{cli}\" {string.Join(' ', args)}\"")
-            : new ProcessStartInfo(cli, args);
-        psi.UseShellExecute = false;
-        psi.CreateNoWindow = true;
-        psi.RedirectStandardInput = true;
-        psi.RedirectStandardOutput = true;
-        psi.RedirectStandardError = true;
-        psi.WorkingDirectory = Directory.Exists(cwd) ? cwd : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException("Không chạy được claude.");
-        var stdout = p.StandardOutput.ReadToEndAsync(ct);
-        var stderr = p.StandardError.ReadToEndAsync(ct);
-        if (stdin is not null) await p.StandardInput.WriteAsync(stdin.AsMemory(), ct);
-        p.StandardInput.Close();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(CliTimeout);
-        try { await p.WaitForExitAsync(timeout.Token); }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            try { p.Kill(true); } catch (InvalidOperationException) { }
-            throw new InvalidOperationException($"claude {args[0]} {args[1]}: không phản hồi sau {CliTimeout.TotalSeconds:0} giây.");
-        }
-        if (p.ExitCode != 0)
-            throw new InvalidOperationException($"claude {string.Join(' ', args.Take(2))}: {((await stderr) + "\n" + (await stdout)).Trim()}");
+        var r = await ClaudeCli.RunAsync(cli, args, stdin, cwd, CliTimeout, ct);
+        if (r.ExitCode != 0)
+            throw new InvalidOperationException($"claude {string.Join(' ', args.Take(2))}: {(r.Stderr + "\n" + r.Stdout).Trim()}");
     }
 }
