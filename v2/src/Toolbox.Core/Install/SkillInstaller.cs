@@ -104,8 +104,13 @@ public static partial class SkillInstaller
         var dirName = SanitizeName(skillName);
         foreach (var dir in TargetDirs(clientIds, scope, dirName))
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
-        if (scope.Kind == ScopeKind.Project && File.Exists(Path.Combine(scope.ProjectDir!, LockFile)))
-            UpdateLock(scope.ProjectDir!, lockSkills => lockSkills.Remove(dirName));
+        if (scope.Kind == ScopeKind.Project) RemoveLockEntry(scope.ProjectDir!, dirName);
+    }
+
+    /// <summary>Bỏ mục khỏi <c>skills-lock.json</c> (không đụng thư mục).</summary>
+    public static void RemoveLockEntry(string projectDir, string dirName)
+    {
+        if (File.Exists(Path.Combine(projectDir, LockFile))) UpdateLock(projectDir, lockSkills => lockSkills.Remove(dirName));
     }
 
     /// <summary>skills <c>getLockedSkillState</c>: thiếu SKILL.md là mất; hash rỗng hoặc khác là đã sửa.</summary>
@@ -279,33 +284,9 @@ public static partial class SkillInstaller
         change(root["skills"]!.AsObject());
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
-            WriteSorted(w, root);
+            SpecJson.WriteSorted(w, root);
         ms.WriteByte((byte)'\n');
         ConfigBackup.WriteAtomic(path, ms.ToArray());
-    }
-
-    /// <summary><c>stringifyLock</c>: sắp khoá đệ quy theo thứ tự mã (giữ thứ tự mảng).</summary>
-    private static void WriteSorted(Utf8JsonWriter w, JsonNode? node)
-    {
-        switch (node)
-        {
-            case JsonObject o:
-                w.WriteStartObject();
-                foreach (var (k, v) in o.OrderBy(kv => kv.Key, StringComparer.Ordinal)) { w.WritePropertyName(k); WriteSorted(w, v); }
-                w.WriteEndObject();
-                break;
-            case JsonArray a:
-                w.WriteStartArray();
-                foreach (var v in a) WriteSorted(w, v);
-                w.WriteEndArray();
-                break;
-            case null:
-                w.WriteNullValue();
-                break;
-            default:
-                node.WriteTo(w);
-                break;
-        }
     }
 
     /// <summary>lock/local.ts <c>getPortableLocalSource</c>: đường dẫn tương đối kiểu <c>./x</c>, <c>../x</c>, dấu <c>/</c>.</summary>
