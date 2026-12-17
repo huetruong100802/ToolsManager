@@ -382,7 +382,13 @@ Ký hiệu: **Lấy từ** xem §8. Mỗi giai đoạn kết thúc bằng một 
 | T-006 | Xong | Test `DbTests`; `verify.ps1`: FTS5 và hai tiến trình ghi 1000 lần dưới AOT, Windows và Linux | |
 | T-007 | Một phần | research §2, §4 | Đã kiểm: action mise, đường dẫn và định dạng của Claude Code (chạy thật). Còn: đường dẫn cấu hình trên **máy Windows thật** của Cursor, VS Code, Claude Desktop, Codex; định dạng chỉ mục skill trên website (chưa có tài liệu) |
 | Cổng P0 | Đạt trên CI | T-002 | Ngưỡng D7 đạt; không cần phương án dự phòng. Chờ người dùng đo lại trên máy mình (chạy `Toolbox.exe` với `TOOLBOX_PROBE_OUT`) |
-| T-101 … T-106 | Chưa làm | | |
+| T-101 | Xong | Test `SchemaTests` (4); `001_init.sql` | Lệch: §11 P1 mục 1 |
+| T-102 | Xong | Test `RegistrySyncTests` (3) với fixture trả lời API thật; đồng bộ toàn bộ registry thật (§11 P1) | |
+| T-103 | Xong | Test `CatalogSearchTests` (8, có test hiệu năng 10 000 mục); đo trên 95 693 mục thật: 62–103 ms | §11 P1 mục 5 |
+| T-104 | Xong | Test `CustomCatalogTests` (7) | |
+| T-105 | Xong | Test `SkillSourceTests` (11) với repo git cục bộ; repo thật `anthropics/skills` 20 skill và `vercel-labs/agent-skills` 9 skill, **khớp đúng** `npx skills add <repo> --list` | Quy tắc chép từ mã nguồn `vercel-labs/skills`; lệch §11 P1 mục 3, 6 |
+| T-106 | Xong | Test `MarketplaceTests` (10) với file thật đã cắt và file mẫu theo tài liệu; nạp thật `anthropics/claude-plugins-official`: 316/316 plugin | Chỉ đọc để hiển thị, đúng R-05 |
+| Kiểm P1 dưới AOT | Xong | `verify.ps1` dòng "T-101…T-106 catalog (AOT)" (Linux); CI Windows: xem commit P1 | Lệnh `catalog` của `AotProbe` |
 | T-201 … T-215 | Chưa làm | | |
 | T-301 … T-306 | Chưa làm | | |
 | T-401 … T-406 | Chưa làm | | |
@@ -416,6 +422,29 @@ Ngưỡng ADR-014 D7: ≤ 60 MB, ≤ 1000 ms, ≤ 150 MB. Runner CI là máy ả
 4. **`Toolbox.Cli` là thư viện**, `Toolbox.App` (exe duy nhất) gọi vào khi có tham số, đúng ý "một exe" của §4.1. Hệ quả **chưa kiểm**: `Toolbox.exe` là ứng dụng GUI (WinExe) nên khi gõ `Toolbox check …` trực tiếp trong cmd/PowerShell có thể không thấy chữ in ra; khi bị client MCP hoặc script chuyển hướng stdout thì chạy đúng (CI đã kiểm). Cách giải (exe CLI nhỏ đi kèm như UniGetUI, hoặc gắn console) quyết ở T-503.
 5. **Phiên bản gói khác research**: Avalonia 12.2.2 (UniGetUI dùng 12.0.4); `Microsoft.Data.Sqlite` và `Microsoft.Extensions.Hosting` dùng 10.0.16 (bản 11.x nhắm .NET 11); xunit.v3 3.2.2 vì `Avalonia.Headless.XUnit` 12.2.2 đòi `xunit.v3.extensibility.core` < 4.
 6. **Đặt `AVALONIA_TELEMETRY_OPTOUT=1`** trong `verify.ps1` và CI: lúc build, gói Avalonia gửi telemetry về máy chủ của Avalonia (thấy trong log proxy). Không liên quan tới app khi chạy, nhưng tắt cho đúng R-73.
+
+### 2026-12-17, P1
+
+**Số đo thật** (container Linux, mạng qua proxy; test `RegistryLiveTests`, bật bằng `TOOLBOX_LIVE_REGISTRY=1`, không chạy trong CI):
+
+| Việc | Kết quả |
+|---|---|
+| Đồng bộ toàn bộ MCP Registry chính thức (`version=latest`, `limit=100`) | 957 trang, 95 693 mục, 60–63 s |
+| Đồng bộ tăng dần ngay sau đó (`updated_since`) | 1 trang, 15–23 mục cập nhật, 0 xoá, ≤ 0,1 s |
+| Tìm `github` trên 95 693 mục (FTS5, bm25, lấy 50) | 62–103 ms |
+| Repo skill thật | `anthropics/skills` 20, `vercel-labs/agent-skills` 9 (bằng CLI chính thức) |
+| Marketplace thật `anthropics/claude-plugins-official` | 316 plugin, bỏ 0 |
+
+**Lệch plan đã chấp nhận:**
+
+1. **Schema khác §4.2 một chút**: thêm cột `status` (`active`/`deprecated`) cho `catalog_item` để giữ trạng thái từ `_meta` của registry; thêm cột `name` cho `installed`. `packages`/`remotes` của `server.json` để nguyên JSON trong payload tới T-202 (khi dựng lệnh chạy mới cần kiểu).
+2. **`CustomCatalog` nhận ba dạng JSON**: trang `ServerList` của registry, mảng `server.json`/`ServerResponse`, hoặc một `server.json`. R-03 chỉ nói "cùng định dạng `server.json`"; ba dạng đều là định dạng của registry, không thêm trường mới.
+3. **Đọc frontmatter SKILL.md bằng bộ đọc YAML tối giản tự viết** (`SkillFrontmatter`): chỉ khoá cấp 1, chuỗi nháy, khối `|`/`>`, `metadata.internal`. Không thêm thư viện YAML vì chỉ cần `name`, `description`. Quy tắc tìm skill chép từ `src/skills/discovery.ts` và `plugin-manifest.ts` của `vercel-labs/skills` (MIT), không theo đoạn tóm tắt trong tài liệu: gốc có SKILL.md thì chỉ trả skill đó; con trực tiếp của gốc quét 1 cấp (vì vậy thấy `template/SKILL.md`); thư mục chứa quét 3 cấp; đọc đường dẫn skill trong manifest plugin.
+4. **Số mục registry thật ~95,7k**, gấp ~10 lần giả định 10 000 của R-02. Tìm vẫn ~60–100 ms trên container; ngưỡng 100 ms của R-02 vẫn đo bằng test 10 000 mục. Đo lại trên máy người dùng khi có giao diện tìm (T-301).
+5. **R-02 nói tìm theo cả tag** nhưng `server.json` không có tag; FTS5 hiện chỉ có `name`, `title`, `description`. Tag/category của plugin chỉ nằm trong payload. Thêm cột tag vào FTS khi giao diện cần (T-301), qua migration mới.
+6. **Chưa làm** so với CLI `skills`: `skills.sh.json` (thư mục skill tuỳ chỉnh), nhóm skill theo plugin, chế độ `--full-depth`. Cả hai repo mẫu đều không cần.
+7. **Marketplace nạp được từ thư mục, file, URL `.json`, hoặc repo git** (clone nông). Claude Code còn nhận viết tắt `owner/repo`; chưa làm.
+8. **Test thật (mạng) tách riêng**, bật bằng `TOOLBOX_LIVE_REGISTRY=1`, ghi số vào file `TOOLBOX_LIVE_OUT`. CI không chạy để không phụ thuộc mạng bên ngoài; fixture lấy từ trả lời thật.
 
 ## 12. Rủi ro
 

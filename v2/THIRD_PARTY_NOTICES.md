@@ -24,3 +24,5 @@ Gói chỉ dùng cho test (không phân phối): xunit.v3 (Apache-2.0), Avalonia
 |---|---|---|
 | UniGetUI `src/UniGetUI.Avalonia/UniGetUI.Avalonia.csproj` (Copyright (c) 2025 Martí Climent) | MIT | Các thuộc tính publish NativeAOT trong `src/Toolbox.App/Toolbox.App.csproj` (`PublishAot`, `AvaloniaUseCompiledBindingsByDefault`, `IncludeAvaloniaPublishSymbols`). Không chép mã C#. |
 | MCP C# SDK, tài liệu "Getting Started" | Apache-2.0 | Cách dựng server stdio trong `src/Toolbox.Cli/Mcp/McpHost.cs` và client trong `src/Toolbox.Core/Health/HealthChecker.cs` |
+| `vercel-labs/skills` (Copyright (c) 2026 Vercel, Inc.): `docs/creating-skills.md`, `src/skills/discovery.ts`, `src/skills/plugin-manifest.ts` | MIT | Danh sách thư mục chứa skill `src/Toolbox.Core/Catalog/Data/skill-containers.txt` (chép nguyên); quy tắc tìm skill trong `SkillDiscovery.cs` và `PluginManifest.cs` (viết lại bằng C# theo mã TypeScript) |
+| MCP Registry `openapi.yaml` v0.1 (modelcontextprotocol/registry) | MIT / Apache-2.0 (dự án đang chuyển từ MIT sang Apache-2.0, theo `LICENSE` của repo, đọc 2026-12-17) | Kiểu dữ liệu `src/Toolbox.Core/Catalog/RegistryModels.cs` |

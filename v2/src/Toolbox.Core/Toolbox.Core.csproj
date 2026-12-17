@@ -9,6 +9,10 @@
     <PackageReference Include="Tomlyn" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Data/Migrations/*.sql" />
+    <EmbeddedResource Include="Catalog/Data/*.txt" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Toolbox.Core.Tests" />
   </ItemGroup>
 </Project>

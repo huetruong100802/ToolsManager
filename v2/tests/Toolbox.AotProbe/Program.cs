@@ -1,3 +1,4 @@
+using Toolbox.Core.Catalog;
 using Toolbox.Core.Data;
 using Toolbox.Core.Flow;
 
@@ -5,6 +6,8 @@ using Toolbox.Core.Flow;
 //   db-write <file.db> <số lần> <nhãn>   ghi N dòng, mỗi dòng một giao dịch
 //   fts5 <file.db>                       tạo bảng FTS5, ghi, tìm; in "fts5 ok" nếu khớp
 //   toml <mise.toml> <task> <lệnh>       đặt run của task và in file kết quả
+//   catalog <file.db> <thư mục fixtures> P1 dưới AOT: migrate, đọc trang registry + marketplace, tìm skill, tìm FTS;
+//                                        in "catalog ok <số mcp> <số plugin> <số skill>"
 if (args.Length == 0) { Console.Error.WriteLine("thiếu lệnh"); return 2; }
 
 switch (args[0])
@@ -44,6 +47,29 @@ switch (args[0])
         mise.SetRun(args[2], args[3]);
         Console.Write(mise.ToString());
         return 0;
+    }
+    case "catalog":
+    {
+        using var conn = Schema.OpenAndMigrate(args[1]);
+        var store = new CatalogStore(conn);
+        var mcp = CustomCatalog.Parse(File.ReadAllText(Path.Combine(args[2], "registry", "page1.json")));
+        store.SaveSource(new CatalogSource("custom:probe", SourceKind.Custom, "probe", DateTimeOffset.UtcNow, null));
+        store.ReplaceAll("custom:probe", mcp);
+        var (_, plugins) = MarketplaceCatalog.Parse(File.ReadAllText(Path.Combine(args[2], "marketplace", "claude-plugins-official.subset.json")));
+        store.SaveSource(new CatalogSource("marketplace:probe", SourceKind.Marketplace, "probe", DateTimeOffset.UtcNow, null));
+        store.ReplaceAll("marketplace:probe", plugins);
+
+        var repo = Directory.CreateTempSubdirectory("tbx-probe-").FullName;
+        Directory.CreateDirectory(Path.Combine(repo, "skills", "pdf"));
+        File.WriteAllText(Path.Combine(repo, "skills", "pdf", "SKILL.md"), "---\nname: pdf\ndescription: \"Đọc PDF\"\n---\n");
+        var skills = SkillDiscovery.Find(repo);
+        Directory.Delete(repo, true);
+
+        var ok = store.Search("xcode", CatalogKind.Plugin, 5).Any(h => h.Name == "xcode")
+            && store.Search("compare", CatalogKind.Mcp, 5).Any(h => h.Name == "ac.compare/air-conditioners")
+            && skills.Count == 1 && skills[0].Meta.Description == "Đọc PDF";
+        Console.WriteLine($"catalog {(ok ? "ok" : "sai")} {mcp.Count} {plugins.Count} {skills.Count}");
+        return ok ? 0 : 1;
     }
     default:
         Console.Error.WriteLine("lệnh lạ: " + args[0]);

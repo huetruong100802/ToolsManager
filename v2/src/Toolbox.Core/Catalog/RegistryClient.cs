@@ -1,0 +1,41 @@
+using System.Globalization;
+using System.Net.Http.Json;
+
+namespace Toolbox.Core.Catalog;
+
+/// <summary>
+/// Client chỉ đọc cho MCP Registry API v0.1 (<c>GET /v0.1/servers</c>), theo openapi.yaml của repo
+/// modelcontextprotocol/registry. API đóng băng ở v0.1 từ 2025-10-24 nhưng chưa GA, nên lớp này là chỗ duy nhất phải sửa khi đổi.
+/// </summary>
+public sealed class RegistryClient(HttpClient http)
+{
+    public const string OfficialBaseUrl = "https://registry.modelcontextprotocol.io";
+
+    /// <summary>Số mục mỗi trang khi đồng bộ.</summary>
+    public const int PageSize = 100;
+
+    public static HttpClient CreateHttpClient(string baseUrl = OfficialBaseUrl)
+    {
+        var http = new HttpClient { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(60) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Toolbox/2 (+catalog sync)");
+        return http;
+    }
+
+    /// <summary>
+    /// Một trang <c>GET /v0.1/servers</c>. <paramref name="latestOnly"/> = <c>version=latest</c>.
+    /// Khi có <paramref name="updatedSince"/>, API luôn trả cả mục đã xoá (<c>include_deleted</c> thành true).
+    /// Đi tiếp trang sau phải giữ nguyên bộ lọc (tài liệu API).
+    /// </summary>
+    public async Task<ServerList> ListAsync(string? cursor = null, int limit = PageSize, DateTimeOffset? updatedSince = null,
+        bool latestOnly = true, string? search = null, CancellationToken ct = default)
+    {
+        var q = new List<string> { "limit=" + limit.ToString(CultureInfo.InvariantCulture) };
+        if (latestOnly) q.Add("version=latest");
+        if (updatedSince is { } since) q.Add("updated_since=" + Uri.EscapeDataString(since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)));
+        if (!string.IsNullOrEmpty(search)) q.Add("search=" + Uri.EscapeDataString(search));
+        if (!string.IsNullOrEmpty(cursor)) q.Add("cursor=" + Uri.EscapeDataString(cursor));
+
+        var page = await http.GetFromJsonAsync("v0.1/servers?" + string.Join('&', q), CatalogJson.Default.ServerList, ct);
+        return page ?? throw new InvalidDataException("Registry trả về rỗng.");
+    }
+}

@@ -109,6 +109,9 @@ $sample = Join-Path $v2 'tests/Toolbox.Core.Tests/fixtures/mise.sample.toml'
 $t = Invoke-Exe $probe @('toml', $sample, 'build', 'dotnet build -c Release')
 Check 'T-005 sửa mise.toml giữ chú thích (AOT)' ($t.Code -eq 0 -and $t.Out -match 'run = "dotnet build -c Release"   # giữ chú thích cuối dòng') ''
 
+$c = Invoke-Exe $probe @('catalog', (Join-Path $out 'probe-catalog.db'), (Join-Path $v2 'tests/Toolbox.Core.Tests/fixtures'))
+Check 'T-101…T-106 catalog (AOT)' ($c.Code -eq 0 -and $c.Out -match '^catalog ok') "$($c.Out.Trim()) $($c.Err.Trim())"
+
 Step 'đo ngưỡng T-002'
 $files = Get-ChildItem $appDir -File | Where-Object { $_.Extension -notin '.pdb', '.dbg' }
 $totalMb = [math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)
