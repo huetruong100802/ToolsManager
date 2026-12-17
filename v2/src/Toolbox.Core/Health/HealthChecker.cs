@@ -58,9 +58,11 @@ public static partial class HealthChecker
 
     /// <summary>
     /// SDK tự đặt hạn bắt tay 60 giây (<c>McpClientOptions.InitializationTimeout</c>), cắt ngang trước hạn người gọi đặt
-    /// (server npx lần đầu trên Windows có khi chậm hơn): đặt bằng đúng hạn của lần kiểm.
+    /// (server npx lần đầu trên Windows có khi chậm hơn). Đặt dài hơn hạn của lần kiểm một khoảng, để hạn của Toolbox (huỷ token)
+    /// luôn đến trước và lỗi được xếp là <see cref="HealthCode.Timeout"/>; đặt bằng đúng hạn thì hai bên tranh nhau, có lần SDK ném
+    /// lỗi bắt tay trước và bị xếp thành <c>error</c>.
     /// </summary>
-    private static McpClientOptions ClientOptions(TimeSpan limit) => new() { InitializationTimeout = limit };
+    private static McpClientOptions ClientOptions(TimeSpan limit) => new() { InitializationTimeout = limit + TimeSpan.FromSeconds(30) };
 
     public static async Task<HealthResult> CheckAsync(StdioServerSpec spec, TimeSpan? timeout = null, CancellationToken ct = default)
     {
