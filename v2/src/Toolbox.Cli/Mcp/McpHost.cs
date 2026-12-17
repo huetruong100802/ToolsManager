@@ -31,6 +31,18 @@ public static class McpHost
 
 internal static class ThisAssembly
 {
-    public static string Version =>
-        typeof(ThisAssembly).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+    /// <summary>
+    /// Số phiên bản đầy đủ, giữ hậu tố bản thử (<c>2.0.0-beta.1</c>): lấy từ <c>AssemblyInformationalVersion</c> (MSBuild ghi từ
+    /// <c>Version</c>), bỏ phần <c>+&lt;commit&gt;</c> SDK nối thêm.
+    /// </summary>
+    public static string Version
+    {
+        get
+        {
+            var info = System.Reflection.CustomAttributeExtensions
+                .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(ThisAssembly).Assembly)?.InformationalVersion;
+            if (!string.IsNullOrWhiteSpace(info)) return info.Split('+')[0];
+            return typeof(ThisAssembly).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+        }
+    }
 }
