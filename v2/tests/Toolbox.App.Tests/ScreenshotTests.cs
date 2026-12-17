@@ -166,6 +166,21 @@ public sealed class ScreenshotTests
             var at = status.TranslatePoint(new Avalonia.Point(0, 0), (Avalonia.Visual)scroll.Content!)!.Value;
             scroll.Offset = new Avalonia.Vector(0, Math.Max(0, at.Y - 120));
             Shot(h, $"cai-dat-lenh-toolbox-{theme}");
+
+            // T-601: đã nhập một thư mục v1 nhỏ (một workspace, một workflow một bước).
+            var v1 = Directory.CreateDirectory(Path.Combine(h.Dir, "v1")).FullName;
+            var webApp = Directory.CreateDirectory(Path.Combine(h.Dir, "web-app")).FullName;
+            File.WriteAllText(Path.Combine(v1, "workspaces.json"), "{\"workspaces\":[{\"id\":\"w1\",\"name\":\"Web app\",\"path\":" +
+                System.Text.Json.Nodes.JsonValue.Create(webApp).ToJsonString() +
+                ",\"bindings\":[],\"customs\":[{\"id\":\"c1\",\"label\":\"Build\",\"commandLine\":\"npm run build\"}]," +
+                "\"stacks\":[{\"id\":\"s1\",\"label\":\"Dev\",\"steps\":[{\"kind\":\"custom\",\"action\":\"c1\",\"wait\":\"exit\"}]}]}]}");
+            h.Vm.Settings.V1Dir = v1;
+            Harness.Wait(h.Vm.Settings.ImportV1Async());
+            var imported = FlowTests.Named<Avalonia.Controls.TextBlock>(h, "ImportV1Status");
+            Harness.Until(() => imported.IsEffectivelyVisible);
+            at = imported.TranslatePoint(new Avalonia.Point(0, 0), (Avalonia.Visual)scroll.Content!)!.Value;
+            scroll.Offset = new Avalonia.Vector(0, Math.Max(0, at.Y - 200));
+            Shot(h, $"cai-dat-nhap-v1-{theme}");
         }
         finally { Theme("default"); }
     }

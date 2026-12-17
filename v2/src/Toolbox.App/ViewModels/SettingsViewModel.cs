@@ -112,6 +112,48 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [RelayCommand]
     private Task OpenDataDirAsync() => _main.Host.OpenAsync(DataDir);
+
+    // ---- T-601: nhập dữ liệu v1 ----
+
+    [ObservableProperty]
+    private string _v1Dir = Toolbox.Core.Migration.V1Import.DefaultDir();
+
+    [ObservableProperty]
+    private string? _importV1Text;
+
+    [ObservableProperty]
+    private string? _importV1Error;
+
+    public string? ImportV1Report { get; private set; }
+
+    [RelayCommand]
+    public async Task ImportV1Async()
+    {
+        ImportV1Error = null;
+        var dir = V1Dir.Trim();
+        if (!Toolbox.Core.Migration.V1Import.LooksLikeV1(dir))
+        {
+            ImportV1Error = $"Không thấy tools.json, workspaces.json hay agents.json trong {dir}.";
+            return;
+        }
+        try
+        {
+            var data = _main.Services.Paths.DataDir;
+            var report = await _main.Services.Db(conn => Toolbox.Core.Migration.V1Import.Run(conn, dir, data));
+            ImportV1Report = report.ReportPath;
+            ImportV1Text = $"Đã chuyển {report.Imported} mục, bỏ qua {report.Skipped}. Dự án nhập vào chưa được tin.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or FormatException or InvalidOperationException)
+        {
+            ImportV1Error = ex.Message;
+            return;
+        }
+        await RefreshAsync();
+        await _main.Discover.RefreshAsync();
+    }
+
+    [RelayCommand]
+    private Task OpenImportReportAsync() => ImportV1Report is null ? Task.CompletedTask : _main.Host.OpenAsync(ImportV1Report);
 }
 
 /// <summary>

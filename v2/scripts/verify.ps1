@@ -156,6 +156,23 @@ $skFile = Join-Path $proj.FullName '.claude/skills/toolbox/SKILL.md'
 $skOk = $sk.Code -eq 0 -and (Test-Path $skFile) -and ((Get-Content $skFile -Raw) -match 'toolbox run <task> --agent claude-code')
 Check 'T-504 skill toolbox cho agent (AOT)' ($skAdd.Code -eq 0 -and $skOk) "$($skAdd.Err.Trim()) $($sk.Out.Trim()) $($sk.Err.Trim())"
 
+# T-601: nhập dữ liệu v1 (JSON tự dựng theo khoá của v1) dưới AOT: workflow thành mise.toml, v1 không bị sửa.
+$v1Dir = Join-Path $out 'v1-data'
+$v1Proj = Join-Path $out 'v1-proj'
+Remove-Item -Recurse -Force $v1Dir, $v1Proj, (Join-Path $out 'import-data') -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force $v1Dir, $v1Proj | Out-Null
+$v1Ws = @{ workspaces = @(@{ id = 'w1'; name = 'Mẫu'; path = $v1Proj; bindings = @(); customs = @(@{ id = 'c1'; label = 'Chào'; commandLine = 'echo chao' })
+    stacks = @(@{ id = 's1'; label = 'Dev'; steps = @(@{ kind = 'custom'; action = 'c1'; wait = 'exit' }) }) }) } | ConvertTo-Json -Depth 8
+Set-Content (Join-Path $v1Dir 'workspaces.json') $v1Ws -Encoding utf8NoBOM
+$v1Before = Get-Content (Join-Path $v1Dir 'workspaces.json') -Raw
+$imData = Join-Path $out 'import-data'
+New-Item -ItemType Directory -Force $imData | Out-Null
+$im = Invoke-Exe $probe @('import-v1', (Join-Path $imData 'toolbox.db'), $v1Dir, $imData)
+$imMise = Join-Path $v1Proj 'mise.toml'
+$imOk = $im.Code -eq 0 -and (Test-Path $imMise) -and ((Get-Content $imMise -Raw) -match 'run = "echo chao"') -and
+    ((Get-Content (Join-Path $v1Dir 'workspaces.json') -Raw) -eq $v1Before)
+Check 'T-601 nhập dữ liệu v1 (AOT)' $imOk "$($im.Out.Trim()) $($im.Err.Trim())"
+
 Step 'đo ngưỡng T-002'
 $files = Get-ChildItem $appDir -File | Where-Object { $_.Extension -notin '.pdb', '.dbg' }
 $totalMb = [math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)

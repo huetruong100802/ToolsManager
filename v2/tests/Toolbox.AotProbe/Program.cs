@@ -287,6 +287,15 @@ switch (args[0])
         Console.WriteLine(st.Files[0]);
         return 0;
     }
+    case "import-v1":
+    {
+        // args: <db> <thư mục v1> <thư mục dữ liệu v2>
+        using var conn = Schema.OpenAndMigrate(args[1]);
+        var r = Toolbox.Core.Migration.V1Import.Run(conn, args[2], args[3]);
+        foreach (var i in r.Items) Console.WriteLine($"{(i.Imported ? "+" : "-")} {i.Kind} | {i.Name} | {i.Detail}");
+        Console.WriteLine(r.ReportPath);
+        return 0;
+    }
     default:
         Console.Error.WriteLine("lệnh lạ: " + args[0]);
         return 2;

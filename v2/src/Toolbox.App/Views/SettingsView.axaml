@@ -142,6 +142,22 @@
           <Button Grid.Column="1" Classes="ghost" Content="Mở thư mục" Command="{Binding OpenDataDirCommand}" VerticalAlignment="Top" />
         </Grid>
       </Border>
+      <Border Classes="surface" Padding="16,12">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Nhập từ Toolbox v1" />
+          <TextBlock Classes="sub" TextWrapping="Wrap"
+                     Text="Chép dữ liệu v1 rồi chuyển: workspace thành dự án (chưa tin), workflow thành mise.toml + flow.toml, agent, thư viện tool. Không sửa dữ liệu v1; bước nào không dựng lại được lệnh thì báo lý do." />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="V1DirBox" Classes="mono" Text="{Binding V1Dir}" PlaceholderText="Thư mục dữ liệu v1" />
+            <Button x:Name="ImportV1Button" Grid.Column="1" Content="Nhập" Command="{Binding ImportV1Command}" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding ImportV1Text, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock x:Name="ImportV1Status" Text="{Binding ImportV1Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="ghost" Content="Xem báo cáo" Command="{Binding OpenImportReportCommand}" />
+          </Grid>
+          <TextBlock x:Name="ImportV1Error" Classes="bad" Text="{Binding ImportV1Error}" TextWrapping="Wrap" IsVisible="{Binding ImportV1Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+      </Border>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

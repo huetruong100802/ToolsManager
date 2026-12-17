@@ -320,6 +320,43 @@ public sealed class FlowTests
     }
 
     [AvaloniaFact]
+    public void Nhap_du_lieu_v1_o_cai_dat()
+    {
+        using var h = new Harness();
+        h.Init();
+        var repo = Directory.CreateDirectory(Path.Combine(h.Dir, "repo")).FullName;
+        var v1 = Directory.CreateDirectory(Path.Combine(h.Dir, "v1")).FullName;
+        h.Vm.Lens = Lens.Settings;
+        Harness.Wait(h.Vm.Settings.RefreshAsync());
+        Named<TextBox>(h, "V1DirBox").Text = v1;
+        Named<Button>(h, "ImportV1Button").Command!.Execute(null);
+        Harness.Until(() => h.Vm.Settings.ImportV1Error is not null);
+        Assert.Contains("Không thấy", Named<TextBlock>(h, "ImportV1Error").Text);
+
+        var ws = new System.Text.Json.Nodes.JsonObject
+        {
+            ["workspaces"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+            {
+                ["id"] = "w1", ["name"] = "Repo", ["path"] = repo, ["bindings"] = new System.Text.Json.Nodes.JsonArray(),
+                ["customs"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["id"] = "c1", ["label"] = "Build", ["commandLine"] = "echo build" }),
+                ["stacks"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["id"] = "s1", ["label"] = "Dev",
+                    ["steps"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["kind"] = "custom", ["action"] = "c1", ["wait"] = "exit" }),
+                }),
+            }),
+        };
+        File.WriteAllText(Path.Combine(v1, "workspaces.json"), ws.ToJsonString());
+        Named<Button>(h, "ImportV1Button").Command!.Execute(null);
+        Harness.Until(() => h.Vm.Settings.ImportV1Text is not null);
+        Assert.Null(h.Vm.Settings.ImportV1Error);
+        Assert.StartsWith("Đã chuyển 4 mục, bỏ qua 0", Named<TextBlock>(h, "ImportV1Status").Text);
+        Assert.Contains("run = \"echo build\"", File.ReadAllText(Path.Combine(repo, "mise.toml")));
+        Assert.True(File.Exists(h.Vm.Settings.ImportV1Report));
+        Assert.False(Harness.Wait(h.Vm.Services.Db(conn => new Toolbox.Core.ProjectStore(conn).IsTrusted(repo))));
+    }
+
+    [AvaloniaFact]
     public void Cai_lenh_toolbox_o_cai_dat()
     {
         using var h = new Harness();
