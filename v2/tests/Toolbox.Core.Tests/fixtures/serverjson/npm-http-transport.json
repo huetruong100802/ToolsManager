@@ -1,0 +1,55 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ai.sosumi/sosumi",
+  "description": "Search and read Apple developer documentation, HIG, and WWDC transcripts as Markdown.",
+  "title": "Sosumi",
+  "repository": {
+    "url": "https://github.com/NSHipster/sosumi.ai",
+    "source": "github",
+    "id": "1048436880"
+  },
+  "version": "1.3.0",
+  "websiteUrl": "https://sosumi.ai",
+  "icons": [
+    {
+      "src": "https://sosumi.ai/favicon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": [
+        "any"
+      ],
+      "theme": "light"
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@nshipster/sosumi",
+      "version": "1.3.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://localhost:{--port}/mcp"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve"
+        },
+        {
+          "description": "Port for the local server to listen on",
+          "format": "number",
+          "default": "8787",
+          "type": "named",
+          "name": "--port"
+        }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://sosumi.ai/mcp"
+    }
+  ]
+}

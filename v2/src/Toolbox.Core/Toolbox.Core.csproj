@@ -7,6 +7,7 @@
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="ModelContextProtocol.Core" />
     <PackageReference Include="Tomlyn" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Data/Migrations/*.sql" />

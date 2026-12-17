@@ -1,0 +1,53 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.EvotecIT/officeimo",
+  "description": "Inspect, search, fetch, and convert local documents and mail stores with bounded access.",
+  "title": "OfficeIMO Document Tools",
+  "repository": {
+    "url": "https://github.com/EvotecIT/OfficeIMO",
+    "source": "github",
+    "subfolder": "OfficeIMO.Tool"
+  },
+  "version": "3.5.1",
+  "websiteUrl": "https://officeimo.com/",
+  "packages": [
+    {
+      "registryType": "nuget",
+      "registryBaseUrl": "https://api.nuget.org/v3/index.json",
+      "identifier": "OfficeIMO.Tool",
+      "version": "3.5.1",
+      "runtimeHint": "dnx",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "positional",
+          "value": "--yes"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        },
+        {
+          "type": "positional",
+          "value": "serve"
+        },
+        {
+          "type": "positional",
+          "value": "--stdio"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "description": "Authorized document and output folders. Separate roots with ':' on macOS/Linux or ';' on Windows. Registry launch requires dotnet dnx with --yes support (qualified with .NET SDK 10.0.113).",
+          "isRequired": true,
+          "format": "string",
+          "name": "OFFICEIMO_MCP_ALLOWED_ROOTS"
+        }
+      ]
+    }
+  ]
+}

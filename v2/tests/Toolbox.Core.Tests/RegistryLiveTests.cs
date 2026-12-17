@@ -67,4 +67,28 @@ public sealed class RegistryLiveTests
         if (!string.IsNullOrEmpty(outFile)) await File.AppendAllTextAsync(outFile, $"\n{url}: {info.Name}, {n} plugin, bỏ {info.Skipped}", TestContext.Current.CancellationToken);
         Assert.True(n > 0);
     }
+
+    /// <summary>T-205: tải gói mcpb thật trong fixture registry, kiểm sha256, đọc manifest. Bật bằng <c>TOOLBOX_LIVE_REGISTRY=1</c>.</summary>
+    [Fact, Trait("Category", "Live")]
+    public async Task Tai_mcpb_that()
+    {
+        if (Environment.GetEnvironmentVariable("TOOLBOX_LIVE_REGISTRY") != "1") Assert.Skip("Đặt TOOLBOX_LIVE_REGISTRY=1 để chạy.");
+        using var doc = System.Text.Json.JsonDocument.Parse(FakeHttp.Fixture("serverjson", "mcpb.json"));
+        var pkg = doc.RootElement.GetProperty("packages")[0];
+        var dest = Directory.CreateTempSubdirectory("tbx-live-mcpb-").FullName;
+        try
+        {
+            using var http = new HttpClient();
+            await Toolbox.Core.Install.McpbInstaller.DownloadAndExtractAsync(pkg.GetProperty("identifier").GetString()!,
+                pkg.GetProperty("fileSha256").GetString(), dest, http, TestContext.Current.CancellationToken);
+            var m = Toolbox.Core.Install.McpbInstaller.ReadManifest(dest);
+            var spec = Toolbox.Core.Install.McpbInstaller.BuildSpec(m, "alchemyagent", dest, new Dictionary<string, IReadOnlyList<string>>());
+            var outFile = Environment.GetEnvironmentVariable("TOOLBOX_LIVE_OUT");
+            var opts = string.Join(",", Toolbox.Core.Install.McpbInstaller.ConfigOptions(m).Select(o => o.Key + (o.Required ? "*" : "")));
+            if (!string.IsNullOrEmpty(outFile)) await File.AppendAllTextAsync(outFile,
+                $"\nmcpb {m.GetProperty("name")}: user_config [{opts}], lệnh: {(spec is null ? "(thiếu cấu hình bắt buộc)" : spec.Command + " " + string.Join(' ', spec.Args))}",
+                TestContext.Current.CancellationToken);
+        }
+        finally { Directory.Delete(dest, true); }
+    }
 }
