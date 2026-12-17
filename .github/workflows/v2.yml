@@ -1,0 +1,46 @@
+name: v2
+
+# Cổng kiểm Toolbox v2 (docs/plan-v2.md T-001): test, publish NativeAOT win-x64, kiểm chức năng dưới AOT, đo ngưỡng ADR-014 D7.
+# Chỉ chạy khi v2/ hoặc chính file này đổi; không đụng tới v1 (release.yml) hay platform/.
+on:
+  push:
+    paths: ['v2/**', '.github/workflows/v2.yml']
+  pull_request:
+    paths: ['v2/**', '.github/workflows/v2.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    env:
+      AVALONIA_TELEMETRY_OPTOUT: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify (test + AOT + đo)
+        shell: pwsh
+        run: pwsh -NoProfile -File v2/scripts/verify.ps1 -Rid win-x64 -Runs 4
+
+      - name: Tải lên bản publish và số đo
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolbox-v2-win-x64
+          path: |
+            v2/artifacts/win-x64/app/*
+            !v2/artifacts/win-x64/app/*.pdb
+            v2/artifacts/win-x64/measure.json
+            v2/artifacts/win-x64/measure.md
+          if-no-files-found: warn

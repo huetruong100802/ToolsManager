@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Một exe duy nhất: không tham số mở GUI, có tham số thì chạy CLI/MCP (plan §4.1). Cấu hình AOT theo UniGetUI.Avalonia.csproj (MIT). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Toolbox</AssemblyName>
+    <RootNamespace>Toolbox.App</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <StripSymbols>true</StripSymbols>
+    <IncludeAvaloniaPublishSymbols>false</IncludeAvaloniaPublishSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Toolbox.Core/Toolbox.Core.csproj" />
+    <ProjectReference Include="../Toolbox.Cli/Toolbox.Cli.csproj" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Toolbox.App.Tests" />
+  </ItemGroup>
+</Project>

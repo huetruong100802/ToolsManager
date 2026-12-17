@@ -1,0 +1,177 @@
+<#
+.SYNOPSIS
+  Cổng kiểm của Toolbox v2 (docs/plan-v2.md §7): build, test, publish NativeAOT, kiểm chức năng dưới AOT, đo ngưỡng ADR-014 D7.
+  Máy dev và CI chạy cùng script này.
+
+.PARAMETER Rid
+  Runtime identifier để publish (mặc định theo hệ điều hành: win-x64 hoặc linux-x64).
+.PARAMETER SkipTests
+  Bỏ qua dotnet test (khi chỉ cần đo lại).
+.PARAMETER Runs
+  Số lần đo khởi động (mặc định 3; lần đầu là khởi động lạnh).
+
+.OUTPUTS
+  v2/artifacts/<rid>/app            bản publish của Toolbox
+  v2/artifacts/<rid>/measure.json   số đo
+  v2/artifacts/<rid>/measure.md     bảng số đo + so ngưỡng
+  Mã thoát khác 0 khi một kiểm tra chức năng hỏng. Vượt ngưỡng hiệu năng chỉ báo, không làm hỏng (quyết định cổng P0 là của người).
+#>
+param(
+    [string]$Rid = $(if ($IsWindows) { 'win-x64' } else { 'linux-x64' }),
+    [switch]$SkipTests,
+    [int]$Runs = 3
+)
+
+$ErrorActionPreference = 'Stop'
+$env:AVALONIA_TELEMETRY_OPTOUT = '1'
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:DOTNET_NOLOGO = '1'
+
+$v2 = Split-Path -Parent $PSScriptRoot
+$out = Join-Path $v2 "artifacts/$Rid"
+$appDir = Join-Path $out 'app'
+$probeDir = Join-Path $out 'probe'
+$exeName = if ($IsWindows) { 'Toolbox.exe' } else { 'Toolbox' }
+$probeName = if ($IsWindows) { 'Toolbox.AotProbe.exe' } else { 'Toolbox.AotProbe' }
+$failures = [System.Collections.Generic.List[string]]::new()
+
+function Step([string]$name) { Write-Host "`n=== $name ===" -ForegroundColor Cyan }
+
+# Chạy một exe, chờ xong, lấy stdout. Dùng Start-Process vì Toolbox.exe là WinExe: PowerShell không tự chờ app GUI.
+function Invoke-Exe([string]$file, [string[]]$arguments, [hashtable]$envVars = @{}, [int]$timeoutSec = 180) {
+    $psi = [System.Diagnostics.ProcessStartInfo]::new($file)
+    foreach ($a in $arguments) { $psi.ArgumentList.Add($a) }
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.UseShellExecute = $false
+    foreach ($k in $envVars.Keys) { $psi.Environment[$k] = $envVars[$k] }
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $stdout = $p.StandardOutput.ReadToEndAsync()
+    $stderr = $p.StandardError.ReadToEndAsync()
+    if (-not $p.WaitForExit($timeoutSec * 1000)) { $p.Kill($true); throw "$file quá hạn $timeoutSec giây" }
+    [pscustomobject]@{ Code = $p.ExitCode; Out = $stdout.Result; Err = $stderr.Result }
+}
+
+function Check([string]$name, [bool]$ok, [string]$detail) {
+    if ($ok) { Write-Host "  ĐẠT  $name  $detail" -ForegroundColor Green }
+    else { Write-Host "  HỎNG $name  $detail" -ForegroundColor Red; $failures.Add($name) }
+}
+
+Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force $out | Out-Null
+
+if (-not $SkipTests) {
+    Step 'dotnet test'
+    dotnet test (Join-Path $v2 'Toolbox.slnx') -c Release
+    if ($LASTEXITCODE -ne 0) { throw 'dotnet test hỏng' }
+}
+
+Step "publish NativeAOT ($Rid)"
+dotnet publish (Join-Path $v2 'src/Toolbox.App/Toolbox.App.csproj') -c Release -r $Rid -o $appDir -warnaserror
+if ($LASTEXITCODE -ne 0) { throw 'publish Toolbox.App hỏng (có cảnh báo trim/AOT thì cũng hỏng)' }
+dotnet publish (Join-Path $v2 'tests/Toolbox.AotProbe/Toolbox.AotProbe.csproj') -c Release -r $Rid -o $probeDir -warnaserror
+if ($LASTEXITCODE -ne 0) { throw 'publish Toolbox.AotProbe hỏng' }
+$exe = Join-Path $appDir $exeName
+$probe = Join-Path $probeDir $probeName
+
+Step 'kiểm chức năng dưới AOT'
+$ver = Invoke-Exe $exe @('version')
+Check 'cli version' ($ver.Code -eq 0 -and $ver.Out.Trim().Length -gt 0) $ver.Out.Trim()
+
+$self = Invoke-Exe $exe @('check', '--json', '--', $exe, 'mcp')
+$selfJson = if ($self.Code -eq 0) { $self.Out | ConvertFrom-Json } else { $null }
+Check 'T-003 MCP server ping (AOT)' ($null -ne $selfJson -and $selfJson.toolNames -contains 'ping') "$($self.Out.Trim()) $($self.Err.Trim())"
+
+$npx = Get-Command ($(if ($IsWindows) { 'npx.cmd' } else { 'npx' })) -ErrorAction SilentlyContinue
+$npmCheck = $null
+if ($npx) {
+    $cmdArgs = if ($IsWindows) { @('check', '--json', '--', 'cmd.exe', '/c', 'npx', '-y', '@modelcontextprotocol/server-everything') }
+               else { @('check', '--json', '--', $npx.Source, '-y', '@modelcontextprotocol/server-everything') }
+    $r = Invoke-Exe $exe $cmdArgs -timeoutSec 240
+    $npmCheck = if ($r.Code -eq 0) { $r.Out | ConvertFrom-Json } else { $null }
+    Check 'T-004 kiểm server npm thật (AOT)' ($null -ne $npmCheck -and $npmCheck.toolNames -contains 'echo') "$($r.Out.Trim()) $($r.Err.Trim())"
+} else {
+    Write-Host '  BỎ QUA T-004: không có npx'
+}
+
+$db = Join-Path $out 'probe-fts.db'
+$f = Invoke-Exe $probe @('fts5', $db)
+Check 'T-006 SQLite FTS5 (AOT)' ($f.Code -eq 0 -and $f.Out -match 'fts5 ok') $f.Out.Trim()
+
+$wdb = Join-Path $out 'probe-wal.db'
+$init = Invoke-Exe $probe @('db-write', $wdb, '1', 'init')
+$pa = Start-Process $probe -ArgumentList @('db-write', $wdb, '1000', 'A') -PassThru -NoNewWindow
+$pb = Start-Process $probe -ArgumentList @('db-write', $wdb, '1000', 'B') -PassThru -NoNewWindow
+$pa.WaitForExit(); $pb.WaitForExit()
+Check 'T-006 hai tiến trình ghi WAL (AOT)' ($init.Code -eq 0 -and $pa.ExitCode -eq 0 -and $pb.ExitCode -eq 0) "A=$($pa.ExitCode) B=$($pb.ExitCode)"
+
+$sample = Join-Path $v2 'tests/Toolbox.Core.Tests/fixtures/mise.sample.toml'
+$t = Invoke-Exe $probe @('toml', $sample, 'build', 'dotnet build -c Release')
+Check 'T-005 sửa mise.toml giữ chú thích (AOT)' ($t.Code -eq 0 -and $t.Out -match 'run = "dotnet build -c Release"   # giữ chú thích cuối dòng') ''
+
+Step 'đo ngưỡng T-002'
+$files = Get-ChildItem $appDir -File | Where-Object { $_.Extension -notin '.pdb', '.dbg' }
+$totalMb = [math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)
+$exeMb = [math]::Round((Get-Item $exe).Length / 1MB, 1)
+
+$canGui = $IsWindows -or $env:DISPLAY -or (Get-Command xvfb-run -ErrorAction SilentlyContinue)
+$measures = @()
+if ($canGui) {
+    for ($i = 1; $i -le $Runs; $i++) {
+        $mf = Join-Path $out "startup-$i.json"
+        $envs = @{ TOOLBOX_PROBE_OUT = $mf }
+        if (-not $IsWindows -and -not $env:DISPLAY) { $null = Invoke-Exe 'xvfb-run' @('-a', $exe) $envs -timeoutSec 60 }
+        else { $null = Invoke-Exe $exe @() $envs -timeoutSec 60 }
+        if (Test-Path $mf) { $measures += Get-Content $mf -Raw | ConvertFrom-Json }
+        else { $failures.Add("đo khởi động lần $i không ra số") }
+    }
+} else {
+    Write-Host '  BỎ QUA đo giao diện: không có màn hình'
+}
+
+$warm = @($measures | Select-Object -Skip 1)
+if ($warm.Count -eq 0) { $warm = $measures }
+$startup = if ($warm) { [math]::Round(($warm | Measure-Object startupMs -Average).Average) } else { $null }
+$ram = if ($warm) { [math]::Round(($warm | Measure-Object idleWorkingSetMb -Average).Average) } else { $null }
+
+$result = [ordered]@{
+    rid = $Rid
+    at = (Get-Date).ToString('o')
+    os = if ($measures) { $measures[0].os } else { [System.Runtime.InteropServices.RuntimeInformation]::OSDescription }
+    exeMb = $exeMb
+    publishFolderMb = $totalMb
+    publishFiles = @($files | ForEach-Object Name)
+    startupRuns = $measures
+    warmStartupMs = $startup
+    idleWorkingSetMb = $ram
+    mcpSelfStartupMs = $selfJson.startupMs
+    npmServerStartupMs = $npmCheck.startupMs
+    failures = $failures
+}
+$result | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $out 'measure.json') -Encoding utf8
+
+function Verdict($value, $limit) { if ($null -eq $value) { 'chưa đo' } elseif ($value -le $limit) { 'đạt' } else { 'VƯỢT' } }
+$md = @"
+### Số đo Toolbox v2 ($Rid)
+
+$($result.os)
+
+| Chỉ số | Giá trị | Ngưỡng ADR-014 D7 | Kết quả |
+|---|---|---|---|
+| Thư mục publish (không pdb/dbg) | $totalMb MB | ≤ 60 MB | $(Verdict $totalMb 60) |
+| Riêng exe | $exeMb MB | — | — |
+| Mở cửa sổ (trung bình lần nóng) | $startup ms | ≤ 1000 ms | $(Verdict $startup 1000) |
+| RAM lúc rảnh (working set) | $ram MB | ≤ 150 MB | $(Verdict $ram 150) |
+| MCP server tự kiểm (khởi động + tools/list) | $($selfJson.startupMs) ms | — | — |
+| Server npm thật (khởi động + tools/list) | $($npmCheck.startupMs) ms | — | — |
+
+File publish: $(($files | ForEach-Object Name) -join ', ')
+
+Kiểm chức năng hỏng: $(if ($failures.Count) { $failures -join '; ' } else { 'không' })
+"@
+Set-Content (Join-Path $out 'measure.md') $md -Encoding utf8
+Write-Host $md
+if ($env:GITHUB_STEP_SUMMARY) { Add-Content $env:GITHUB_STEP_SUMMARY $md -Encoding utf8 }
+
+if ($failures.Count) { Write-Host "HỎNG: $($failures -join '; ')" -ForegroundColor Red; exit 1 }
+Write-Host 'XONG' -ForegroundColor Green

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Toolbox.Core/Toolbox.Core.csproj" />
+    <ProjectReference Include="../../src/Toolbox.Cli/Toolbox.Cli.csproj" />
+    <ProjectReference Include="../Toolbox.AotProbe/Toolbox.AotProbe.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Toolbox.App/Toolbox.App.csproj" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

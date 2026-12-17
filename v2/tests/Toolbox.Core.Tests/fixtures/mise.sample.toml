@@ -1,0 +1,20 @@
+# Mẫu mise.toml có chú thích, để kiểm sửa mà giữ định dạng (T-005).
+[tools]
+node = "22"       # Angular cần Node 22
+dotnet = "10.0"
+
+[env]
+ASPNETCORE_ENVIRONMENT = "Development"
+
+# Build cả backend lẫn frontend
+[tasks.build]
+description = "Build toàn bộ"
+run = "dotnet build"   # giữ chú thích cuối dòng
+depends = ["restore"]
+
+[tasks.restore]
+run = "dotnet restore"
+
+[tasks."smoke"]
+run = 'npx playwright test --grep @smoke'
+sources = ["src/**", "e2e/**"]

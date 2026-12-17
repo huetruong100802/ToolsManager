@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Spike T-005/T-006: chạy SQLite (WAL, FTS5) và Tomlyn dưới NativeAOT, và là tiến trình ghi thứ hai cho test đồng thời. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Toolbox.Core/Toolbox.Core.csproj" />
+  </ItemGroup>
+</Project>

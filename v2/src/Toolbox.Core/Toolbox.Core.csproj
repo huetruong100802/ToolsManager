@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Lõi v2: domain + dịch vụ, không phụ thuộc UI (docs/plan-v2.md §4.1). -->
+  <PropertyGroup>
+    <RootNamespace>Toolbox.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="ModelContextProtocol.Core" />
+    <PackageReference Include="Tomlyn" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Toolbox.Core.Tests" />
+  </ItemGroup>
+</Project>

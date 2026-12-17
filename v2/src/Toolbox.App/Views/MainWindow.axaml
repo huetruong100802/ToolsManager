@@ -1,0 +1,34 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Toolbox.App.ViewModels"
+        x:Class="Toolbox.App.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="Toolbox"
+        Width="1000" Height="680" MinWidth="720" MinHeight="480">
+  <!-- Bố cục plan §5.1: thanh tiêu đề · omnibar · ba lăng kính · nội dung · dải hoạt động. Không sidebar. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Padding="16,12,16,8">
+      <Grid ColumnDefinitions="Auto,Auto,*">
+        <TextBlock Text="◆ Toolbox" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Margin="16,0,0,0" Padding="10,4" Content="{Binding ProjectName}"
+                ToolTip.Tip="Dự án hiện tại (chưa làm)" />
+      </Grid>
+    </Border>
+    <StackPanel DockPanel.Dock="Top" Margin="16,0,16,8" Spacing="8">
+      <TextBox x:Name="Omnibar" Text="{Binding Query}" PlaceholderText="Tìm công cụ, hoặc gõ lệnh…   (Ctrl+K)"
+               FontSize="15" Padding="12,8" />
+      <StackPanel Orientation="Horizontal" Spacing="4">
+        <ToggleButton Content="Khám phá" IsChecked="{Binding IsDiscover}" />
+        <ToggleButton Content="Của tôi" IsChecked="{Binding IsMine}" />
+        <ToggleButton Content="Dự án" IsChecked="{Binding IsProject}" />
+      </StackPanel>
+    </StackPanel>
+    <Border DockPanel.Dock="Bottom" Padding="16,6" BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <TextBlock Text="{Binding ActivityText}" Opacity="0.7" />
+    </Border>
+    <Border Margin="16,8,16,16">
+      <TextBlock Text="{Binding LensHint}" Opacity="0.7" TextWrapping="Wrap" />
+    </Border>
+  </DockPanel>
+</Window>
