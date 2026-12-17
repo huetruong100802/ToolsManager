@@ -428,7 +428,7 @@ public sealed partial class MineViewModel : ObservableObject
             var results = await Main.Services.DbAsync(conn =>
             {
                 var items = new InstalledStore(conn).List().Where(i => b.Bundle.Items.Contains(i.Id)).ToList();
-                return Main.Services.Setup(conn).ApplyAsync(items, clients, scope, Main.Services.Env, ct);
+                return Main.Services.Setup(conn).ApplyAsync(items, clients, scope, Main.Services.Env, ct, bundle: b.Name);
             });
             foreach (var (item, o) in results) job.Write($"{item}: {CardViewModel.OutcomeLine(o)}");
             job.Summary = $"Bộ {b.Name}: {results.Count(r => r.Outcome.Ok)}/{results.Count} kết nối";

@@ -89,6 +89,18 @@ public sealed class ScreenshotTests
             Harness.Wait(h.Vm.Project.RefreshAsync());
             Shot(h, $"du-an-{theme}");
 
+            // Repo mới clone (J4): chưa tin, một mục cần giá trị, một mục cài được, một skill không khôi phục tự động được.
+            var repo = Directory.CreateDirectory(Path.Combine(h.Dir, "repo-moi")).FullName;
+            var file = Toolbox.Core.Projects.ProjectFile.LoadOrNew(repo);
+            file.AddClients(["codex", "cursor"]);
+            file.PutMcp(new("ai.autorfp/mcp", "1.0.0", ["api_host"]));
+            file.PutMcp(new("io.github.brave/brave-search-mcp-server", "2.2.0", ["BRAVE_API_KEY"]));
+            file.Save(repo);
+            h.Env["BRAVE_API_KEY"] = "gia-tri-thu";
+            Harness.Wait(h.Vm.Project.OpenAsync(repo));
+            Shot(h, $"du-an-moi-{theme}");
+            h.Env.Clear();
+
             h.Vm.Lens = Lens.Settings;
             Harness.Wait(h.Vm.Settings.RefreshAsync());
             Shot(h, $"cai-dat-{theme}");

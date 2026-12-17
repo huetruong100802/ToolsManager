@@ -4,6 +4,7 @@ using Toolbox.Core.Catalog;
 using Toolbox.Core.Clients;
 using Toolbox.Core.Health;
 using Toolbox.Core.Secrets;
+using Toolbox.Core.Projects;
 
 namespace Toolbox.Core.Install;
 
@@ -82,8 +83,10 @@ public sealed class McpSetup(SqliteConnection conn, IReadOnlyDictionary<string, 
     /// Cài và nối. <paramref name="values"/> là giá trị biến người dùng nhập (cả bí mật); bí mật chỉ đi vào client và DPAPI,
     /// không vào lock, không vào kết quả trả về.
     /// </summary>
+    /// <para><paramref name="recordProject"/>: phạm vi dự án thì ghi <c>.toolbox/lock.json</c> và <c>project.toml</c>. "Cài đủ" (T-401) tắt
+    /// để máy thứ hai không làm đổi file của repo.</para>
     public async Task<SetupResult> InstallAsync(SetupPlan p, IReadOnlyDictionary<string, string> values, IReadOnlyList<string> clients,
-        ClientScope scope, bool check = true, CancellationToken ct = default)
+        ClientScope scope, bool check = true, CancellationToken ct = default, bool recordProject = true)
     {
         if (p.MissingRuntime is { } rt)
             return SetupResult.Fail(p.Name, scope, HealthCode.MissingRuntime, $"Chưa có {rt.Runtime} trên máy.", rt.InstallHint);
@@ -107,8 +110,11 @@ public sealed class McpSetup(SqliteConnection conn, IReadOnlyDictionary<string, 
         var connections = new Connections(conn);
         var outcomes = new List<ClientOutcome>();
         foreach (var cid in clients) outcomes.Add(await ConnectOneAsync(connections, id, cid, scope, resolved, ct));
-        if (scope.Kind == ScopeKind.Project)
+        if (scope.Kind == ScopeKind.Project && recordProject)
+        {
             ProjectLock.Put(scope.ProjectDir!, new("mcp", p.Name, p.Option.RegistryType, p.Identifier, p.Plan.Version, null, DateTime.UtcNow.ToString("O")));
+            RecordProject(scope.ProjectDir!, outcomes.Where(o => o.Ok).Select(o => o.Client), new ProjectMcp(p.Name, p.Plan.Version, InputNames(p.Plan)));
+        }
 
         HealthResult? health = null;
         if (check)
@@ -157,9 +163,12 @@ public sealed class McpSetup(SqliteConnection conn, IReadOnlyDictionary<string, 
     /// Áp một bộ (R-30): nối mọi MCP server trong bộ vào các client đã chọn, toàn máy hoặc cho một dự án (ghi cả lock dự án).
     /// Mục không phải MCP được báo "chưa hỗ trợ", không bỏ qua im lặng.
     /// </summary>
+    /// <para><paramref name="bundle"/>: tên bộ đang áp; phạm vi dự án thì ghi vào <c>bundles</c> của <c>project.toml</c> thay vì từng <c>[[mcp]]</c>.</para>
     public async Task<IReadOnlyList<(string Item, ClientOutcome Outcome)>> ApplyAsync(IEnumerable<InstalledItem> items, IReadOnlyList<string> clients,
-        ClientScope scope, Func<string, string?>? env = null, CancellationToken ct = default)
+        ClientScope scope, Func<string, string?>? env = null, CancellationToken ct = default, string? bundle = null, bool recordProject = true)
     {
+        var okClients = new HashSet<string>(StringComparer.Ordinal);
+        var mcps = new List<ProjectMcp>();
         var result = new List<(string, ClientOutcome)>();
         var connections = new Connections(conn);
         foreach (var item in items)
@@ -175,12 +184,26 @@ public sealed class McpSetup(SqliteConnection conn, IReadOnlyDictionary<string, 
                 result.Add((item.Name, new ClientOutcome("*", false, null, null, $"Thiếu giá trị: {string.Join(", ", missing)}.", null)));
                 continue;
             }
-            foreach (var c in clients) result.Add((item.Name, await ConnectOneAsync(connections, item.Id, c, scope, spec, ct)));
-            if (scope.Kind == ScopeKind.Project)
+            foreach (var c in clients)
+            {
+                var o = await ConnectOneAsync(connections, item.Id, c, scope, spec, ct);
+                if (o.Ok) okClients.Add(c);
+                result.Add((item.Name, o));
+            }
+            if (scope.Kind == ScopeKind.Project && recordProject)
             {
                 var meta = McpInstallMeta.FromJson(item.MetaJson);
                 ProjectLock.Put(scope.ProjectDir!, new("mcp", item.Name, meta.RegistryType, meta.Identifier, item.Version, null, DateTime.UtcNow.ToString("O")));
+                if (bundle is null) mcps.Add(new ProjectMcp(item.Name, item.Version, meta.Inputs.Select(i => i.Id).ToList()));
             }
+        }
+        if (scope.Kind == ScopeKind.Project && recordProject && okClients.Count > 0)
+        {
+            var file = ProjectFile.LoadOrNew(scope.ProjectDir!);
+            if (bundle is not null) file.AddBundle(bundle);
+            foreach (var m in mcps) file.PutMcp(m);
+            file.AddClients(okClients);
+            file.Save(scope.ProjectDir!);
         }
         return result;
     }
@@ -194,6 +217,16 @@ public sealed class McpSetup(SqliteConnection conn, IReadOnlyDictionary<string, 
             : await HealthChecker.CheckAsync(spec, ct: ct);
         new HealthStore(conn).Record(item.Id, h);
         return h;
+    }
+
+    private static IReadOnlyList<string> InputNames(RunSpecResult plan) => plan.Inputs.Select(i => i.Id).ToList();
+
+    private static void RecordProject(string dir, IEnumerable<string> clients, ProjectMcp mcp)
+    {
+        var file = ProjectFile.LoadOrNew(dir);
+        file.PutMcp(mcp);
+        file.AddClients(clients);
+        file.Save(dir);
     }
 
     public static string? Identifier(JsonElement server, InstallOption o) =>

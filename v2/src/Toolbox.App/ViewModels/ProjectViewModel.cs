@@ -2,8 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Toolbox.Core;
-using Toolbox.Core.Clients;
-using Toolbox.Core.Install;
+using Toolbox.Core.Projects;
 
 namespace Toolbox.App.ViewModels;
 
@@ -17,15 +16,58 @@ public sealed partial class RecentProject(ProjectViewModel owner, string path) :
     private Task OpenAsync() => owner.OpenAsync(path);
 }
 
+/// <summary>Một mục cần có của dự án (R-32): trạng thái so với máy này và một hành động khi không tự cài được.</summary>
+public sealed partial class ProjectNeedViewModel(ProjectViewModel owner, ProjectNeed need) : ObservableObject
+{
+    public ProjectNeed Need => need;
+    public string Name => need.Name;
+    public string KindText => need.Kind == "skill" ? "Skill" : "MCP";
+    public string Meta => KindText + (need.Version is null ? "" : " · " + need.Version) + " · " + need.Detail;
+
+    public string StateText => need.State switch
+    {
+        NeedState.Ok => "Đủ",
+        NeedState.Install => "Cần cài",
+        NeedState.Connect => "Cần nối",
+        NeedState.NeedsValues => "Cần nhập giá trị",
+        NeedState.NeedsRuntime => "Thiếu runtime",
+        NeedState.Modified => "Đã sửa tay",
+        _ => "Không tự cài được",
+    };
+
+    /// <summary>ok / warn / bad cho lớp màu chữ trạng thái.</summary>
+    public string StatusKind => need.State switch
+    {
+        NeedState.Ok => "ok",
+        NeedState.Install or NeedState.Connect => "warn",
+        _ => "bad",
+    };
+
+    /// <summary>Hành động riêng của mục (ngoài "Cài đủ"): mở thẻ để nhập, hoặc chép cách làm gợi ý.</summary>
+    public string? ActionText => need.State switch
+    {
+        NeedState.NeedsValues when need.Kind == "mcp" => "Mở thẻ để nhập",
+        not NeedState.Ok when need.Fix is not null => "Chép cách làm",
+        _ => null,
+    };
+
+    public bool HasAction => ActionText is not null;
+
+    [RelayCommand]
+    private Task ActAsync() => need.State == NeedState.NeedsValues && need.Kind == "mcp"
+        ? owner.Main.OpenCardAsync(need.Name, reenter: false, projectScope: true)
+        : need.Fix is { } fix ? owner.Main.Host.CopyAsync(fix) : Task.CompletedTask;
+}
+
 /// <summary>
-/// Lăng kính Dự án (§5.2). P3 chỉ có: chọn dự án (dùng cho phạm vi "dự án" khi nối và áp bộ, J2) và các mục đã nối/khoá cho dự án.
-/// Công cụ từ <c>project.toml</c>, "Cài đủ", workflow, lần chạy là P4 (T-401…T-405).
+/// Lăng kính Dự án (§5.2, T-401): công cụ dự án khai trong <c>.toolbox/project.toml</c> + lock, so với máy này (R-32), tin dự án (R-33),
+/// một nút "Cài đủ cho dự án này" (J4). Workflow và lần chạy là T-404, T-405.
 /// </summary>
 public sealed partial class ProjectViewModel : ObservableObject
 {
-    private readonly MainViewModel _main;
+    internal ProjectViewModel(MainViewModel main) => Main = main;
 
-    internal ProjectViewModel(MainViewModel main) => _main = main;
+    internal MainViewModel Main { get; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasProject), nameof(Name), nameof(TitleText))]
     private string? _path;
@@ -35,63 +77,131 @@ public sealed partial class ProjectViewModel : ObservableObject
     public string TitleText => Path is null ? "Chưa mở dự án" : "Dự án: " + Name;
 
     public ObservableCollection<RecentProject> Recent { get; } = [];
+    public ObservableCollection<ProjectNeedViewModel> Needs { get; } = [];
+    public ObservableCollection<string> Notes { get; } = [];
 
-    /// <summary>Dòng "tên · client" của mục đã nối vào dự án này, và mục có trong <c>.toolbox/lock.json</c>.</summary>
-    public ObservableCollection<string> Tools { get; } = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowTrustBanner), nameof(CanInstallAll))]
+    private bool _trusted;
 
-    public bool HasTools => Tools.Count > 0;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanInstallAll))]
+    private bool _busy;
+
+    [ObservableProperty]
+    private string _summary = "";
+
+    [ObservableProperty]
+    private string _clientsText = "";
+
+    public bool HasNeeds => Needs.Count > 0;
+    public bool HasNotes => Notes.Count > 0;
     public bool HasRecent => Recent.Count > 0;
+    private bool AnyInstallable => Needs.Any(n => n.Need.State is NeedState.Install or NeedState.Connect);
+
+    /// <summary>Dự án lạ có thứ để cài: hỏi tin trước (R-33).</summary>
+    public bool ShowTrustBanner => HasProject && !Trusted && Needs.Any(n => n.Need.State != NeedState.Ok);
+
+    public bool CanInstallAll => Trusted && !Busy && AnyInstallable;
 
     public async Task RefreshAsync()
     {
         var path = Path;
-        var adapters = _main.Services.Adapters;
-        var (recent, tools) = await _main.Services.Db(conn =>
+        var services = Main.Services;
+        var (recent, status) = await services.Db(conn =>
         {
             var rec = new ProjectStore(conn).Recent().Select(p => p.Path).ToList();
-            var lines = new List<string>();
-            if (path is not null)
-            {
-                var items = new InstalledStore(conn).List().ToDictionary(i => i.Id);
-                foreach (var g in new Connections(conn).List().Where(c => c.Scope.ProjectDir == path).GroupBy(c => c.InstalledId))
-                    lines.Add($"{(items.TryGetValue(g.Key, out var i) ? i.Name : "?")} · {string.Join(", ", g.Select(c => adapters.TryGetValue(c.Client, out var a) ? a.DisplayName : c.Client))}");
-                foreach (var e in ProjectLock.Read(path).Where(e => !lines.Any(l => l.StartsWith(e.Name + " ·", StringComparison.Ordinal))))
-                    lines.Add($"{e.Name} · trong lock dự án, máy này chưa nối");
-            }
-            return (rec, lines);
+            var st = path is null ? null : new ProjectSync(conn, services.Adapters, services.Env).Inspect(path);
+            return (rec, st);
         });
+        if (path != Path) return;
         Recent.Clear();
         foreach (var r in recent.Where(r => r != path)) Recent.Add(new RecentProject(this, r));
-        Tools.Clear();
-        foreach (var t in tools) Tools.Add(t);
-        OnPropertyChanged(nameof(HasTools));
+        Needs.Clear();
+        Notes.Clear();
+        if (status is not null)
+        {
+            foreach (var n in status.Needs.OrderBy(n => n.State == NeedState.Ok).ThenBy(n => n.Name, StringComparer.Ordinal))
+                Needs.Add(new ProjectNeedViewModel(this, n));
+            foreach (var n in status.Notes) Notes.Add(n);
+            Trusted = status.Trusted;
+            Summary = status.Needs.Count == 0 ? ""
+                : status.Complete ? $"Đủ {status.Needs.Count} công cụ trên máy này."
+                : $"Thiếu {status.MissingCount}/{status.Needs.Count} công cụ trên máy này.";
+            ClientsText = status.Clients.Count == 0 ? "Không có client nào trên máy này nhận cấu hình theo dự án."
+                : "Client của dự án: " + string.Join(", ", status.Clients.Select(c => services.Adapters.TryGetValue(c, out var a) ? a.DisplayName : c));
+        }
+        OnPropertyChanged(nameof(HasNeeds));
+        OnPropertyChanged(nameof(HasNotes));
         OnPropertyChanged(nameof(HasRecent));
+        OnPropertyChanged(nameof(ShowTrustBanner));
+        OnPropertyChanged(nameof(CanInstallAll));
     }
 
     [RelayCommand]
     public async Task PickAsync()
     {
-        if (await _main.Host.PickFolderAsync("Chọn thư mục dự án") is { } dir) await OpenAsync(dir);
+        if (await Main.Host.PickFolderAsync("Chọn thư mục dự án") is { } dir) await OpenAsync(dir);
     }
 
     public async Task OpenAsync(string dir)
     {
         var full = System.IO.Path.GetFullPath(dir);
-        if (!Directory.Exists(full)) { _main.Activity.Run("Mở dự án", (job, _) => { job.Fail($"Không thấy thư mục {full}"); return Task.CompletedTask; }); return; }
-        await _main.Services.Db(conn => new ProjectStore(conn).Touch(full));
+        if (!Directory.Exists(full)) { Main.Activity.Run("Mở dự án", (job, _) => { job.Fail($"Không thấy thư mục {full}"); return Task.CompletedTask; }); return; }
+        await Main.Services.Db(conn => new ProjectStore(conn).Touch(full));
         Path = full;
-        _main.OnProjectChanged();
+        Main.OnProjectChanged();
+        await RefreshAsync();
+    }
+
+    /// <summary>R-33: người dùng xem project.toml/lock rồi mới tin. Chỉ giao diện gọi được (agent không tin hộ).</summary>
+    [RelayCommand]
+    public async Task TrustAsync()
+    {
+        if (Path is not { } p) return;
+        await Main.Services.Db(conn => { new ProjectStore(conn).SetTrusted(p, true); return 0; });
         await RefreshAsync();
     }
 
     [RelayCommand]
-    private void GoMine() => _main.Lens = Lens.Mine;
+    private async Task UntrustAsync()
+    {
+        if (Path is not { } p) return;
+        await Main.Services.Db(conn => { new ProjectStore(conn).SetTrusted(p, false); return 0; });
+        await RefreshAsync();
+    }
+
+    [RelayCommand]
+    private Task OpenProjectFileAsync() =>
+        Path is { } p ? Main.Host.OpenAsync(File.Exists(ProjectFile.PathOf(p)) ? ProjectFile.PathOf(p) : System.IO.Path.Combine(p, ".toolbox")) : Task.CompletedTask;
+
+    /// <summary>"Cài đủ cho dự án này" (R-32, J4): cài và nối mọi mục còn thiếu cài tự động được, chạy nền ở dải hoạt động.</summary>
+    [RelayCommand]
+    public async Task InstallAllAsync()
+    {
+        if (Path is not { } p || !CanInstallAll) return;
+        Busy = true;
+        var services = Main.Services;
+        var job = Main.Activity.Run($"Cài đủ cho {Name}", async (job, ct) =>
+        {
+            var results = await services.DbAsync(conn =>
+                new ProjectSync(conn, services.Adapters, services.Env).InstallAllAsync(p, services.CheckAfterInstall, null, ct));
+            foreach (var r in results) job.Write((r.Ok ? "Xong " : "Chưa xong ") + $"{r.Need.Name}: {r.Message}");
+            job.Summary = $"{Name}: {results.Count(r => r.Ok)}/{results.Count} mục";
+            if (results.Any(r => !r.Ok)) job.Fail(job.Summary);
+        });
+        try { await job.Completion; }
+        finally { Busy = false; }
+        await Main.RefreshInstalledAsync();
+        await RefreshAsync();
+    }
+
+    [RelayCommand]
+    private void GoMine() => Main.Lens = Lens.Mine;
 
     [RelayCommand]
     private async Task CloseAsync()
     {
         Path = null;
-        _main.OnProjectChanged();
+        Main.OnProjectChanged();
         await RefreshAsync();
     }
 }

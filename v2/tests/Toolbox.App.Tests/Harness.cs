@@ -24,6 +24,9 @@ public sealed class Harness : IDisposable
     public ToolboxPaths Paths { get; }
     public Dictionary<string, IClientAdapter> Adapters { get; }
     public NullUiHost Host { get; } = new();
+
+    /// <summary>Biến môi trường giả của "máy" này (giá trị biến của server lấy từ biến cùng tên, R-50/R-32).</summary>
+    public Dictionary<string, string> Env { get; } = [];
     public MainViewModel Vm { get; }
     public MainWindow Window { get; }
 
@@ -58,7 +61,7 @@ public sealed class Harness : IDisposable
                     r.GetProperty("description").GetString(), json, t));
             }
         }
-        var services = new AppServices(Paths, Adapters, _ => null) { CheckAfterInstall = false };
+        var services = new AppServices(Paths, Adapters, k => Env.GetValueOrDefault(k)) { CheckAfterInstall = false };
         Vm = new MainViewModel(services, Host);
         Window = new MainWindow { DataContext = Vm, Width = 1100, Height = 720 };
         Vm.Host = Host; // test thay clipboard/chọn thư mục bằng bản giả

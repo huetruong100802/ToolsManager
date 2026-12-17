@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Toolbox.Core.Clients;
 using Toolbox.Core.Secrets;
+using Toolbox.Core.Projects;
 
 namespace Toolbox.Core.Install;
 
@@ -118,7 +119,11 @@ public sealed class Lifecycle(InstalledStore installed, Connections connections,
             else notes.Add($"Giữ {path}: không nằm trong thư mục gói Toolbox quản lý.");
         }
         if (project is not null) projects.Add(project);
-        foreach (var p in projects) ProjectLock.Remove(p, item.Kind, item.Name);
+        foreach (var p in projects)
+        {
+            ProjectLock.Remove(p, item.Kind, item.Name);
+            if (item.Kind == "mcp" && ProjectFile.Load(p) is { } file && file.RemoveMcp(item.Name)) file.Save(p);
+        }
         installed.Delete(installedId); // bí mật và kết nối xoá theo (ON DELETE CASCADE)
         return notes;
     }

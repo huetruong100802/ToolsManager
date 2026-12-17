@@ -110,7 +110,10 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Nút sửa J3 từ Của tôi: mở thẻ của mục ở Khám phá, ở chế độ nhập lại giá trị.</summary>
-    public async Task ReenterAsync(string name)
+    public Task ReenterAsync(string name) => OpenCardAsync(name, reenter: true);
+
+    /// <summary>Mở thẻ một mục ở Khám phá (từ Của tôi hoặc Dự án); <paramref name="projectScope"/> chọn sẵn phạm vi dự án đang mở.</summary>
+    public async Task OpenCardAsync(string name, bool reenter, bool projectScope = false)
     {
         Lens = Lens.Discover;
         Query = "";
@@ -125,7 +128,8 @@ public sealed partial class MainViewModel : ObservableObject
         }
         if (card is null) return;
         card.IsExpanded = true;
-        card.ReenterMode = true;
+        card.ReenterMode = reenter;
+        if (projectScope && Project.HasProject) card.ProjectScope = true;
         FocusCardRequested?.Invoke(card);
     }
 

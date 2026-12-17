@@ -128,6 +128,18 @@ public static partial class SkillInstaller
         return skills.ToDictionary(kv => kv.Key, kv => kv.Value?["computedHash"]?.GetValue<string>() ?? "");
     }
 
+    /// <summary>Một mục <c>skills-lock.json</c> đầy đủ (để "Cài đủ" khôi phục skill thiếu, T-401).</summary>
+    public sealed record LockEntry(string DirName, string Hash, string? Source, string? SourceType);
+
+    /// <summary>Đọc mọi mục của <c>skills-lock.json</c>; không có file thì rỗng.</summary>
+    public static IReadOnlyList<LockEntry> ReadLockEntries(string projectDir)
+    {
+        var path = Path.Combine(projectDir, LockFile);
+        if (!File.Exists(path)) return [];
+        return LoadLock(path)["skills"]!.AsObject().Select(kv => new LockEntry(kv.Key, (string?)kv.Value?["computedHash"] ?? "",
+            (string?)kv.Value?["source"], (string?)kv.Value?["sourceType"])).ToList();
+    }
+
     private static bool HasSkillMd(string dir) =>
         Directory.Exists(dir) && Directory.EnumerateFiles(dir).Any(f => Path.GetFileName(f).Equals("SKILL.md", StringComparison.OrdinalIgnoreCase));
 

@@ -116,7 +116,10 @@ public sealed class FlowTests
         Assert.Contains("\"mcp:ai.autorfp/mcp\"", File.ReadAllText(Path.Combine(project, ".toolbox", "lock.json")));
         h.Vm.Lens = Lens.Project;
         Harness.Wait(h.Vm.Project.RefreshAsync());
-        Assert.Contains(h.Vm.Project.Tools, t => t.StartsWith("ai.autorfp/mcp · ", StringComparison.Ordinal) && t.Contains("Cursor") && t.Contains("Codex"));
+        var need = Assert.Single(h.Vm.Project.Needs, n => n.Name == "ai.autorfp/mcp");
+        Assert.Equal("Đủ", need.StateText);
+        Assert.Contains("Cursor", h.Vm.Project.ClientsText);
+        Assert.Equal(["Web"], Toolbox.Core.Projects.ProjectFile.Load(project)!.Bundles); // áp bộ ghi tên bộ, không ghi từng mục
     }
 
     [AvaloniaFact]
@@ -222,5 +225,63 @@ public sealed class FlowTests
         Harness.Wait(card.RemoveCommand.ExecuteAsync(null));
         Assert.False(card.IsInstalled);
         Assert.DoesNotContain("autorfp", File.ReadAllText(h.CursorConfig));
+    }
+
+    /// <summary>
+    /// J4 (T-401) trên giao diện: máy A cài cho dự án (ghi project.toml + lock trong repo), máy B (thư mục dữ liệu khác) mở cùng repo:
+    /// thấy thiếu gì, phải tin dự án, có giá trị thì một nút "Cài đủ"; file của repo không đổi.
+    /// </summary>
+    [AvaloniaFact]
+    public void J4_may_thu_hai_mo_du_an_tin_roi_cai_du()
+    {
+        using var a = new Harness();
+        using var b = new Harness();
+        var project = Directory.CreateDirectory(Path.Combine(a.Dir, "repo")).FullName;
+
+        // Máy A: cài + nối cho dự án.
+        a.Init();
+        Harness.Wait(a.Vm.Project.OpenAsync(project));
+        var card = a.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp");
+        card.IsExpanded = true;
+        card.ProjectScope = true;
+        card.Inputs[0].Value = "api.eu.autorfp.ai";
+        Harness.Wait(card.PrimaryCommand.ExecuteAsync(null));
+        Harness.Until(() => card.IsInstalled && !card.Busy);
+        var toml = File.ReadAllText(Path.Combine(project, ".toolbox", "project.toml"));
+        var lockText = File.ReadAllText(Path.Combine(project, ".toolbox", "lock.json"));
+
+        // Máy B: mở dự án ở lăng kính Dự án.
+        b.Init();
+        Harness.Wait(b.Vm.Project.OpenAsync(project));
+        b.Vm.Lens = Lens.Project;
+        Harness.Wait(b.Vm.Project.RefreshAsync());
+        var need = Assert.Single(b.Vm.Project.Needs);
+        Assert.Equal("Cần nhập giá trị", need.StateText);
+        Assert.True(b.Vm.Project.ShowTrustBanner);
+        Assert.False(b.Vm.Project.CanInstallAll);
+
+        // "Mở thẻ để nhập": sang Khám phá, thẻ mở, phạm vi dự án chọn sẵn.
+        Harness.Wait(need.ActCommand.ExecuteAsync(null));
+        Assert.Equal(Lens.Discover, b.Vm.Lens);
+        var bCard = b.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp");
+        Assert.True(bCard.IsExpanded);
+        Assert.True(bCard.ProjectScope);
+
+        // Hoặc đặt biến môi trường cùng tên, rồi tin dự án và Cài đủ.
+        b.Env["api_host"] = "api.us.autorfp.ai";
+        b.Vm.Lens = Lens.Project;
+        Harness.Wait(b.Vm.Project.RefreshAsync());
+        Assert.Equal("Cần cài", b.Vm.Project.Needs.Single().StateText);
+        Assert.False(b.Vm.Project.CanInstallAll);
+        Harness.Wait(b.Vm.Project.TrustCommand.ExecuteAsync(null));
+        Assert.False(b.Vm.Project.ShowTrustBanner);
+        Assert.True(b.Vm.Project.CanInstallAll);
+        Harness.Wait(b.Vm.Project.InstallAllCommand.ExecuteAsync(null));
+        Harness.Until(() => b.Vm.Project.Needs.Count == 1 && b.Vm.Project.Needs[0].StateText == "Đủ");
+
+        Assert.Equal(JobState.Done, b.Vm.Activity.Jobs.Last().State);
+        Assert.Contains("https://api.us.autorfp.ai/mcp", File.ReadAllText(Path.Combine(project, ".cursor", "mcp.json")));
+        Assert.Equal(toml, File.ReadAllText(Path.Combine(project, ".toolbox", "project.toml")));
+        Assert.Equal(lockText, File.ReadAllText(Path.Combine(project, ".toolbox", "lock.json")));
     }
 }

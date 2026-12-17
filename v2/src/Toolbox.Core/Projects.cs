@@ -23,6 +23,30 @@ public sealed class ProjectStore(SqliteConnection conn)
         return (long)cmd.ExecuteScalar()!;
     }
 
+    /// <summary>
+    /// Dự án đã được người dùng tin chưa (R-33). Tin theo đường dẫn thư mục, như "Workspace Trust" của VS Code: Toolbox không chạy
+    /// task, không cài từ <c>project.toml</c>/lock của dự án chưa tin. Agent không tin hộ được (chỉ giao diện gọi <see cref="SetTrusted"/>).
+    /// </summary>
+    public bool IsTrusted(string dir)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT trusted FROM project WHERE path = $p;";
+        cmd.Parameters.AddWithValue("$p", System.IO.Path.GetFullPath(dir));
+        return cmd.ExecuteScalar() is long v && v == 1;
+    }
+
+    public void SetTrusted(string dir, bool trusted)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO project (path, trusted) VALUES ($p, $t)
+            ON CONFLICT (path) DO UPDATE SET trusted = $t;
+            """;
+        cmd.Parameters.AddWithValue("$p", System.IO.Path.GetFullPath(dir));
+        cmd.Parameters.AddWithValue("$t", trusted ? 1 : 0);
+        cmd.ExecuteNonQuery();
+    }
+
     /// <summary>Dự án mở gần nhất trước (dự án chỉ có kết nối, chưa mở lần nào, xếp sau).</summary>
     public IReadOnlyList<ProjectRow> Recent(int limit = 10)
     {

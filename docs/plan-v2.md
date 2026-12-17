@@ -432,7 +432,8 @@ Ký hiệu: **Lấy từ** xem §8. Mỗi giai đoạn kết thúc bằng một 
 | T-306 | Xong (chỉ test tự động) | Ảnh `cai-dat-*` | Thêm nguồn catalog/skill/marketplace gọi lại Core P1 đã có test |
 | Kiểm P3 | Xong | `verify.ps1` đạt trên Linux và CI Windows run 50000216904 (commit 6d04f41): 149 + 24 test, publish 56,6 MB, mở cửa sổ 204 ms, **RAM rảnh 106 MB với catalog thật 95 832 mục**; ảnh Windows trong artifact CI | Publish Windows còn cách ngưỡng 60 MB 3,4 MB: theo dõi ở P4 |
 | Cổng P3 | Đạt một phần | J1–J3 bằng test headless lái giao diện thật; ngưỡng D7 đạt trên CI Windows | Còn: J1–J3 bấm tay trên máy người dùng |
-| T-401 … T-406 | Chưa làm | | |
+| T-401 | Xong (chỉ test tự động) | Test `ProjectTests` (9: đọc/sửa `project.toml` giữ chú thích, J4 trên hai thư mục dữ liệu với server remote và npm thật, chỉ nối, bộ không có trên máy, không có trong catalog, khôi phục skill, tin dự án); `FlowTests.J4_may_thu_hai_mo_du_an_tin_roi_cai_du` (hai cửa sổ, hai thư mục dữ liệu); ảnh `docs/evidence/v2-p4/du-an-moi-*.png` | **Chưa bấm tay J4 trên máy thứ hai.** Lệch §11 P4 |
+| T-402 … T-406 | Chưa làm | | |
 | T-501 … T-504 | Chưa làm | | |
 | T-601 … T-604 | Chưa làm | | |
 
@@ -525,6 +526,14 @@ Ngưỡng ADR-014 D7: ≤ 60 MB, ≤ 1000 ms, ≤ 150 MB. Runner CI là máy ả
 - **Migration `003_catalog_updated_idx.sql`**: chỉ mục `updated_at` cho danh sách "Mới cập nhật" (tránh quét + sắp xếp 95k dòng mỗi lần mở). Không đổi RAM đo được.
 - **Biểu tượng ⚙ ▾ ✓ ✗ ● thay bằng Path tự vẽ hoặc chữ** ("Xong ·", "Lỗi ·"): Inter không có các ký tự đó nên Skia nạp font dự phòng của hệ thống, mỗi máy một kiểu.
 - **RAM rảnh và cách đo.** Sau P3, `verify.ps1` trên container Linux đo 190–204 MB (P0: 134 MB, P2: 135 MB), vượt 150 MB. Phân tích `/proc/<pid>/smaps` khi app rảnh với catalog 95k mục: ~61 MB vùng nhớ ẩn danh (heap .NET + bề mặt Skia), **46 MB `libLLVM` + 9 MB `libgallium`** (Mesa llvmpipe: Xvfb render bằng phần mềm, máy thật dùng GPU), 29 MB exe, 11 MB font CJK dự phòng (do ký tự trong mô tả catalog). Đã thử: làm chi tiết thẻ lười (chỉ dựng khi mở) và ảo hoá danh sách Khám phá (232 → 191 MB); chỉ mục SQLite, các biến GC (`gcConcurrent`, `GCConserveMemory`, `GCgen0size`) không đổi gì. Quyết định: (1) `verify.ps1` đo trên thư mục dữ liệu riêng `artifacts/<rid>/gui-data` có catalog đầy đủ đồng bộ bằng CLI trước khi đo (trước đây đo trên thư mục mặc định của máy chạy, nên phụ thuộc máy, và catalog trống thì đo lúc đang đồng bộ); (2) ngưỡng 150 MB chỉ áp trên Windows, đúng tiêu chí T-002 ("RAM rảnh trên Windows"); trên Linux số ghi "tham khảo". Kết quả CI Windows (run 50000216904): 106 MB với catalog đầy đủ, đạt; publish 56,6 MB, mở 204 ms.
+
+### 2026-12-17, P4
+
+- **Tin dự án chặn cả "Cài đủ"**, không chỉ chạy task (R-33 chỉ nói task): cài MCP server từ file của repo là chạy lệnh trên máy (`npx`, `uvx`, `docker`), nên dự án chưa tin thì chỉ liệt kê. Tin theo đường dẫn thư mục (khái niệm Workspace Trust của VS Code, research §8).
+- **Giá trị không bí mật cũng không nằm trong repo.** §4.4 chỉ cho `env` là tên biến; nên ở máy thứ hai, biến bắt buộc (kể cả `api_host` không bí mật) phải có ở biến môi trường cùng tên hoặc nhập ở thẻ ("Cần nhập giá trị", nút "Mở thẻ để nhập"). Không thêm chỗ lưu giá trị trong repo vì không có trong spec; ghi vào §10 nếu người dùng muốn.
+- **Phiên bản**: catalog chỉ giữ bản mới nhất của mỗi server, nên "Cài đủ" cài bản catalog và ghi rõ khi khác bản trong lock ("Dự án ghi bản X, catalog có Y"). Chưa ghim đúng bản cũ.
+- **"Cài đủ" không ghi lại file của repo** (`project.toml`, `lock.json`): máy thứ hai không tạo diff. Chỉ máy cài/áp bộ/gỡ mới ghi. Áp bộ cho dự án ghi tên bộ vào `bundles` (không ghi từng `[[mcp]]`); máy không có bộ đó vẫn cài được nhờ lock.
+- **Skill của dự án** lấy từ `skills-lock.json` (định dạng của `npx skills`), vì thư mục skill dự án thường đã commit cùng repo. Thiếu thì khôi phục từ nguồn `github`/`local`; bị sửa tay thì báo, không ghi đè. `[[skill]]` của `project.toml` chưa có trong `skills-lock.json` thì gợi ý lệnh `npx skills add … --skill …` (research §8), Toolbox chưa cài skill từ GUI (§11 P3).
 
 ## 12. Rủi ro
 

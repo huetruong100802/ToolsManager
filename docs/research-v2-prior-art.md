@@ -96,3 +96,8 @@ Nguồn chép cho P2, mỗi dòng có repo và commit đã đọc. "Chạy thậ
   - **Sáng/tối theo hệ điều hành**, mỗi chế độ đạt WCAG AA (họ có test tương phản token); bố cục thiết kế cho 1100×700 và có bố cục gọn cho cửa sổ nhỏ.
   - **Thay đổi hệ thống phải xác nhận trước và hoàn tác được** (quarantine khi gỡ): khớp R-18 và sao lưu R-20 của Toolbox.
 - Font họ dùng (Unbounded, Onest) là SIL OFL, ngoài danh sách giấy phép D12; nếu muốn dùng phải ghi lệch ở §11 khi làm P3.
+
+## 8. Kết quả P4 (2026-12-17)
+
+- **Khôi phục skill dự án**: `npx skills@1.11.0 --help` (chạy thật) có `install` — "Restore skills from skills-lock.json (alias: i)", tuỳ chọn `--dry-run`, `--frozen-lockfile`; và `add <package> --skill <tên>` để thêm một skill. "Cài đủ" của Toolbox (T-401) gợi ý đúng hai lệnh này khi không tự khôi phục được. Toolbox tự khôi phục nguồn `github` theo quy ước lock của `skills` (`source` = `owner/repo`, `sourceType` = `github`, README mục `skills-lock.json`) bằng `git clone --depth 1 https://github.com/<owner>/<repo>.git`.
+- **Tin dự án** (R-33): lấy khái niệm "Workspace Trust" của VS Code (tin theo thư mục, chưa tin thì không chạy gì của dự án); không chép mã.

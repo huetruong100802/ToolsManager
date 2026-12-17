@@ -47,12 +47,13 @@ public sealed partial class PaletteViewModel : ObservableObject
 
     public bool HasItems => Items.Count > 0;
 
-    /// <summary>Các lệnh <c>&gt;</c>. Chỉ lệnh đã có chức năng thật; "Cài đủ", "Chạy task…", "Nhập dữ liệu v1" thêm ở P4/P6.</summary>
+    /// <summary>Các lệnh <c>&gt;</c>. Chỉ lệnh đã có chức năng thật; "Chạy task…", "Nhập dữ liệu v1" thêm ở T-405/P6.</summary>
     internal IReadOnlyList<(string Text, string Hint, Func<Task> Run)> Commands() =>
     [
         ("Đồng bộ catalog", "Tải mục mới từ registry MCP chính thức", () => _main.Discover.SyncAsync()),
         ("Kiểm tất cả", "Chạy thử mọi MCP server đã cài", () => { _main.Lens = Lens.Mine; return _main.Mine.CheckAllAsync(); }),
         ("Mở thư mục dự án…", "Chọn dự án để nối công cụ theo dự án", () => _main.Project.PickAsync()),
+        ("Cài đủ cho dự án này", "Cài và nối mọi công cụ dự án khai mà máy này còn thiếu", () => { _main.Lens = Lens.Project; return _main.Project.InstallAllAsync(); }),
         ("Tạo bộ mới", "Gom công cụ thành bộ để áp cho dự án/client khác", () => { _main.Lens = Lens.Mine; _main.Mine.CreatingBundle = true; return Task.CompletedTask; }),
         ("Mở nhật ký hoạt động", "Ctrl+J", () => { _main.Activity.TogglePanelCommand.Execute(null); return Task.CompletedTask; }),
         ("Mở cài đặt", "Nguồn catalog, client, runtime, thư mục dữ liệu", () => { _main.Lens = Lens.Settings; return Task.CompletedTask; }),
