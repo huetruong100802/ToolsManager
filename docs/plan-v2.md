@@ -446,6 +446,10 @@ Ngưỡng ADR-014 D7: ≤ 60 MB, ≤ 1000 ms, ≤ 150 MB. Runner CI là máy ả
 7. **Marketplace nạp được từ thư mục, file, URL `.json`, hoặc repo git** (clone nông). Claude Code còn nhận viết tắt `owner/repo`; chưa làm.
 8. **Test thật (mạng) tách riêng**, bật bằng `TOOLBOX_LIVE_REGISTRY=1`, ghi số vào file `TOOLBOX_LIVE_OUT`. CI không chạy để không phụ thuộc mạng bên ngoài; fixture lấy từ trả lời thật.
 
+### 2026-12-17, P2 (đang làm)
+
+- **Người dùng yêu cầu** giao diện tham khảo StellarHub "nếu làm tốt hơn thì tốt". Ghi nguyên tắc ở research §7. Repo là GPLv3 nên chỉ lấy nguyên tắc thiết kế, không chép mã/tài sản. Áp dụng khi bắt đầu P3: cập nhật §5 trước khi làm T-301 (dock dưới thay thanh lăng kính nếu hợp; token màu/chữ/bo góc; component trạng thái rỗng; làn toast; chế độ sáng/tối đạt AA).
+
 ## 12. Rủi ro
 
 | Rủi ro | Dấu hiệu | Xử lý |

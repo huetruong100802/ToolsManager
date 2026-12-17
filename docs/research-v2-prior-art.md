@@ -62,3 +62,20 @@ v1 đã có adapter cho Claude Code và Codex (`src/Toolbox/Core/AgentClients/`)
   - Mục plugin: `description`, `version`, `category`, `tags`, `strict`, `displayName`, `author`, `homepage`, `skills`, `commands`, `agents`, `hooks`, `mcpServers`, `lspServers`…
   - Loại nguồn plugin: đường dẫn `./…` (hoặc tên trần dưới `pluginRoot`), `github` (`repo`, `ref`, `sha`), `url` (`url`, `ref`, `sha`), `git-subdir` (`url`, `path`, `ref`, `sha`), `npm` (`package`, `version`, `registry`), `archive` (`url` https, `sha256`), `command` (`command`, `timeout`, `mode`). `sha` là commit đầy đủ 40 ký tự thường.
   - File thật `anthropics/claude-plugins-official` (commit `03ee161`): 316 plugin; nguồn `url` 161, `git-subdir` 99, đường dẫn 55, `command` 1.
+
+## 7. Tham khảo giao diện: StellarHub (người dùng yêu cầu, 2026-12-17)
+
+- Repo: `estebanarosemena/StellarHub` (commit `539ff2e`), app điều khiển PC (Python + pywebview), **GPLv3**.
+- Theo ADR-014 D12 (chỉ MIT/Apache/BSD), **không chép mã, CSS, ảnh, logo hay bộ màu thương hiệu** (coral `#FF7A66` + ice `#9ED6FF`, mark hành tinh, bầu trời sao là cam kết thương hiệu của họ trong `PRODUCT.md`). Chỉ học **nguyên tắc** trong `DESIGN.md`/`PRODUCT.md` rồi tự làm bằng Avalonia.
+- Nguyên tắc đáng lấy (đối chiếu với §5 của plan ở P3):
+  - **Dock dưới** thay sidebar; mỗi "module" một header giống nhau (tiêu đề + một dòng mô tả trái, hành động phải), thanh tab ngay dưới.
+  - **Một công thức kính** cho mọi khung (panel, sheet, palette, toast): nền tối có ánh sáng nhẹ từ trên, viền 1 px, viền sáng trên cùng, bóng lệch xuống; không glow màu, không blur nền diện rộng.
+  - **Màu nhấn dùng cho đúng một thứ mỗi màn**: hành động chính hoặc mục cần người dùng. Màu trạng thái (ok/warn/bad) chỉ khi mang nghĩa. Ba bậc chữ (nội dung, phụ ~7:1, metadata ≥ 4,5:1).
+  - **Chữ**: một mặt chữ hiển thị chỉ từ 15 px trở lên, mặt chữ thân cho phần còn lại; thang cỡ cố định (11,5/12,5/13,5/15/17/21/28); số liệu dùng chữ số đều; sentence case, không chữ IN HOA, không emoji trong UI.
+  - **Bo góc và khoảng cách theo token** (5/9/14/22/pill; 4/8/14/18/26); có preset mật độ và góc.
+  - **Trạng thái rỗng là một component** (hình nhỏ + tiêu đề một dòng + giải thích ngắn + một nút), không bao giờ là câu trơ trọi.
+  - **Toast có làn riêng** (góc dưới phải), không đè nội dung.
+  - **Chuyển động**: ease-out cho xuất hiện, 83–250 ms cho control, ≤ 500 ms cho lớp; không nảy; có mức "tối thiểu" tắt vòng lặp; chế độ nhẹ cho GPU yếu/pin.
+  - **Sáng/tối theo hệ điều hành**, mỗi chế độ đạt WCAG AA (họ có test tương phản token); bố cục thiết kế cho 1100×700 và có bố cục gọn cho cửa sổ nhỏ.
+  - **Thay đổi hệ thống phải xác nhận trước và hoàn tác được** (quarantine khi gỡ): khớp R-18 và sao lưu R-20 của Toolbox.
+- Font họ dùng (Unbounded, Onest) là SIL OFL, ngoài danh sách giấy phép D12; nếu muốn dùng phải ghi lệch ở §11 khi làm P3.

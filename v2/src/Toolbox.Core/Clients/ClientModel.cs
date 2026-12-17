@@ -73,3 +73,21 @@ public static class SpecFingerprint
         w.WriteEndObject();
     }
 }
+
+/// <summary>
+/// Tên server ghi vào client, suy từ tên registry (<c>io.github.user/weather</c> → <c>weather</c>). Theo quy tắc chặt nhất đã kiểm:
+/// Claude Code chỉ nhận chữ, số, <c>-</c>, <c>_</c> (research §6). Ký tự khác thành <c>-</c>; rỗng thì dùng <c>server</c>.
+/// </summary>
+public static partial class ClientNames
+{
+    public static string FromRegistry(string registryName)
+    {
+        var last = registryName.TrimEnd('/');
+        last = last[(last.LastIndexOf('/') + 1)..];
+        var name = Invalid().Replace(last, "-").Trim('-');
+        return name.Length == 0 ? "server" : name;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("[^A-Za-z0-9_-]+")]
+    private static partial System.Text.RegularExpressions.Regex Invalid();
+}
