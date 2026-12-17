@@ -1,0 +1,24 @@
+name: v2-ci-mau
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    tags: ["*"]
+    branches: ["claude/multi-stack-workflow-layer-37t6hc"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          working_directory: "v2/tests/stacks/go"
+      - run: mise run ci
+        working-directory: "v2/tests/stacks/go"

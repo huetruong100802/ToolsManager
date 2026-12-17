@@ -293,7 +293,10 @@ public sealed class FlowTests
         h.Init();
         var repo = Directory.CreateDirectory(Path.Combine(h.Dir, "svc")).FullName;
         File.WriteAllText(Path.Combine(repo, "go.mod"), "module example.com/svc\n\ngo 1.24\n");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        File.WriteAllText(Path.Combine(repo, ".git", "HEAD"), "ref: refs/heads/main\n");
         Harness.Wait(h.Vm.Project.OpenAsync(repo));
+        Assert.False(h.Vm.Project.CanCreateCi); // chưa có mise.toml
         var chip = Assert.Single(h.Vm.Project.Stacks);
         Assert.Equal("Go", chip.Text);
         Assert.True(h.Vm.Project.CanCreateMise);
@@ -304,6 +307,14 @@ public sealed class FlowTests
         Assert.Contains(mise, h.Host.Opened);
         Assert.True(h.Vm.Project.HasMise);
         Assert.False(h.Vm.Project.CanCreateMise);
+
+        // T-406: mise.toml mẫu có task ci → tạo workflow GitHub Actions, mở cho xem, không ghi đè lần hai.
+        Assert.True(h.Vm.Project.CanCreateCi);
+        Harness.Wait(h.Vm.Project.CreateCiCommand.ExecuteAsync(null));
+        var ci = Path.Combine(repo, ".github", "workflows", "ci.yml");
+        Assert.Equal(Toolbox.Core.Flow.CiWorkflow.Render("main"), File.ReadAllText(ci));
+        Assert.Contains(ci, h.Host.Opened);
+        Assert.False(h.Vm.Project.CanCreateCi);
 
         chip.FindCommand.Execute(null);
         Assert.Equal(Lens.Discover, h.Vm.Lens);

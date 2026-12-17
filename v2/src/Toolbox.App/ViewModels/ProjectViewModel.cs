@@ -142,6 +142,10 @@ public sealed partial class ProjectViewModel : ObservableObject
 
     public bool CanCreateMise => HasStacks && !HasMise;
 
+    /// <summary>T-406: có mise.toml, nằm trong repo git và chưa có .github/workflows/ci.yml.</summary>
+    [ObservableProperty]
+    private bool _canCreateCi;
+
     [ObservableProperty]
     private string _workflowText = "";
 
@@ -192,6 +196,7 @@ public sealed partial class ProjectViewModel : ObservableObject
         {
             foreach (var d in scan.Detections) Stacks.Add(new StackChip(this, d, StackTemplates.For(path, d).SuggestQuery));
             HasMise = File.Exists(System.IO.Path.Combine(path, StackTemplates.FileName));
+            CanCreateCi = HasMise && Toolbox.Core.Flow.CiWorkflow.PathFor(path) is { } ci && !File.Exists(ci);
             WorkflowText = HasMise ? "Dự án đã có mise.toml: chạy được bằng mise run build | test | ci ở máy và ở CI."
                 : scan.Detections.Count > 0 ? "Chưa có mise.toml. Toolbox sinh mẫu tasks build, test, smoke, ci theo stack; bạn xem và sửa trước khi commit."
                 : "Không nhận ra stack nào (.NET, Angular, Spring Boot, Android, Go, Rust)" + (scan.Truncated ? " trong thời gian quét; repo quá lớn." : ".");
@@ -279,6 +284,25 @@ public sealed partial class ProjectViewModel : ObservableObject
         await job.Completion;
         await RefreshAsync();
         if (HasMise) await Main.Host.OpenAsync(System.IO.Path.Combine(p, StackTemplates.FileName));
+    }
+
+    /// <summary>T-406: ghi .github/workflows/ci.yml gọi mise run ci (không ghi đè), rồi mở file cho người dùng xem.</summary>
+    [RelayCommand]
+    public async Task CreateCiAsync()
+    {
+        if (Path is not { } p || !CanCreateCi) return;
+        string? written = null;
+        var job = Main.Activity.Run("Tạo CI GitHub Actions", (job, _) =>
+        {
+            var r = Toolbox.Core.Flow.CiWorkflow.WriteIfMissing(p);
+            if (!r.Written) { job.Fail(r.Message); return Task.CompletedTask; }
+            written = r.Path;
+            job.Summary = r.Message;
+            return Task.CompletedTask;
+        });
+        await job.Completion;
+        await RefreshAsync();
+        if (written is not null) await Main.Host.OpenAsync(written);
     }
 
     [RelayCommand]

@@ -120,6 +120,8 @@ public sealed class ScreenshotTests
             File.WriteAllText(Path.Combine(svc, "mise.toml"), FlowTests.RunSample);
             Directory.CreateDirectory(Path.Combine(svc, ".toolbox"));
             File.WriteAllText(Path.Combine(svc, ".toolbox", "flow.toml"), FlowTests.RunFlow);
+            Directory.CreateDirectory(Path.Combine(svc, ".git")); // repo git chưa có CI: hiện nút "Tạo CI GitHub Actions" (T-406)
+            File.WriteAllText(Path.Combine(svc, ".git", "HEAD"), "ref: refs/heads/main\n");
             var started = new System.Collections.Concurrent.ConcurrentDictionary<string, FlowTests.FakeProcess>();
             h.Vm.Services.Launcher = FlowTests.FakeLauncher(started);
             Harness.Wait(h.Vm.Project.OpenAsync(svc));

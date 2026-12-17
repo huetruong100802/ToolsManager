@@ -91,6 +91,8 @@
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
             <Button x:Name="CreateMiseButton" Classes="ghost" Content="Tạo mise.toml" Command="{Binding CreateMiseCommand}"
                     IsVisible="{Binding CanCreateMise}" />
+            <Button x:Name="CreateCiButton" Classes="ghost" Content="Tạo CI GitHub Actions" Command="{Binding CreateCiCommand}"
+                    IsVisible="{Binding CanCreateCi}" ToolTip.Tip="Ghi .github/workflows/ci.yml chạy mise run ci (mẫu của mise), không ghi đè file có sẵn" />
             <Button x:Name="OpenWorkflowButton" Classes="ghost" Content="Mở sơ đồ workflow" Command="{Binding OpenWorkflowCommand}"
                     IsVisible="{Binding HasMise}" />
           </StackPanel>
