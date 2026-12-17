@@ -388,7 +388,7 @@ Ký hiệu: **Lấy từ** xem §8. Mỗi giai đoạn kết thúc bằng một 
 | T-104 | Xong | Test `CustomCatalogTests` (7) | |
 | T-105 | Xong | Test `SkillSourceTests` (11) với repo git cục bộ; repo thật `anthropics/skills` 20 skill và `vercel-labs/agent-skills` 9 skill, **khớp đúng** `npx skills add <repo> --list` | Quy tắc chép từ mã nguồn `vercel-labs/skills`; lệch §11 P1 mục 3, 6 |
 | T-106 | Xong | Test `MarketplaceTests` (10) với file thật đã cắt và file mẫu theo tài liệu; nạp thật `anthropics/claude-plugins-official`: 316/316 plugin | Chỉ đọc để hiển thị, đúng R-05 |
-| Kiểm P1 dưới AOT | Xong | `verify.ps1` dòng "T-101…T-106 catalog (AOT)" (Linux); CI Windows: xem commit P1 | Lệnh `catalog` của `AotProbe` |
+| Kiểm P1 dưới AOT | Xong | `verify.ps1` dòng "T-101…T-106 catalog (AOT)" đạt trên Linux và CI windows-latest run 49972416134 (58 test, 4 bỏ qua là test mạng) | Lệnh `catalog` của `AotProbe` |
 | T-201 … T-215 | Chưa làm | | |
 | T-301 … T-306 | Chưa làm | | |
 | T-401 … T-406 | Chưa làm | | |
