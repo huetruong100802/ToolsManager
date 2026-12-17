@@ -1,16 +1,17 @@
 using System.Text.Json;
 using Toolbox.Cli.Mcp;
+using Toolbox.Core;
 using Toolbox.Core.Health;
 
 namespace Toolbox.Cli;
 
 /// <summary>
 /// Điểm vào dòng lệnh. <c>Toolbox.exe</c> không tham số mở GUI; có tham số thì vào đây (plan §4.1, "một exe").
-/// Bộ lệnh đầy đủ của R-50 làm ở T-215/T-503; hiện có <c>mcp</c> (T-003) và <c>check</c> (T-004).
+/// R-50: <c>mcp</c> (T-003), <c>check</c> (T-004, T-211), <c>search/show/add/remove/connect/status</c> (T-215); <c>run/logs/project</c> ở T-503.
 /// </summary>
 public static class CliEntry
 {
-    public static readonly string[] Commands = ["mcp", "check", "version", "help"];
+    public static readonly string[] Commands = ["mcp", "search", "show", "add", "remove", "connect", "check", "status", "version", "help"];
 
     public static bool IsCommand(string[] args) =>
         args.Length > 0 && (Commands.Contains(args[0]) || args[0] is "--help" or "-h" or "--version");
@@ -21,22 +22,59 @@ public static class CliEntry
         {
             case "mcp":
                 return await McpHost.RunAsync(args[1..]);
-            case "check":
+            case "check" when args.Contains("--"):
                 return await CheckAsync(args[1..], stdout, stderr);
+            case "search" or "show" or "add" or "remove" or "connect" or "check" or "status":
+                var a = new Args(args[1..]);
+                var cmd = new Commands(stdout, stderr, ToolboxPaths.Default(), prompt: Console.IsInputRedirected ? null : ReadSecret);
+                return args[0] switch
+                {
+                    "search" => await cmd.SearchAsync(a),
+                    "show" => await cmd.ShowAsync(a),
+                    "add" => await cmd.AddAsync(a),
+                    "remove" => await cmd.RemoveAsync(a),
+                    "connect" => await cmd.ConnectAsync(a),
+                    "check" when a.Positional.Count == 1 => await cmd.CheckInstalledAsync(a),
+                    "check" => await CheckAsync([], stdout, stderr),
+                    _ => await cmd.StatusAsync(a),
+                };
             case "version" or "--version":
                 await stdout.WriteLineAsync(ThisAssembly.Version);
                 return 0;
             default:
                 await stdout.WriteLineAsync("""
-                    Toolbox v2 (đang dựng, P0)
-                      toolbox                     mở giao diện
-                      toolbox mcp                 chạy MCP server qua stdio
-                      toolbox check [--json] -- <lệnh> [tham số…]
-                                                  khởi động một MCP server stdio, gọi tools/list và báo kết quả
+                    Toolbox v2 (đang dựng)
+                      toolbox                         mở giao diện
+                      toolbox search <từ> [--kind mcp|skill|plugin] [--sync]
+                      toolbox show <tên>              các cách cài, lệnh, biến cần nhập, runtime
+                      toolbox add <tên> [--client a,b] [--project <thư mục>] [--set K=V]… [--no-check]
+                                                      cài, ghi vào client, kiểm; bí mật lấy từ biến môi trường cùng tên
+                      toolbox connect <tên> --client a,b [--project <thư mục>]
+                      toolbox remove <tên>            gỡ khỏi client rồi xoá file Toolbox quản lý
+                      toolbox check <tên> | check -- <lệnh> [tham số…]
+                      toolbox status                  đã cài, lệch/mất, client, runtime
+                      toolbox mcp                     chạy MCP server qua stdio
                       toolbox version
+                    Mọi lệnh nhận --json. Client: claude-code, codex, cursor, vscode, claude-desktop.
                     """);
                 return 0;
         }
+    }
+
+    /// <summary>Hỏi bí mật không hiện chữ (chỉ khi có terminal).</summary>
+    private static string? ReadSecret(string label)
+    {
+        Console.Error.Write(label + ": ");
+        var sb = new System.Text.StringBuilder();
+        while (true)
+        {
+            var k = Console.ReadKey(intercept: true);
+            if (k.Key == ConsoleKey.Enter) break;
+            if (k.Key == ConsoleKey.Backspace) { if (sb.Length > 0) sb.Length--; continue; }
+            if (!char.IsControl(k.KeyChar)) sb.Append(k.KeyChar);
+        }
+        Console.Error.WriteLine();
+        return sb.ToString();
     }
 
     private static async Task<int> CheckAsync(string[] args, TextWriter stdout, TextWriter stderr)

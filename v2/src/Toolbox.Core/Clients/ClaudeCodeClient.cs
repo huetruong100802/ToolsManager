@@ -82,7 +82,13 @@ public sealed partial class ClaudeCodeClient(string? configPath = null, Func<str
         var cli = Cli() ?? throw new ClientUnavailableException("Không tìm thấy lệnh claude (Claude Code CLI). Cài Claude Code rồi thử lại.",
             ManualStep(scope, spec.Name));
         if (Read(scope).Any(e => e.Name == spec.Name)) await RemoveWith(cli, scope, spec.Name, ct);
-        await Run(cli, ["mcp", "add-json", "--scope", ScopeArg(scope), spec.Name, "-"], json, Cwd(scope), ct);
+        try { await Run(cli, ["mcp", "add-json", "--scope", ScopeArg(scope), spec.Name, "-"], json, Cwd(scope), ct); }
+        catch (InvalidOperationException e) when (e.Message.Contains("inside a Claude Code session", StringComparison.OrdinalIgnoreCase))
+        {
+            // Claude Code không cho đọc JSON từ stdin trong một phiên của nó (lời nhắc quyền sẽ không hiện server). Toolbox không lách.
+            throw new ClientUnavailableException("Claude Code từ chối ghi khi Toolbox được chạy bên trong một phiên Claude Code.",
+                "Chạy lại lệnh toolbox (hoặc bấm Nối trong giao diện) từ terminal thường, ngoài phiên Claude Code.");
+        }
         return null;
     }
 

@@ -1,4 +1,9 @@
+using System.Text;
+using System.Text.Json;
 using Toolbox.Core.Catalog;
+using Toolbox.Core.Clients;
+using Toolbox.Core.Install;
+using Toolbox.Core.Secrets;
 using Toolbox.Core.Data;
 using Toolbox.Core.Flow;
 
@@ -8,6 +13,8 @@ using Toolbox.Core.Flow;
 //   toml <mise.toml> <task> <lệnh>       đặt run của task và in file kết quả
 //   catalog <file.db> <thư mục fixtures> P1 dưới AOT: migrate, đọc trang registry + marketplace, tìm skill, tìm FTS;
 //                                        in "catalog ok <số mcp> <số plugin> <số skill>"
+//   install <thư mục fixtures>           P2 dưới AOT: dựng lệnh từ server.json, MCPB, ghi/đọc Codex + JSON client, lệch,
+//                                        hash skill khớp npx skills, lock; Windows thêm DPAPI. In "install ok"
 if (args.Length == 0) { Console.Error.WriteLine("thiếu lệnh"); return 2; }
 
 switch (args[0])
@@ -70,6 +77,69 @@ switch (args[0])
             && skills.Count == 1 && skills[0].Meta.Description == "Đọc PDF";
         Console.WriteLine($"catalog {(ok ? "ok" : "sai")} {mcp.Count} {plugins.Count} {skills.Count}");
         return ok ? 0 : 1;
+    }
+    case "install":
+    {
+        var fx = args[1];
+        var tmp = Directory.CreateTempSubdirectory("tbx-probe-p2-").FullName;
+        var fails = new List<string>();
+        void Expect(bool ok, string what) { if (!ok) fails.Add(what); }
+
+        using (var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(fx, "serverjson", "npm-secret-env.json"))))
+        {
+            var r = RunSpecBuilder.Build(doc.RootElement, RunSpecBuilder.Options(doc.RootElement)[0], ClientNames.FromRegistry("io.github.brave/brave-search-mcp-server"));
+            var (spec, _) = RunSpecBuilder.Resolve(r, new Dictionary<string, string> { ["BRAVE_API_KEY"] = "k" });
+            Expect(spec?.Command == "npx" && spec.Env["BRAVE_API_KEY"] == "k", "RunSpecBuilder");
+
+            var meta = McpInstallMeta.From(r, "@brave/brave-search-mcp-server", new Dictionary<string, string> { ["BRAVE_API_KEY"] = "k" });
+            Expect(McpInstallMeta.FromJson(meta.ToJson()).Template.Args.SequenceEqual(r.Spec.Args), "McpInstallMeta JSON");
+
+            var codex = new CodexClient(Path.Combine(tmp, "bk"), () => Path.Combine(tmp, "codex", "config.toml"), () => null);
+            var cursor = JsonFileClient.Cursor(Path.Combine(tmp, "bk"));
+            var cursorTmp = new JsonFileClient("cursor", "Cursor", () => Path.Combine(tmp, "cursor.json"), ".cursor/mcp.json", "mcpServers",
+                JsonDialect.Cursor, [SpecType.Stdio, SpecType.Http, SpecType.Sse], () => true, Path.Combine(tmp, "bk"));
+            using var conn = Schema.OpenAndMigrate(Path.Combine(tmp, "p2.db"));
+            var id = new InstalledStore(conn).Add("mcp", "io.github.brave/brave-search-mcp-server", r.Version, null, null, meta.ToJson());
+            var conns = new Connections(conn);
+            conns.ConnectAsync(id, codex, ClientScope.User, spec!).GetAwaiter().GetResult();
+            conns.ConnectAsync(id, cursorTmp, ClientScope.User, spec!).GetAwaiter().GetResult();
+            var adapters = new Dictionary<string, IClientAdapter> { ["codex"] = codex, ["cursor"] = cursorTmp };
+            Expect(Connections.Check(conns.List(), adapters).All(d => d.State == DriftState.Khop), "ghi Codex/Cursor + khớp");
+            Expect(cursor.Id == "cursor", "factory");
+
+            if (SecretStore.IsSupported)
+            {
+                var secrets = new SecretStore(conn);
+                secrets.Set(id, "BRAVE_API_KEY", "bí-mật");
+                Expect(secrets.Reveal(id, "BRAVE_API_KEY") == "bí-mật", "DPAPI");
+            }
+        }
+
+        using (var m = JsonDocument.Parse(File.ReadAllText(Path.Combine(fx, "mcpb", "file-system-node.manifest.json"))))
+        {
+            var cfg = new Dictionary<string, IReadOnlyList<string>> { ["allowed_directories"] = [tmp] };
+            Expect(McpbInstaller.BuildSpec(m.RootElement, "fs", Path.Combine(tmp, "ext"), cfg)?.Command == "node", "MCPB");
+        }
+
+        var skill = Path.Combine(tmp, "src", "demo-skill");
+        Directory.CreateDirectory(Path.Combine(skill, "scripts"));
+        File.WriteAllBytes(Path.Combine(skill, "SKILL.md"), Encoding.UTF8.GetBytes("---\nname: demo-skill\ndescription: Kỹ năng thử để so hash.\n---\n\n# Demo\r\nDòng CRLF\r\n"));
+        File.WriteAllBytes(Path.Combine(skill, "scripts", "run.py"), "print(\"hi\")\n"u8.ToArray());
+        File.WriteAllBytes(Path.Combine(skill, "metadata.json"), "{\"x\":1}"u8.ToArray());
+        File.WriteAllBytes(Path.Combine(skill, "scripts", "data.bin"), "bin\0\r\nx"u8.ToArray());
+        File.WriteAllBytes(Path.Combine(skill, "scripts", "tệp.txt"), Encoding.UTF8.GetBytes("ă"));
+        File.WriteAllBytes(Path.Combine(skill, "Zeta.md"), "Z"u8.ToArray());
+        File.WriteAllBytes(Path.Combine(skill, "alpha.md"), "a"u8.ToArray());
+        var proj = Path.Combine(tmp, "proj");
+        Directory.CreateDirectory(proj);
+        var installed = SkillInstaller.Install(skill, "demo-skill", ["codex"], ClientScope.Project(proj), Path.Combine(tmp, "src"), "local");
+        Expect(installed.Hash == "02fe8547f497243a3ed257d2f5f1f22b36595a145dde6df4798e875089fa617e", "hash skill = npx skills 1.11.0");
+        ProjectLock.Put(proj, new("mcp", "x", "npm", "x", "1.0.0", null, "t"));
+        Expect(ProjectLock.Read(proj).Count == 1, "lock dự án");
+
+        Directory.Delete(tmp, true);
+        Console.WriteLine(fails.Count == 0 ? "install ok" : "install sai: " + string.Join(", ", fails));
+        return fails.Count == 0 ? 0 : 1;
     }
     default:
         Console.Error.WriteLine("lệnh lạ: " + args[0]);

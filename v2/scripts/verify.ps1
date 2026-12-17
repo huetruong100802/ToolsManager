@@ -112,6 +112,15 @@ Check 'T-005 sửa mise.toml giữ chú thích (AOT)' ($t.Code -eq 0 -and $t.Out
 $c = Invoke-Exe $probe @('catalog', (Join-Path $out 'probe-catalog.db'), (Join-Path $v2 'tests/Toolbox.Core.Tests/fixtures'))
 Check 'T-101…T-106 catalog (AOT)' ($c.Code -eq 0 -and $c.Out -match '^catalog ok') "$($c.Out.Trim()) $($c.Err.Trim())"
 
+$i = Invoke-Exe $probe @('install', (Join-Path $v2 'tests/Toolbox.Core.Tests/fixtures'))
+Check 'T-201…T-214 cài, nối, lệch, hash skill (AOT)' ($i.Code -eq 0 -and $i.Out -match '^install ok') "$($i.Out.Trim()) $($i.Err.Trim())"
+
+$cliData = Join-Path $out 'cli-data'
+$st = Invoke-Exe $exe @('status', '--json') @{ TOOLBOX2_DATA = $cliData }
+$stOk = $false
+try { $stOk = $st.Code -eq 0 -and ($st.Out | ConvertFrom-Json).installed.Count -eq 0 } catch { }
+Check 'T-215 CLI status --json (AOT)' $stOk "$($st.Out.Trim()) $($st.Err.Trim())"
+
 Step 'đo ngưỡng T-002'
 $files = Get-ChildItem $appDir -File | Where-Object { $_.Extension -notin '.pdb', '.dbg' }
 $totalMb = [math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)

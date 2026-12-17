@@ -389,7 +389,23 @@ Ký hiệu: **Lấy từ** xem §8. Mỗi giai đoạn kết thúc bằng một 
 | T-105 | Xong | Test `SkillSourceTests` (11) với repo git cục bộ; repo thật `anthropics/skills` 20 skill và `vercel-labs/agent-skills` 9 skill, **khớp đúng** `npx skills add <repo> --list` | Quy tắc chép từ mã nguồn `vercel-labs/skills`; lệch §11 P1 mục 3, 6 |
 | T-106 | Xong | Test `MarketplaceTests` (10) với file thật đã cắt và file mẫu theo tài liệu; nạp thật `anthropics/claude-plugins-official`: 316/316 plugin | Chỉ đọc để hiển thị, đúng R-05 |
 | Kiểm P1 dưới AOT | Xong | `verify.ps1` dòng "T-101…T-106 catalog (AOT)" đạt trên Linux và CI windows-latest run 49972416134 (58 test, 4 bỏ qua là test mạng) | Lệnh `catalog` của `AotProbe` |
-| T-201 … T-215 | Chưa làm | | |
+| T-201 | Xong | Test `RuntimeProbeTests` (3, PATH giả) | Lệnh cài đề xuất theo registry mise, winget cho Docker Desktop và mise trên Windows (research §6) |
+| T-202 | Xong | Test `RunSpecBuilderTests` (12) với 11 `server.json` thật | Chép theo VS Code; lệch §11 P2 mục 1–3 |
+| T-203 | Xong | Như T-202 (remotes: URL có biến, header) | |
+| T-204 | Xong | Như T-202 (oci: `docker run -i --rm`, `-e`) | Chưa chạy container thật |
+| T-205 | Xong | Test `McpbTests` (13, gồm ca chép từ SDK); tải thật một `.mcpb` từ registry, sha256 khớp | Cài `.mcpb` qua CLI chưa có (để giao diện P3), lệch §11 P2 mục 4 |
+| T-206 | Xong (chỉ test tự động) | Test `SecretStoreTests`; `verify.ps1` probe `install` có DPAPI khi chạy trên Windows (CI) | Ngoài Windows báo lỗi rõ, không lưu dạng rõ |
+| T-207 | Một phần | Test `ClientAdapterTests` (đọc `.claude.json` mẫu, CLI giả: gỡ trước rồi `add-json` qua stdin) | Chạy thật bị Claude Code từ chối vì Toolbox chạy trong phiên Claude Code (`docs/evidence/v2-p2-j1-cli.md`). **Cần chạy trên máy người dùng** |
+| T-208 | Xong (Linux) | Test `ClientAdapterTests` (6 ca Codex); J1 bằng CLI ghi `~/.codex/config.toml` thật | Chưa chạy `codex` thật để đọc lại (không có Codex CLI trong container) |
+| T-209 | Một phần | Test `ClientAdapterTests` (JSON: giữ khoá lạ, sao lưu 20, chú thích, dự án + git exclude); J1 ghi `~/.cursor/mcp.json` | Đường dẫn theo add-mcp, **chưa kiểm trên Windows thật** (T-007) |
+| T-210 | Xong | Test `ConnectionsTests` (khớp/lệch/mất, giữ bản nào, gỡ theo phạm vi); J1: sửa tay file Codex → `status` báo "lệch" | |
+| T-211 | Xong | Test `HealthClassifyTests` (15) với server giả thật sự chạy (`tests/Toolbox.FakeMcp`) và server HTTP 401 giả | |
+| T-212 | Xong | Test `SkillInstallerTests`: hash và `skills-lock.json` khớp từng byte với `npx skills@1.11.0` (chạy thật, `TOOLBOX_LIVE_SKILLS=1`) | |
+| T-213 | Xong | Test `ClaudePluginTests` (CLI giả theo JSON thật) + chạy thật `claude plugin install/list/uninstall` với marketplace cục bộ (`TOOLBOX_LIVE_CLAUDE=1`) | Nhánh `--accept-command` chưa chạy thật |
+| T-214 | Xong | Test `LifecycleTests` (lock máy + dự án, khác biệt, áp cập nhật, gỡ đúng thứ tự, giữ thư mục bị sửa) | "Cài đủ" từ lock dự án là T-401 |
+| T-215 | Xong (Linux) | Test `CliCommandsTests`; `docs/evidence/v2-p2-j1-cli.md`; `verify.ps1` "T-215 CLI status --json (AOT)" | Claude Code xem T-207 |
+| Kiểm P2 dưới AOT | Xong (Linux) | `verify.ps1`: "T-201…T-214 cài, nối, lệch, hash skill (AOT)", "T-215 CLI status --json (AOT)" đạt trên Linux | Windows: chờ CI |
+| Cổng P2 | Đạt một phần | J1 bằng CLI với Codex, Cursor | Còn: J1 với Claude Code ngoài phiên Claude Code, trên máy người dùng |
 | T-301 … T-306 | Chưa làm | | |
 | T-401 … T-406 | Chưa làm | | |
 | T-501 … T-504 | Chưa làm | | |
@@ -446,9 +462,30 @@ Ngưỡng ADR-014 D7: ≤ 60 MB, ≤ 1000 ms, ≤ 150 MB. Runner CI là máy ả
 7. **Marketplace nạp được từ thư mục, file, URL `.json`, hoặc repo git** (clone nông). Claude Code còn nhận viết tắt `owner/repo`; chưa làm.
 8. **Test thật (mạng) tách riêng**, bật bằng `TOOLBOX_LIVE_REGISTRY=1`, ghi số vào file `TOOLBOX_LIVE_OUT`. CI không chạy để không phụ thuộc mạng bên ngoài; fixture lấy từ trả lời thật.
 
-### 2026-12-17, P2 (đang làm)
+### 2026-12-17, P2
 
 - **Người dùng yêu cầu** giao diện tham khảo StellarHub "nếu làm tốt hơn thì tốt". Ghi nguyên tắc ở research §7. Repo là GPLv3 nên chỉ lấy nguyên tắc thiết kế, không chép mã/tài sản. Áp dụng khi bắt đầu P3: cập nhật §5 trước khi làm T-301 (dock dưới thay thanh lăng kính nếu hợp; token màu/chữ/bo góc; component trạng thái rỗng; làn toast; chế độ sáng/tối đạt AA).
+
+**Số đo thật** (container Linux): đồng bộ registry đầy đủ 95 791 mục 70 s; `add` (cài + nối 2 client + kiểm Brave Search qua npx) 4,9 s; kiểm lại 1,4 s; gate `verify.ps1` đạt (publish 49,2 MB, mở cửa sổ 126 ms, RAM rảnh 135 MB).
+
+**Lệch plan đã chấp nhận:**
+
+1. **`runtimeHint` không quyết định lệnh** (như VS Code): lệnh lấy theo `registryType`; nếu `runtimeHint` khác thì thêm ghi chú. R-10 liệt kê `runtimeHint` là trường đọc; Toolbox đọc nhưng không dùng để đoán lệnh.
+2. **Gói chạy HTTP cục bộ** (`packages[].transport` là `streamable-http`/`sse`, 378+ mục npm) và `cargo` hiển thị "chưa hỗ trợ cài". Header `Authorization` của remote không bị bỏ (VS Code bỏ cho GitHub Copilot vì tự đăng nhập).
+3. **Ô nhập trùng id gộp lại** (giữ cái đầu), thêm cờ `IsRequired`; biến của remote trùng nhau mà khác nghĩa thì báo lỗi.
+4. **MCPB**: thêm so với SDK: `server.type = "binary"` có lệnh tương đối thì nối vào thư mục gói, thêm `.exe` trên Windows (theo MANIFEST.md). CLI `add` chưa cài `.mcpb` (cần form `user_config`, để P3).
+5. **Bí mật DPAPI chỉ có trên Windows** (ADR-014 nhắm Windows). Nơi khác `SecretStore` báo lỗi; CLI vẫn ghi bí mật vào client nhưng không lưu, báo rõ.
+6. **Thư mục dữ liệu v2** `%APPDATA%\Toolbox2`, biến `TOOLBOX2_DATA` (tách khỏi v1 `TOOLBOX_DATA`).
+7. **Claude Code phạm vi dự án ghi `--scope local`** (riêng máy, trong `.claude.json`), không phải `.mcp.json` (research §2): `.mcp.json` commit được mà mục có thể chứa bí mật. Ghi qua `claude mcp add-json … -` (JSON qua stdin) để bí mật không nằm trên dòng lệnh. Trong một phiên Claude Code, Claude Code từ chối stdin; Toolbox báo kèm bước tự làm, **không** lách bằng cách đưa JSON lên dòng lệnh hay xoá biến môi trường của phiên.
+8. **Tên server trong client** suy từ tên registry: phần sau dấu `/` cuối, ký tự ngoài `[A-Za-z0-9_-]` thành `-` (quy tắc chặt nhất: Claude Code). Hai server khác nhà cùng phần đuôi sẽ trùng tên; chưa xử lý (chưa gặp trong J1).
+9. **Codex**: không ghi khoá `type` (add-mcp có ghi, mã Codex không có trường này); SSE không hỗ trợ (Codex không có). Server khai báo dạng bảng nội tuyến/khoá chấm thì đọc được nhưng không sửa, báo người dùng sửa tay. Phạm vi dự án `.codex/config.toml` (chỉ có hiệu lực khi người dùng tin dự án trong Codex) và thêm vào `.git/info/exclude`.
+10. **File JSON của client được ghi lại có thụt lề chuẩn** (giữ khoá, mất định dạng riêng); file có chú thích thì không ghi (như v1).
+11. **Dấu vân tay lệch lấy từ bản đọc lại** sau khi ghi, không phải bản định ghi: Cursor không lưu `type` nên SSE đọc lại là HTTP; lấy bản đọc lại thì không báo lệch giả.
+12. **Skill**: cài kiểu chép (`--copy` của `skills`), không dùng symlink (Windows cần quyền). Phạm vi dự án luôn chép thêm vào `.agents/skills` và ghi `skills-lock.json` như `npx skills`. Lock bản 1 thì không ghi, bảo chạy `npx skills` để nâng cấp.
+13. **Plugin**: Toolbox không bao giờ truyền `-y`; lệnh do marketplace khai báo phải người xác nhận rồi mới chạy lại với `--accept-command <sha256>` (R-15).
+14. **Lock dự án `.toolbox/lock.json`** có `installedAt` (R-16 yêu cầu "thời điểm") dù `skills-lock.json` cố ý bỏ thời điểm để dễ gộp nhánh. Giữ theo R-16; xem lại ở T-401 nếu gây xung đột merge.
+15. **CLI nhận bí mật chỉ qua biến môi trường cùng tên hoặc nhập ẩn**, từ chối `--set` cho biến bí mật (lộ trong lịch sử shell). Lệnh in ra là bản mẫu, env/header chỉ hiện tên.
+16. **`tests/Toolbox.FakeMcp`**: project mới, MCP server giả nhiều kiểu hỏng cho T-211; không ship.
 
 ## 12. Rủi ro
 
