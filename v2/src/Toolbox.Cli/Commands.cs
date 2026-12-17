@@ -73,6 +73,7 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
         var plans = (JsonArray)result["options"]!;
         if (a.Json) { await Write(result); return 0; }
         await stdout.WriteLineAsync($"{result["name"]}  {result["version"]}\n{result["description"]}\n");
+        if (plans.Count == 0) await stdout.WriteLineAsync("Mục này chưa có cách cài (server.json không có packages/remotes).");
         foreach (var p in plans.OfType<JsonObject>())
         {
             await stdout.WriteLineAsync($"[{p["index"]}] {p["registryType"]} · {p["transport"]}{((bool)p["supported"]! ? "" : " · " + p["reason"])}");
@@ -88,6 +89,7 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
     internal static JsonObject? ShowJson(SqliteConnection conn, string name)
     {
         if (McpSetup.FindServer(conn, name) is not { } server) return null;
+        var hit = new CatalogStore(conn).Find(name);
         var options = RunSpecBuilder.Options(server);
         var plans = new JsonArray();
         foreach (var o in options)
@@ -109,7 +111,9 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
         }
         var result = new JsonObject
         {
-            ["name"] = Str(server, "name"), ["version"] = Str(server, "version"), ["description"] = Str(server, "description"), ["options"] = plans,
+            // server.json thiếu trường (catalog riêng ghi sơ sài) thì lấy từ dòng catalog, không trả null.
+            ["name"] = Str(server, "name") ?? hit?.Name ?? name, ["version"] = Str(server, "version") ?? hit?.Version,
+            ["description"] = Str(server, "description") ?? hit?.Description ?? hit?.Title, ["options"] = plans,
         };
         return result;
     }

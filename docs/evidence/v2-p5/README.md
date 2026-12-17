@@ -24,3 +24,7 @@ Luồng trên giao diện kiểm bằng `FlowTests.Agent_quan_ly_o_cai_dat_va_du
 ## T-504
 
 [`claude-code-skill.md`](claude-code-skill.md): Claude Code thật được nhờ "chạy test" (không nhắc Toolbox), tự dùng skill `toolbox` do Toolbox cài vào `.claude/skills` của dự án và gọi `toolbox run test --agent claude-code` (chờ duyệt, rồi `go test` mã 0).
+
+## Cổng P5 (J6)
+
+[`j6-claude-code.md`](j6-claude-code.md): Claude Code thật, agent chế độ tự chạy, chạy build/test/smoke qua skill + `toolbox run`; yêu cầu "lo luôn" một MCP server chỉ tạo đề xuất chờ duyệt, không cài.

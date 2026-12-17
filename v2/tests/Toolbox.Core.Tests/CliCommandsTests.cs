@@ -56,6 +56,22 @@ public sealed class CliCommandsTests : IDisposable
     }
 
     [Fact]
+    public async Task Show_muc_server_json_so_sai_lay_ten_tu_catalog()
+    {
+        // Gặp ở J6: catalog riêng ghi payload thiếu trường, show trả name null và không in gì.
+        using (var conn = Schema.OpenAndMigrate(_paths.Database))
+            new CatalogStore(conn).Upsert(RegistrySync.OfficialSourceId, new CatalogRecord(CatalogKind.Mcp, "io.github.x/so-sai", "0.1",
+                "Sơ sài", "Mục thiếu packages", "{}", DateTimeOffset.UtcNow));
+        var (code, outp, _) = await Run((c, a) => c.ShowAsync(a), "io.github.x/so-sai", "--json");
+        Assert.Equal(0, code);
+        var o = JsonNode.Parse(outp)!;
+        Assert.Equal(("io.github.x/so-sai", "0.1", "Mục thiếu packages"), (o["name"]!.GetValue<string>(), o["version"]!.GetValue<string>(), o["description"]!.GetValue<string>()));
+        (code, outp, _) = await Run((c, a) => c.ShowAsync(a), "io.github.x/so-sai");
+        Assert.Contains("io.github.x/so-sai  0.1", outp);
+        Assert.Contains("chưa có cách cài", outp);
+    }
+
+    [Fact]
     public async Task J1_tim_cai_noi_trang_thai_go()
     {
         var (code, outp, _) = await Run((c, a) => c.SearchAsync(a), "autorfp", "--json");
