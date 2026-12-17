@@ -60,10 +60,12 @@ public static class CliEntry
         {
             await stdout.WriteLineAsync($"Chạy được · {r.ToolCount} tool · ~{r.TokenEstimate} token · khởi động {r.StartupMs} ms");
             foreach (var n in r.ToolNames) await stdout.WriteLineAsync("  " + n);
+            if (r.Code != HealthCode.Ok) await stdout.WriteLineAsync($"Cảnh báo [{r.Code}]: {r.Error}");
         }
         else
         {
-            await stdout.WriteLineAsync($"Lỗi sau {r.StartupMs} ms: {r.Error}");
+            await stdout.WriteLineAsync($"Lỗi [{r.Code}] sau {r.StartupMs} ms: {r.Error}");
+            if (r.Fix is not null) await stdout.WriteLineAsync("Cách sửa: " + r.Fix);
         }
         return r.Ok ? 0 : 1;
     }

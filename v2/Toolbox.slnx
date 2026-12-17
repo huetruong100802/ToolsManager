@@ -8,5 +8,6 @@
     <Project Path="tests/Toolbox.Core.Tests/Toolbox.Core.Tests.csproj" />
     <Project Path="tests/Toolbox.App.Tests/Toolbox.App.Tests.csproj" />
     <Project Path="tests/Toolbox.AotProbe/Toolbox.AotProbe.csproj" />
+    <Project Path="tests/Toolbox.FakeMcp/Toolbox.FakeMcp.csproj" />
   </Folder>
 </Solution>
