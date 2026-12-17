@@ -54,6 +54,7 @@ public sealed partial class PaletteViewModel : ObservableObject
         ("Kiểm tất cả", "Chạy thử mọi MCP server đã cài", () => { _main.Lens = Lens.Mine; return _main.Mine.CheckAllAsync(); }),
         ("Mở thư mục dự án…", "Chọn dự án để nối công cụ theo dự án", () => _main.Project.PickAsync()),
         ("Cài đủ cho dự án này", "Cài và nối mọi công cụ dự án khai mà máy này còn thiếu", () => { _main.Lens = Lens.Project; return _main.Project.InstallAllAsync(); }),
+        ("Mở sơ đồ workflow", "Task trong mise.toml của dự án và phụ thuộc giữa chúng", () => { _main.Lens = Lens.Project; _main.Project.OpenWorkflow(); return Task.CompletedTask; }),
         ("Tạo bộ mới", "Gom công cụ thành bộ để áp cho dự án/client khác", () => { _main.Lens = Lens.Mine; _main.Mine.CreatingBundle = true; return Task.CompletedTask; }),
         ("Mở nhật ký hoạt động", "Ctrl+J", () => { _main.Activity.TogglePanelCommand.Execute(null); return Task.CompletedTask; }),
         ("Mở cài đặt", "Nguồn catalog, client, runtime, thư mục dữ liệu", () => { _main.Lens = Lens.Settings; return Task.CompletedTask; }),

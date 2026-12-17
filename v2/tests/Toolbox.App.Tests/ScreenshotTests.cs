@@ -105,6 +105,16 @@ public sealed class ScreenshotTests
             Shot(h, $"du-an-moi-{theme}");
             h.Env.Clear();
 
+            // Sơ đồ workflow (T-404): monorepo, một task đang chọn, bảng sửa nở bên dưới.
+            File.WriteAllText(Path.Combine(repo, "mise.toml"), FlowTests.WorkflowSample);
+            Harness.Wait(h.Vm.Project.RefreshAsync());
+            h.Vm.Project.OpenWorkflow();
+            FlowTests.Click(h, "build:web");
+            Shot(h, $"workflow-{theme}");
+            h.Vm.Project.Workflow.CloseEditorCommand.Execute(null);
+            Shot(h, $"workflow-them-{theme}");
+            h.Vm.Project.CloseWorkflow();
+
             h.Vm.Lens = Lens.Settings;
             Harness.Wait(h.Vm.Settings.RefreshAsync());
             Shot(h, $"cai-dat-{theme}");

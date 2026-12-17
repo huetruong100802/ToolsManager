@@ -309,4 +309,132 @@ public sealed class FlowTests
         Assert.Equal(Lens.Discover, h.Vm.Lens);
         Assert.Equal("golang", h.Vm.Query);
     }
+
+    internal const string WorkflowSample = """
+        # monorepo: api .NET, web Angular
+        [tools]
+        dotnet = "10"
+
+        [tasks."install:web"]
+        run = "npm ci"
+        dir = "{{config_root}}/web"
+
+        [tasks."build:web"]
+        run = "npx ng build"
+        depends = ["install:web"]
+        dir = "{{config_root}}/web"
+
+        [tasks."build:api"]
+        run = "dotnet build api"   # giữ chú thích
+
+        [tasks.build]
+        depends = ["build:*"]
+        run = "echo xong"
+
+        [tasks.test]
+        run = "dotnet test api"
+        depends = ["build"]
+
+        [tasks.ci]
+        depends = ["build", "test"]
+        run = "echo ci"
+
+        """;
+
+    [AvaloniaFact]
+    public void Workflow_so_do_sua_duoc_va_giu_dinh_dang()
+    {
+        using var h = new Harness();
+        h.Init();
+        var repo = Directory.CreateDirectory(Path.Combine(h.Dir, "mono")).FullName;
+        var mise = Path.Combine(repo, "mise.toml");
+        File.WriteAllText(mise, WorkflowSample);
+        Harness.Wait(h.Vm.Project.OpenAsync(repo));
+        h.Vm.Lens = Lens.Project;
+        Harness.Until(() => NamedOrNull<Button>(h, "OpenWorkflowButton") is { IsEffectivelyVisible: true });
+        Named<Button>(h, "OpenWorkflowButton").Command!.Execute(null);
+        var wf = h.Vm.Project.Workflow;
+        Assert.True(h.Vm.Project.IsWorkflowOpen);
+
+        // Sơ đồ: 6 nút trên giao diện, cột theo độ sâu; build:* giải ra hai cạnh.
+        Harness.Until(() => NodeButtons(h).Count == 6);
+        Assert.Equal("6 task, 6 phụ thuộc", wf.Summary);
+        var x = wf.Nodes.ToDictionary(n => n.Name, n => n.X);
+        Assert.True(x["install:web"] < x["build:web"] && x["build:web"] < x["build"] && x["build"] < x["test"] && x["test"] < x["ci"]);
+        Assert.Equal(x["install:web"], x["build:api"]);
+        Assert.Equal(6, wf.Edges.Count);
+
+        // Bấm nút "build:api": bảng sửa nở bên dưới; cạnh của nó nổi bật.
+        Click(h, "build:api");
+        Assert.True(Named<Grid>(h, "Editor").IsEffectivelyVisible);
+        Assert.Contains(wf.Edges, e => e.Highlight);
+        // Không được chờ task đang chờ nó (build, test, ci): tránh vòng.
+        Assert.Equal(["install:web", "build:web"], wf.Candidates);
+        Named<TextBox>(h, "TimeoutBox").Text = "5m";
+        Named<TextBox>(h, "RunBox").Text = "dotnet restore api\ndotnet build api --no-restore";
+        Named<Button>(h, "SaveTaskButton").Command!.Execute(null);
+        var text = File.ReadAllText(mise);
+        Assert.Contains("timeout = \"5m\"", text);
+        Assert.Contains("run = [\"dotnet restore api\", \"dotnet build api --no-restore\"]", text);
+        Assert.StartsWith("# monorepo: api .NET, web Angular\n[tools]\ndotnet = \"10\"\n\n[tasks.\"install:web\"]", text.Replace("\r", ""));
+        Assert.Equal("Đã lưu task build:api.", wf.Message);
+
+        // Nối: build:api chờ install:web.
+        wf.Candidate = "install:web";
+        Named<Button>(h, "AddNeedButton").Command!.Execute(null);
+        Assert.Contains("depends = [\"install:web\"]", File.ReadAllText(mise));
+        Assert.Equal(7, wf.Edges.Count);
+
+        // Thêm task mới từ hàng dưới sơ đồ, rồi cho ci chờ nó.
+        h.Vm.Escape();
+        Assert.True(Named<Grid>(h, "AddTaskRow").IsEffectivelyVisible);
+        Named<TextBox>(h, "NewNameBox").Text = "lint:web";
+        Named<TextBox>(h, "NewRunBox").Text = "npx ng lint";
+        Named<Button>(h, "AddTaskButton").Command!.Execute(null);
+        Assert.Equal("lint:web", wf.SelectedName);
+        Harness.Until(() => NodeButtons(h).Count == 7);
+        Click(h, "ci");
+        wf.Candidate = "lint:web";
+        wf.AddNeedCommand.Execute(null);
+        Assert.Equal(["build", "test", "lint:web"], Toolbox.Core.Flow.MiseFile.Load(mise).Get("ci")!.Depends);
+
+        // Bỏ phụ thuộc bằng chip.
+        wf.Needs.Single(n => n.Text == "test").RemoveCommand.Execute(null);
+        Assert.Equal(["build", "lint:web"], Toolbox.Core.Flow.MiseFile.Load(mise).Get("ci")!.Depends);
+
+        // File đổi ngoài Toolbox (ví dụ sửa trong editor): không ghi đè, tải lại.
+        File.AppendAllText(mise, "\n[tasks.tay]\nrun = \"echo tay\"\n");
+        wf.EditDescription = "CI";
+        wf.SaveCommand.Execute(null);
+        Assert.Contains("đổi ngoài Toolbox", wf.Message);
+        Assert.Contains(wf.Nodes, n => n.Name == "tay");
+        Assert.DoesNotContain("description = \"CI\"", File.ReadAllText(mise));
+
+        // Xoá task: bỏ khỏi danh sách chờ của task khác; giữ chú thích nơi khác.
+        Click(h, "lint:web");
+        wf.DeleteCommand.Execute(null);
+        Assert.Equal(["build"], Toolbox.Core.Flow.MiseFile.Load(mise).Get("ci")!.Depends);
+        Assert.Contains("# giữ chú thích", File.ReadAllText(mise));
+        Assert.False(wf.HasSelection);
+
+        // Esc: quay lại dự án.
+        Key(h, PhysicalKey.Escape);
+        Assert.False(h.Vm.Project.IsWorkflowOpen);
+    }
+
+    internal static T? NamedOrNull<T>(Harness h, string name) where T : Control =>
+        h.Window.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name);
+
+    internal static T Named<T>(Harness h, string name) where T : Control =>
+        NamedOrNull<T>(h, name) ?? throw new InvalidOperationException("Không thấy " + name);
+
+    internal static List<Button> NodeButtons(Harness h) =>
+        h.Window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("node") && b.IsEffectivelyVisible).ToList();
+
+    internal static void Click(Harness h, string task)
+    {
+        Harness.Until(() => NodeButtons(h).Any(b => (b.DataContext as FlowNodeViewModel)?.Name == task));
+        NodeButtons(h).First(b => ((FlowNodeViewModel)b.DataContext!).Name == task).Command!.Execute(null);
+        Harness.Until(() => h.Vm.Project.Workflow.SelectedName == task);
+    }
 }

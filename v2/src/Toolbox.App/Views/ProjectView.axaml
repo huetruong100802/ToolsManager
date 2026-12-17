@@ -3,9 +3,12 @@
              xmlns:vm="using:Toolbox.App.ViewModels"
              xmlns:c="using:Toolbox.App.Controls"
              x:Class="Toolbox.App.Views.ProjectView"
+             xmlns:v="using:Toolbox.App.Views"
              x:DataType="vm:ProjectViewModel">
   <!-- Lăng kính Dự án (§5.2, T-401): công cụ dự án khai (project.toml + lock) so với máy này, tin dự án (R-33), Cài đủ (R-32, J4). -->
-  <ScrollViewer>
+  <Panel>
+  <Panel IsVisible="{Binding IsWorkflowOpen}"><v:WorkflowView DataContext="{Binding Workflow}" /></Panel>
+  <ScrollViewer IsVisible="{Binding !IsWorkflowOpen}">
     <StackPanel Spacing="10" Margin="0,0,4,16">
       <StackPanel IsVisible="{Binding !HasProject}">
         <c:EmptyState Title="Chưa mở dự án"
@@ -79,14 +82,18 @@
         <c:EmptyState IsVisible="{Binding !HasNeeds}" Margin="0,24,0,8" Title="Dự án chưa có công cụ nào"
                       Body="Áp một bộ ở Của tôi, hoặc mở một thẻ ở Khám phá, rồi chọn phạm vi dự án. Toolbox ghi .toolbox/project.toml và lock.json để máy khác cài đủ bằng một nút; không chứa bí mật."
                       ActionText="Mở Của tôi" Command="{Binding GoMineCommand}" />
-        <!-- Workflow (T-402): stack phát hiện, mẫu mise.toml. Sơ đồ và chạy task: T-404, T-405. -->
+        <!-- Workflow (T-402): stack phát hiện, mẫu mise.toml; sơ đồ sửa được (T-404). Chạy task: T-405. -->
         <Grid ColumnDefinitions="*,Auto" Margin="0,16,0,4">
           <StackPanel VerticalAlignment="Center">
             <TextBlock Classes="group" Text="Workflow" />
             <TextBlock Classes="meta" Text="{Binding WorkflowText}" TextWrapping="Wrap" />
           </StackPanel>
-          <Button x:Name="CreateMiseButton" Grid.Column="1" Classes="ghost" Content="Tạo mise.toml" Command="{Binding CreateMiseCommand}"
-                  IsVisible="{Binding CanCreateMise}" VerticalAlignment="Top" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
+            <Button x:Name="CreateMiseButton" Classes="ghost" Content="Tạo mise.toml" Command="{Binding CreateMiseCommand}"
+                    IsVisible="{Binding CanCreateMise}" />
+            <Button x:Name="OpenWorkflowButton" Classes="accent" Content="Mở sơ đồ workflow" Command="{Binding OpenWorkflowCommand}"
+                    IsVisible="{Binding HasMise}" />
+          </StackPanel>
         </Grid>
         <ItemsControl ItemsSource="{Binding Stacks}" IsVisible="{Binding HasStacks}">
           <ItemsControl.ItemsPanel>
@@ -123,4 +130,5 @@
       </ItemsControl>
     </StackPanel>
   </ScrollViewer>
+  </Panel>
 </UserControl>

@@ -126,6 +126,33 @@
     <Setter Property="CornerRadius" Value="{StaticResource TbRadiusM}" />
   </Style>
 
+  <!-- Nút sơ đồ workflow (§5.5): cùng công thức bề mặt, chọn thì viền màu nhấn, lỗi (task không có, vòng) viền đỏ. -->
+  <Style Selector="Button.node">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Button.node /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Border.node">
+    <Setter Property="Background" Value="{DynamicResource TbSurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TbBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource TbRadiusM}" />
+  </Style>
+  <Style Selector="Button.node:pointerover Border.node">
+    <Setter Property="BorderBrush" Value="{DynamicResource TbText3}" />
+  </Style>
+  <Style Selector="Border.node.problem">
+    <Setter Property="BorderBrush" Value="{DynamicResource TbBad}" />
+  </Style>
+  <Style Selector="Border.node.selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
   <!-- Thẻ mở tại chỗ: hiện dần ≤ 150 ms, ease-out, không nảy. -->
   <Style Selector="StackPanel.details">
     <Setter Property="Transitions">

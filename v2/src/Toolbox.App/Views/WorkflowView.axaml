@@ -1,0 +1,132 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Toolbox.App.ViewModels"
+             xmlns:c="using:Toolbox.App.Controls"
+             x:Class="Toolbox.App.Views.WorkflowView"
+             x:DataType="vm:WorkflowViewModel">
+  <!-- Sơ đồ workflow (T-404, R-41, §5.5): nút = task mise, cạnh = depends. Bấm nút thì bảng sửa nở bên dưới, không sidebar. -->
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,0,0,12">
+    <Grid ColumnDefinitions="Auto,*,Auto">
+      <Button x:Name="BackButton" Classes="ghost" Command="{Binding BackCommand}" ToolTip.Tip="Quay lại dự án (Esc)" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Path Data="M 8 1 L 2 6 L 8 11" Stroke="{DynamicResource TbText2}" StrokeThickness="1.5" VerticalAlignment="Center" />
+          <TextBlock Text="Dự án" />
+        </StackPanel>
+      </Button>
+      <StackPanel Grid.Column="1" Margin="8,0" VerticalAlignment="Center">
+        <TextBlock Classes="heading" Text="Workflow" />
+        <TextBlock Classes="meta num" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+        <Button Classes="ghost" Content="Đọc lại" Command="{Binding ReloadCommand}" ToolTip.Tip="Đọc lại mise.toml từ đĩa" />
+        <Button Classes="ghost" Content="Mở mise.toml" Command="{Binding OpenFileCommand}" />
+      </StackPanel>
+    </Grid>
+
+    <TextBlock Grid.Row="1" Classes="sub" Margin="0,8,0,0" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
+
+    <!-- Sơ đồ -->
+    <Border Grid.Row="2" Classes="surface" Margin="0,8,0,0" ClipToBounds="True">
+      <Panel>
+        <ScrollViewer x:Name="GraphScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" IsVisible="{Binding HasNodes}">
+          <Panel Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}" HorizontalAlignment="Left" VerticalAlignment="Top">
+            <c:FlowEdges Edges="{Binding Edges}" Stroke="{DynamicResource TbText3}" Highlight="{DynamicResource SystemAccentColor}" />
+            <ItemsControl x:Name="NodeList" ItemsSource="{Binding Nodes}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><Canvas /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.Styles>
+                <Style Selector="ContentPresenter" x:DataType="vm:FlowNodeViewModel">
+                  <Setter Property="Canvas.Left" Value="{Binding X}" />
+                  <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                </Style>
+              </ItemsControl.Styles>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FlowNodeViewModel">
+                  <Button Classes="node" Classes.selected="{Binding IsSelected}" Width="{Binding Width}" Height="{Binding Height}"
+                          Command="{Binding SelectCommand}" ToolTip.Tip="{Binding Meta}" Padding="0">
+                    <Border Classes="node" Classes.selected="{Binding IsSelected}" Classes.problem="{Binding HasProblem}">
+                      <StackPanel VerticalAlignment="Center" Margin="12,0">
+                        <TextBlock Classes="title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="meta mono" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </Border>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Panel>
+        </ScrollViewer>
+        <c:EmptyState IsVisible="{Binding !HasNodes}" Title="Chưa có task nào"
+                      Body="Thêm task đầu tiên ở dưới (ví dụ build: dotnet build), hoặc mở mise.toml để viết tay."
+                      ActionText="Mở mise.toml" Command="{Binding OpenFileCommand}" />
+      </Panel>
+    </Border>
+
+    <!-- Dưới sơ đồ: bảng sửa task đang chọn, hoặc thêm task -->
+    <Border Grid.Row="3" Classes="surface" Margin="0,8,0,0" Padding="16,12">
+      <Panel>
+        <Grid x:Name="Editor" IsVisible="{Binding HasSelection}" ColumnDefinitions="*,16,*" RowDefinitions="Auto,Auto,Auto">
+          <Grid Grid.ColumnSpan="3" ColumnDefinitions="*,Auto">
+            <TextBlock Classes="title" Text="{Binding SelectedName}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+              <Button Classes="ghost" Content="Xoá task" Command="{Binding DeleteCommand}" />
+              <Button Classes="ghost" Content="Đóng" Command="{Binding CloseEditorCommand}" />
+              <Button x:Name="SaveTaskButton" Classes="accent" Content="Lưu" Command="{Binding SaveCommand}" />
+            </StackPanel>
+          </Grid>
+          <StackPanel Grid.Row="1" Spacing="4" Margin="0,8,0,0">
+            <TextBlock Classes="meta" Text="Lệnh (mỗi dòng một lệnh, chạy lần lượt)" />
+            <TextBox x:Name="RunBox" Classes="mono" Text="{Binding EditRun}" AcceptsReturn="True" MinHeight="64" MaxHeight="140"
+                     IsReadOnly="{Binding RunLocked}" FontFamily="{StaticResource TbMono}" />
+            <TextBlock Classes="meta" Text="Task này gọi task khác trong run; sửa lệnh trong mise.toml." IsVisible="{Binding RunLocked}" TextWrapping="Wrap" />
+            <TextBlock Classes="meta" Text="Mô tả" />
+            <TextBox Text="{Binding EditDescription}" />
+          </StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="2" Spacing="4" Margin="0,8,0,0">
+            <TextBlock Classes="meta" Text="Chờ (depends)" />
+              <ItemsControl ItemsSource="{Binding Needs}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NeedChipViewModel">
+                    <Button Classes="chip" Margin="0,0,4,4" Command="{Binding RemoveCommand}" ToolTip.Tip="Bỏ phụ thuộc này">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="{Binding Text}" />
+                        <Path Data="M 0 0 L 6 6 M 6 0 L 0 6" Stroke="{DynamicResource TbText3}" StrokeThickness="1.25" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasCandidates}">
+              <ComboBox x:Name="CandidateBox" ItemsSource="{Binding Candidates}" SelectedItem="{Binding Candidate}" MinWidth="160" />
+              <Button x:Name="AddNeedButton" Classes="ghost" Content="Thêm phụ thuộc" Command="{Binding AddNeedCommand}" />
+            </StackPanel>
+            <Grid ColumnDefinitions="*,8,*,8,96" Margin="0,4,0,0">
+              <StackPanel Spacing="4">
+                <TextBlock Classes="meta" Text="sources (mỗi dòng một mẫu)" />
+                <TextBox Classes="mono" Text="{Binding EditSources}" AcceptsReturn="True" MinHeight="48" MaxHeight="96" FontFamily="{StaticResource TbMono}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="4">
+                <TextBlock Classes="meta" Text="outputs" />
+                <TextBox Classes="mono" Text="{Binding EditOutputs}" AcceptsReturn="True" MinHeight="48" MaxHeight="96" FontFamily="{StaticResource TbMono}" />
+              </StackPanel>
+              <StackPanel Grid.Column="4" Spacing="4">
+                <TextBlock Classes="meta" Text="timeout" />
+                <TextBox x:Name="TimeoutBox" Text="{Binding EditTimeout}" PlaceholderText="5m" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Grid>
+        <Grid x:Name="AddTaskRow" IsVisible="{Binding !HasSelection}" ColumnDefinitions="Auto,180,8,*,8,Auto">
+          <TextBlock Classes="title" Text="Thêm task" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox x:Name="NewNameBox" Grid.Column="1" Text="{Binding NewName}" PlaceholderText="tên, ví dụ lint:web" />
+          <TextBox x:Name="NewRunBox" Grid.Column="3" Text="{Binding NewRun}" PlaceholderText="lệnh, ví dụ npx ng lint" FontFamily="{StaticResource TbMono}" />
+          <Button x:Name="AddTaskButton" Grid.Column="5" Classes="accent" Content="Thêm" Command="{Binding AddTaskCommand}" />
+        </Grid>
+      </Panel>
+    </Border>
+  </Grid>
+</UserControl>

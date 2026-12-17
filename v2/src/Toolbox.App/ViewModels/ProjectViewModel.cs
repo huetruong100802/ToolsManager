@@ -186,6 +186,7 @@ public sealed partial class ProjectViewModel : ObservableObject
         var full = System.IO.Path.GetFullPath(dir);
         if (!Directory.Exists(full)) { Main.Activity.Run("Mở dự án", (job, _) => { job.Fail($"Không thấy thư mục {full}"); return Task.CompletedTask; }); return; }
         await Main.Services.Db(conn => new ProjectStore(conn).Touch(full));
+        IsWorkflowOpen = false;
         Path = full;
         Main.OnProjectChanged();
         await RefreshAsync();
@@ -253,9 +254,31 @@ public sealed partial class ProjectViewModel : ObservableObject
     [RelayCommand]
     private void GoMine() => Main.Lens = Lens.Mine;
 
+    /// <summary>Sơ đồ workflow (T-404, §5.5): mở toàn vùng nội dung của lăng kính, nút quay lại ở góc.</summary>
+    public WorkflowViewModel Workflow => _workflow ??= new WorkflowViewModel(this);
+    private WorkflowViewModel? _workflow;
+
+    [ObservableProperty]
+    private bool _isWorkflowOpen;
+
+    [RelayCommand]
+    public void OpenWorkflow()
+    {
+        if (Path is not { } p || !HasMise) return;
+        Workflow.Open(p);
+        IsWorkflowOpen = true;
+    }
+
+    internal void CloseWorkflow()
+    {
+        IsWorkflowOpen = false;
+        _ = RefreshAsync();
+    }
+
     [RelayCommand]
     private async Task CloseAsync()
     {
+        IsWorkflowOpen = false;
         Path = null;
         Main.OnProjectChanged();
         await RefreshAsync();

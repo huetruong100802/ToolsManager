@@ -299,6 +299,9 @@ public sealed class MiseFile
         _ => null,
     };
 
+    /// <summary>Giá trị timeout mise hiểu (30s, 5m, 1h, 500ms) hoặc mẫu Tera.</summary>
+    public static bool IsTimeout(string s) => IsDuration(s);
+
     private static bool IsDuration(string s) =>
         System.Text.RegularExpressions.Regex.IsMatch(s, @"^\d+(\.\d+)?(ms|s|m|h)$") || s.Contains("{{", StringComparison.Ordinal);
 

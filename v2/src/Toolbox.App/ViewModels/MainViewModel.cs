@@ -175,6 +175,13 @@ public sealed partial class MainViewModel : ObservableObject
         if (Activity.IsPanelOpen) { Activity.ClosePanelCommand.Execute(null); return true; }
         if (Lens == Lens.Discover && Discover.Cards.FirstOrDefault(c => c.IsExpanded) is { } open) { open.IsExpanded = false; return true; }
         if (Lens == Lens.Mine && Mine.Attention.Concat(Mine.InUse).FirstOrDefault(c => c.IsExpanded) is { } m) { m.IsExpanded = false; return true; }
+        if (Lens == Lens.Project && Project.IsWorkflowOpen)
+        {
+            // Esc ở sơ đồ: đóng bảng sửa trước, lần nữa thì quay lại dự án (§5.5).
+            if (Project.Workflow.HasSelection) Project.Workflow.CloseEditorCommand.Execute(null);
+            else Project.CloseWorkflow();
+            return true;
+        }
         if (Query.Length > 0) { Query = ""; return true; }
         return false;
     }
