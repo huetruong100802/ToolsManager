@@ -65,4 +65,4 @@ jobs:
         env:
           TOOLBOX_LIVE_MISE: mise
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: dotnet test v2/tests/Toolbox.Core.Tests --filter "FullyQualifiedName~Mise_run_build_that|FullyQualifiedName~Mise_that_doc_duoc_file_da_sua|FullyQualifiedName~Mise_that_chay_dich_vu_cho_log_roi_task_sau|FullyQualifiedName~Mise_that_sinh_dung_mau_nhung" --logger "console;verbosity=normal"
+        run: dotnet test v2/tests/Toolbox.Core.Tests --filter "FullyQualifiedName~Mise_run_build_that|FullyQualifiedName~Mise_that_doc_duoc_file_da_sua|FullyQualifiedName~Mise_that_chay_dich_vu_cho_log_roi_task_sau|FullyQualifiedName~Mise_that_sinh_dung_mau_nhung|FullyQualifiedName~Mcp_that_run_task_bang_mise_that" --logger "console;verbosity=normal"
