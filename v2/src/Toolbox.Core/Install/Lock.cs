@@ -82,7 +82,7 @@ internal static class SpecJson
     public static string Write(JsonNode node)
     {
         using var ms = new MemoryStream();
-        using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
             WriteSorted(w, node);
         return System.Text.Encoding.UTF8.GetString(ms.ToArray());
     }

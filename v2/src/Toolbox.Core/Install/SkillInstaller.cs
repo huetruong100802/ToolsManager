@@ -283,7 +283,7 @@ public static partial class SkillInstaller
         var root = LoadLock(path);
         change(root["skills"]!.AsObject());
         using var ms = new MemoryStream();
-        using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
             SpecJson.WriteSorted(w, root);
         ms.WriteByte((byte)'\n');
         ConfigBackup.WriteAtomic(path, ms.ToArray());

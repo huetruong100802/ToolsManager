@@ -72,6 +72,8 @@ public static class RuntimeProbe
         var exts = isWindows
             ? (string.IsNullOrEmpty(pathExt) ? ".COM;.EXE;.BAT;.CMD" : pathExt).Split(';', StringSplitOptions.RemoveEmptyEntries)
             : [""];
+        // Như cmd: tên đã có đuôi (cmd.exe, npx.cmd) thì thử đúng tên trước, không ghép thêm đuôi PATHEXT.
+        if (isWindows && System.IO.Path.HasExtension(name)) exts = ["", .. exts];
         foreach (var dir in pathEnv.Split(System.IO.Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             var d = dir.Trim().Trim('"');

@@ -67,6 +67,7 @@ public sealed class RuntimeProbeTests : IDisposable
         File.WriteAllText(Path.Combine(d, "uvx"), ""); // không có quyền chạy
         Assert.Equal(Path.Combine(d, "npx.cmd"), RuntimeProbe.FindExecutable("npx", d, ".EXE;.CMD", isWindows: true));
         Assert.Null(RuntimeProbe.FindExecutable("npx", d, ".EXE", isWindows: true));
+        Assert.Equal(Path.Combine(d, "npx.cmd"), RuntimeProbe.FindExecutable("npx.cmd", d, ".EXE;.CMD", isWindows: true));
         if (!Win) Assert.Null(RuntimeProbe.FindExecutable("uvx", d, null, isWindows: false));
     }
 }

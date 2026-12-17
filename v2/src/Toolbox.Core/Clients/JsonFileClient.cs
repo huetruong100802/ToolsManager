@@ -113,7 +113,7 @@ public sealed class JsonFileClient(string id, string displayName, Func<string> u
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         if (File.Exists(path)) ConfigBackup.Save(backupDir, id, path);
         using var ms = new MemoryStream();
-        using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true, NewLine = "\n", Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
             root.WriteTo(w);
         ms.WriteByte((byte)'\n');
         ConfigBackup.WriteAtomic(path, ms.ToArray());
