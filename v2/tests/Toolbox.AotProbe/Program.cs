@@ -18,6 +18,8 @@ using Toolbox.Core.Flow;
 //   catalog-count <file.db>              in số mục catalog (verify ghi kèm số đo RAM); không có file thì in 0
 //   flow                                 P4 dưới AOT: đồ thị depends, sửa sơ đồ, flow.toml, chạy với tiến trình giả
 //                                        (chờ dòng log, cổng, quy tắc). In "flow ok"
+//   agent-add <file.db> <tên> [dự án]   thêm agent chế độ hỏi (thay cho Cài đặt › Agent trong script bằng chứng)
+//   skill <file.db> <agent> <client>    T-504: cài skill toolbox cho agent đã đăng ký (như nút ở Cài đặt); in thư mục skill
 //   shim <thư mục> <exe>                 T-503: ghi shim lệnh toolbox (như nút ở Cài đặt, không sửa PATH); in tên file shim chính
 if (args.Length == 0) { Console.Error.WriteLine("thiếu lệnh"); return 2; }
 
@@ -256,6 +258,25 @@ switch (args[0])
         }
         Console.WriteLine(fails.Count == 0 ? "agents ok" : "agents sai: " + string.Join(", ", fails));
         return fails.Count == 0 ? 0 : 1;
+    }
+    case "agent-add":
+    {
+        using var conn = Schema.OpenAndMigrate(args[1]);
+        new Toolbox.Core.Agents.AgentStore(conn).Add(args[2], args.Length > 3 ? args[3] : null, Toolbox.Core.Agents.AgentMode.Ask);
+        return 0;
+    }
+    case "skill":
+    {
+        using var conn = Schema.OpenAndMigrate(args[1]);
+        var agent = new Toolbox.Core.Agents.AgentStore(conn).Find(args[2]);
+        if (agent is null) { Console.Error.WriteLine("không có agent " + args[2]); return 1; }
+        var (err, notes) = Toolbox.Core.Agents.ToolboxSkill.Install(agent, args[3]);
+        if (err is not null) { Console.Error.WriteLine(err); return 1; }
+        var st = Toolbox.Core.Agents.ToolboxSkill.Status(agent, args[3]);
+        if (!st.Installed) { Console.Error.WriteLine("skill sai trạng thái"); return 1; }
+        foreach (var d in st.Dirs) Console.WriteLine(d);
+        foreach (var n in notes) Console.Error.WriteLine(n);
+        return 0;
     }
     case "shim":
     {

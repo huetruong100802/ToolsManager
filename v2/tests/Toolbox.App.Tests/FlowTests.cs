@@ -290,6 +290,36 @@ public sealed class FlowTests
     /// Của tôi › Cần chú ý; duyệt chạy một lần / luôn / từ chối; duyệt đề xuất cài mở Khám phá (không cài); gỡ agent.
     /// </summary>
     [AvaloniaFact]
+    public void Cai_skill_toolbox_cho_agent_o_cai_dat()
+    {
+        using var h = new Harness();
+        h.Init();
+        var repo = Directory.CreateDirectory(Path.Combine(h.Dir, "repo")).FullName;
+        Harness.Wait(h.Vm.Services.Db(conn => new Toolbox.Core.Agents.AgentStore(conn).Add("claude-code", repo, Toolbox.Core.Agents.AgentMode.Ask)));
+        h.Vm.Lens = Lens.Settings;
+        Harness.Wait(h.Vm.Settings.RefreshAsync());
+        var row = Assert.Single(h.Vm.Settings.Agents);
+        Assert.Equal("Claude Code", Named<ComboBox>(h, "SkillClientBox").SelectedItem);
+        Assert.StartsWith("Chưa cài skill toolbox cho Claude Code", Named<TextBlock>(h, "SkillStatus").Text);
+        Assert.False(Named<Button>(h, "RemoveSkillButton").IsVisible);
+
+        Named<Button>(h, "InstallSkillButton").Command!.Execute(null);
+        var md = Path.Combine(repo, ".claude", "skills", "toolbox", "SKILL.md");
+        Assert.Contains("--agent claude-code", File.ReadAllText(md));
+        Assert.True(row.SkillInstalled);
+        Assert.Equal("Cài lại skill", Named<Button>(h, "InstallSkillButton").Content);
+        Assert.StartsWith("Skill toolbox đã cài cho Claude Code", row.SkillText);
+
+        row.SkillClient = "Codex"; // đổi client thì trạng thái theo client đó
+        Assert.False(row.SkillInstalled);
+        row.SkillClient = "Claude Code";
+        Assert.True(row.SkillInstalled);
+        Named<Button>(h, "RemoveSkillButton").Command!.Execute(null);
+        Assert.False(File.Exists(md));
+        Assert.False(row.SkillInstalled);
+    }
+
+    [AvaloniaFact]
     public void Cai_lenh_toolbox_o_cai_dat()
     {
         using var h = new Harness();

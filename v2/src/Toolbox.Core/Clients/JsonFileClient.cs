@@ -242,7 +242,7 @@ public static class ConfigBackup
 /// <summary>v1 <c>GitExclude</c>: file cấu hình dự án do Toolbox tạo có thể chứa bí mật, thêm vào <c>.git/info/exclude</c> để không bị commit.</summary>
 internal static class GitExclude
 {
-    public static string? Add(string workspace, string relativeFile)
+    public static string? Add(string workspace, string relativeFile, string comment = "cấu hình MCP riêng của máy này")
     {
         try
         {
@@ -255,7 +255,7 @@ internal static class GitExclude
             if (lines.Any(l => l.Trim() == pattern)) return null;
             Directory.CreateDirectory(Path.GetDirectoryName(exclude)!);
             var prefix = File.Exists(exclude) && new FileInfo(exclude).Length > 0 && !File.ReadAllText(exclude).EndsWith('\n') ? "\n" : "";
-            File.AppendAllText(exclude, prefix + "# Toolbox: cấu hình MCP riêng của máy này\n" + pattern + "\n", new UTF8Encoding(false));
+            File.AppendAllText(exclude, prefix + "# Toolbox: " + comment + "\n" + pattern + "\n", new UTF8Encoding(false));
             return $"Đã thêm {pattern} vào .git/info/exclude để file không bị commit.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

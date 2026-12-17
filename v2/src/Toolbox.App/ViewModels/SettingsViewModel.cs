@@ -129,7 +129,85 @@ public sealed partial class AgentRowViewModel : ObservableObject
         Agent = agent;
         Allowed = allowed;
         Mode = SettingsViewModel.ModeNames[(int)agent.Mode];
+        // Client mặc định đoán theo tên client lúc bắt tay MCP hoặc tên agent (codex → Codex…); không đoán được thì Claude Code.
+        var hint = (agent.ClientName + " " + agent.Name).ToLowerInvariant();
+        _skillClient = SkillClientNames.FirstOrDefault(kv => hint.Contains(kv.Value, StringComparison.Ordinal)).Key ?? SkillClients[0];
         _loading = false;
+        RefreshSkill();
+    }
+
+    // ---------------- skill toolbox (T-504) ----------------
+
+    private static readonly Dictionary<string, string> SkillClientNames = new()
+    {
+        ["Claude Code"] = "claude-code", ["Codex"] = "codex", ["Cursor"] = "cursor", ["VS Code"] = "vscode",
+    };
+
+    /// <summary>Client có thư mục skill (Claude Desktop không có).</summary>
+    public IReadOnlyList<string> SkillClients { get; } = ["Claude Code", "Codex", "Cursor", "VS Code"];
+
+    [ObservableProperty]
+    private string _skillClient;
+
+    [ObservableProperty]
+    private string _skillText = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SkillButtonText))]
+    private bool _skillInstalled;
+
+    [ObservableProperty]
+    private string? _skillError;
+
+    public string SkillButtonText => SkillInstalled ? "Cài lại skill" : "Cài skill toolbox";
+
+    partial void OnSkillClientChanged(string value)
+    {
+        if (!_loading && value is not null) RefreshSkill();
+    }
+
+    private string ClientId => SkillClientNames.GetValueOrDefault(SkillClient ?? "", "claude-code");
+
+    public void RefreshSkill()
+    {
+        try
+        {
+            var st = Toolbox.Core.Agents.ToolboxSkill.Status(Agent, ClientId);
+            SkillInstalled = st.Installed || st.OtherAgent;
+            SkillText = st.Installed ? $"Skill toolbox đã cài cho {SkillClient}: {string.Join(", ", st.Dirs)}"
+                : st.OtherAgent ? $"Skill toolbox ở {SkillClient} đang ghi tên agent khác hoặc bản cũ; bấm Cài lại."
+                : st.Foreign ? $"{SkillClient} đã có skill toolbox không do Toolbox tạo."
+                : $"Chưa cài skill toolbox cho {SkillClient}. Skill dạy agent dùng lệnh toolbox (cần cài lệnh toolbox bên dưới).";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            SkillError = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    public void InstallSkill()
+    {
+        SkillError = null;
+        try
+        {
+            var (err, _) = Toolbox.Core.Agents.ToolboxSkill.Install(Agent, ClientId);
+            SkillError = err;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            SkillError = ex.Message;
+        }
+        RefreshSkill();
+    }
+
+    [RelayCommand]
+    public void RemoveSkill()
+    {
+        SkillError = null;
+        try { Toolbox.Core.Agents.ToolboxSkill.Remove(Agent, ClientId); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SkillError = ex.Message; }
+        RefreshSkill();
     }
 
     public Toolbox.Core.Agents.AgentRecord Agent { get; }

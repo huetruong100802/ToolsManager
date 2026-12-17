@@ -145,6 +145,17 @@ $rn = Invoke-Exe $exe @('run', 'build', '--project', $proj.FullName, '--json') @
 $ad = Invoke-Exe $exe @('add', 'x', '--agent', 'a') @{ TOOLBOX2_DATA = $cliData }
 Check 'T-503 CLI project/run/agent không cài (AOT)' ($pjOk -and $rn.Code -eq 3 -and $rn.Out -match 'chưa được người dùng tin' -and $ad.Code -eq 3) "project=$($pj.Code) run=$($rn.Code) add=$($ad.Code) $($pj.Err.Trim())"
 
+# T-504: skill toolbox cho agent theo dự án, dưới AOT.
+$skData = Join-Path $out 'skill-data'
+New-Item -ItemType Directory -Force $skData | Out-Null
+$skDb = Join-Path $skData 'toolbox.db'
+$null = Invoke-Exe $exe @('status', '--json') @{ TOOLBOX2_DATA = $skData }
+$skAdd = Invoke-Exe $probe @('agent-add', $skDb, 'claude-code', $proj.FullName)
+$sk = Invoke-Exe $probe @('skill', $skDb, 'claude-code', 'claude-code')
+$skFile = Join-Path $proj.FullName '.claude/skills/toolbox/SKILL.md'
+$skOk = $sk.Code -eq 0 -and (Test-Path $skFile) -and ((Get-Content $skFile -Raw) -match 'toolbox run <task> --agent claude-code')
+Check 'T-504 skill toolbox cho agent (AOT)' ($skAdd.Code -eq 0 -and $skOk) "$($skAdd.Err.Trim()) $($sk.Out.Trim()) $($sk.Err.Trim())"
+
 Step 'đo ngưỡng T-002'
 $files = Get-ChildItem $appDir -File | Where-Object { $_.Extension -notin '.pdb', '.dbg' }
 $totalMb = [math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)
