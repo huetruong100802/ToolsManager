@@ -1,0 +1,403 @@
+# Plan và spec Toolbox v2
+
+- Quyết định: `docs/architecture/ADR/ADR-014-toolbox-v2-agent-toolkit.md`
+- Bằng chứng: `docs/research-v2-prior-art.md`
+- Ngày lập: 2026-12-17. Trạng thái từng việc ở §9.
+
+## 0. Quy tắc cho agent làm v2 (đọc trước mỗi phiên)
+
+Tài liệu này là **nguồn sự thật duy nhất** cho v2. Mục đích của các quy tắc dưới đây là để phiên dài không trôi khỏi plan.
+
+1. **Mở đầu phiên**: đọc §0, §9 (bảng trạng thái) và mục của việc đang làm. Chỉ làm việc có mã `T-…` đang ở trạng thái "Đang làm" hoặc việc kế tiếp "Chưa làm" mà mọi việc nó phụ thuộc đã "Xong".
+2. **Không thêm tính năng ngoài spec.** Thấy cần thì ghi vào §10 "Đề xuất chờ duyệt", không code.
+3. **Không đoán API bên ngoài.** Trước khi dùng một API/định dạng của dự án khác, đọc tài liệu gốc hoặc mã nguồn của nó và ghi nguồn vào `docs/research-v2-prior-art.md`. Không có nguồn thì không dùng.
+4. **Chép trước, viết sau.** Mỗi việc có cột "Lấy từ đâu" ở §8. Có nguồn thì chép/chuyển theo ADR-014 D12; chỉ tự viết khi bảng ghi "tự viết".
+5. **Xong = có bằng chứng.** Mỗi việc có "Tiêu chí xong". Chỉ đổi sang "Xong" khi tiêu chí đạt và ghi đường dẫn test/ảnh/log vào cột Bằng chứng. Chỉ có test tự động, chưa bấm tay, thì ghi đúng như vậy.
+6. **Lệch plan** (đổi tên, đổi thư viện, bỏ một tiêu chí): dừng, ghi vào §11 "Nhật ký lệch plan" với lý do, rồi mới làm. Đổi công nghệ của D7/D8 thì ghi thêm vào cuối ADR-014.
+7. **Kết thúc phiên**: cập nhật §9, commit theo quy ước repo (`feat(v2): …`), tiếng Việt.
+8. Không đụng `src/Toolbox` (v1) trừ sửa lỗi; không đụng `platform/`.
+
+## 1. Mục đích
+
+**Giúp người dùng dễ thở hơn khi tải và quản lý công cụ cho agent.** Một câu hỏi định hướng cho mọi quyết định giao diện và tính năng: *"Việc này có làm người dùng bớt phải tự tìm, tự tải, tự sửa file cấu hình, tự đoán vì sao không chạy không?"* Không thì không làm.
+
+Người dùng chính: một lập trình viên trên Windows dùng 1–3 agent (Claude Code, Codex, Cursor…) cho nhiều dự án nhiều stack (C#, Angular, Spring Boot, Android, MAUI, Go, Rust).
+
+Việc người dùng cần làm (đo trong kiểm thử chấp nhận P6):
+
+| Mã | Việc | Đích |
+|---|---|---|
+| J1 | Tìm và cài một MCP server, dùng được ngay trong Claude Code | ≤ 60 s, ≤ 3 thao tác, không mở file cấu hình |
+| J2 | Áp cùng một bộ công cụ cho dự án thứ hai, cho thêm một client nữa | ≤ 3 thao tác |
+| J3 | Biết vì sao một server không chạy | Thông báo lỗi nói nguyên nhân + một nút sửa, không cần đọc log thô |
+| J4 | Clone repo sang máy mới, có đủ công cụ dự án | Một nút "Cài đủ cho dự án này" |
+| J5 | Có workflow build/test/smoke chạy được ở máy và ở CI | Một file `mise.toml`; CI chỉ cần `mise run ci` |
+| J6 | Agent tự chạy build/test/smoke mà không phá gì | Agent chạy task qua CLI/MCP; cài mới phải được người duyệt |
+| J7 | Chuyển từ v1 không mất dữ liệu | Thư viện, workspace, workflow, agent được nhập; báo rõ phần không chuyển được |
+
+## 2. Phạm vi
+
+**Trong v2.0**: ADR-014 D1–D12 trên Windows 10/11 x64.
+
+**Ngoài v2.0** (không làm, không "chuẩn bị sẵn"): macOS/Linux; trình quản lý gói chung; container runtime/gateway MCP; remote cache; thực thi từ xa; đồng bộ đám mây; tài khoản người dùng; marketplace riêng của Toolbox.
+
+## 3. Yêu cầu
+
+Mỗi yêu cầu có mã R-…; việc ở §6 tham chiếu tới mã này.
+
+### Catalog và tìm kiếm
+- **R-01** Đồng bộ MCP Registry chính thức (`GET /v0.1/servers?version=latest`, phân trang `cursor`, tăng dần bằng `updated_since`) vào SQLite; lần đầu chạy nền, không chặn giao diện.
+- **R-02** Tìm offline trên dữ liệu đệm (tên, mô tả, title, tag) bằng SQLite FTS5; kết quả ≤ 100 ms cho 10 000 mục.
+- **R-03** Thêm catalog riêng từ file hoặc URL cùng định dạng `server.json`.
+- **R-04** Thêm nguồn skill là repo git; liệt kê skill (thư mục có `SKILL.md`, đọc frontmatter `name`, `description`).
+- **R-05** Đọc marketplace plugin (`.claude-plugin/marketplace.json`) để hiển thị.
+- **R-06** Phát hiện thứ đã có trên máy: server trong config của các client hỗ trợ, skill trong thư mục skill các agent, tool mise đã cài, thư viện v1. Hiển thị chung danh sách "Của tôi" với nhãn "chưa quản lý" và nút "Nhận quản lý".
+
+### Cài
+- **R-10** Suy ra lệnh chạy từ `server.json` (`packages[].registryType`, `runtimeHint`, `transport`, `packageArguments`, `environmentVariables`); không tự đoán ngoài các trường này.
+- **R-11** Hỗ trợ `npm`, `pypi`, `nuget`, `oci`, `mcpb`, `remotes`. `cargo` hiển thị nhưng ghi "chưa hỗ trợ cài" nếu S0 chưa kiểm.
+- **R-12** Kiểm runtime cần thiết (node/npx, uv/uvx, dotnet/dnx, docker); thiếu thì đề xuất cài bằng mise (hoặc winget cho Docker Desktop) kèm lệnh cụ thể.
+- **R-13** Form cấu hình sinh từ `environmentVariables` (và `user_config` của MCPB); trường `isSecret` lưu bằng DPAPI.
+- **R-14** Cài skill: chép thư mục vào đường dẫn skill (dự án hoặc toàn cục) của từng agent đích theo bảng `vercel-labs/skills`; tính hash theo thuật toán `skills-lock.json` v2.
+- **R-15** Cài/gỡ/bật/tắt plugin Claude Code qua CLI `claude plugin`; không tự duyệt lệnh shell của marketplace.
+- **R-16** Lock toàn máy (SQLite) và lock dự án (`.toolbox/lock.json`): tên, nguồn, phiên bản chính xác, hash (nếu có), thời điểm.
+- **R-17** Cập nhật: kiểm phiên bản mới theo nguồn; hiển thị khác biệt (phiên bản, lệnh, biến môi trường đổi); chỉ cập nhật khi người dùng bấm.
+- **R-18** Gỡ: gỡ khỏi mọi client đã nối trước, rồi xoá file Toolbox quản lý; không xoá thứ Toolbox không quản lý.
+
+### Nối client
+- **R-20** Adapter cho Claude Code, Codex, Cursor, VS Code, Claude Desktop: phát hiện cài chưa, đọc, ghi, gỡ (server và skill). Claude Code ghi qua `claude mcp add/remove`; còn lại sửa file chỉ đụng khoá của Toolbox, sao lưu trước khi ghi (giữ 20 bản).
+- **R-21** Phạm vi ghi: toàn máy hoặc dự án (file cấu hình dự án của client).
+- **R-22** Phát hiện lệch: cấu hình client bị sửa tay khác với lock → hiển thị "lệch" và cho chọn giữ bản nào.
+
+### Kiểm (sức khoẻ)
+- **R-25** "Kiểm" một server: khởi động theo đúng cấu hình đã ghi, gọi `tools/list` bằng SDK MCP C#, báo số tool, tên tool, thời gian khởi động, ước lượng token của định nghĩa tool; hết 20 s thì báo quá hạn.
+- **R-26** Lỗi thường gặp có thông điệp riêng và nút sửa: thiếu runtime, thiếu biến môi trường, sai token (401), cổng bận, lệnh không tồn tại, server ghi rác ra stdout.
+- **R-27** Kiểm tự động sau mỗi lần cài/cập nhật; kiểm thủ công từ thẻ.
+
+### Bộ và dự án
+- **R-30** Tạo/sửa/xoá bộ (tên, danh sách mục). Áp bộ cho client toàn máy hoặc cho dự án.
+- **R-31** Dự án = thư mục; file `.toolbox/project.toml` (schema §4.4) + `.toolbox/lock.json`, commit được, không chứa bí mật.
+- **R-32** Mở dự án lần đầu trên máy mới: so `project.toml` với máy, liệt kê thiếu gì, một nút "Cài đủ".
+- **R-33** Dự án lạ phải được người dùng "tin" trước khi Toolbox chạy bất kỳ task nào của nó.
+
+### Workflow
+- **R-40** Đọc và ghi tasks trong `mise.toml` của dự án (giữ nguyên định dạng và chú thích phần không sửa — bắt buộc dùng thư viện TOML giữ định dạng, chọn ở S0).
+- **R-41** Sơ đồ workflow (đồ thị `depends`) sửa được: thêm bước, nối phụ thuộc, sửa lệnh, `sources`/`outputs`, `timeout`.
+- **R-42** Lớp chạy Toolbox: chờ dòng log báo sẵn sàng, quy tắc lỗi/chậm → dừng/ghi chú/nhờ agent, chạy nền, dừng tác vụ đã bật. Lưu ở `.toolbox/flow.toml` khoá theo tên task. Bước có phần chỉ chạy trong Toolbox được đánh dấu.
+- **R-43** Chạy task: qua `mise run` cho phần mise hiểu; Toolbox giám sát tiến trình, log, cổng.
+- **R-44** Mẫu theo stack: phát hiện stack trong thư mục, đề xuất mẫu `mise.toml` (tools + tasks `build`, `test`, `smoke`, `ci`) và bộ công cụ agent đề xuất. Mẫu đợt đầu: .NET, Angular, Spring Boot (Maven và Gradle), Android (Gradle), Go, Rust. MAUI: chỉ `build`/`test` trên Windows, ghi rõ giới hạn.
+- **R-45** Sinh file CI mẫu cho GitHub Actions gọi `mise run ci` (dùng action chính thức của mise; kiểm tên action ở S0).
+
+### Agent
+- **R-50** CLI `toolbox`: `search`, `show`, `add`, `remove`, `connect`, `check`, `status`, `run`, `logs`, `project init|sync`. Đầu ra người đọc mặc định, `--json` cho agent.
+- **R-51** MCP server `toolbox mcp` (stdio, SDK C#), ≤ 8 tool: `search`, `show`, `propose_install`, `status`, `run_task`, `logs`, `stop`, `project`. Không có tool cài trực tiếp.
+- **R-52** Quản trị agent kế thừa v1: phạm vi (một dự án / toàn máy), chế độ chạy (tự động / hỏi / cấm), đề xuất chờ duyệt, nhật ký hoạt động.
+- **R-53** Skill `toolbox` (`SKILL.md`) dạy agent dùng CLI; Toolbox đề xuất cài vào client.
+
+### Chuyển từ v1
+- **R-60** Nhập từ thư mục dữ liệu v1: thư viện tool → mục "tool riêng"; workspace → dự án; workflow → `mise.toml` + `flow.toml`; agent và quyền → quản trị agent; biến nhóm bí mật → giữ mã hoá DPAPI (đọc bằng cùng tài khoản Windows).
+- **R-61** Báo cáo chuyển đổi: mục đã chuyển, mục bỏ qua kèm lý do. Không sửa dữ liệu v1.
+
+### Phi chức năng
+- **R-70** Ngưỡng hiệu năng ADR-014 D7 (exe ≤ 60 MB, mở ≤ 1,0 s, RAM rảnh ≤ 150 MB).
+- **R-71** Mọi thao tác mạng và cài chạy nền, huỷ được, không đóng băng giao diện.
+- **R-72** Chữ giao diện tiếng Việt; chuỗi tách ra file tài nguyên.
+- **R-73** Nhật ký lỗi cục bộ; không gửi dữ liệu đi đâu (không telemetry).
+
+## 4. Kiến trúc
+
+### 4.1 Thư mục
+
+```
+v2/
+  Toolbox.slnx
+  Directory.Build.props        # net10.0, Nullable, TreatWarningsAsErrors, IsAotCompatible
+  Directory.Packages.props     # quản lý phiên bản tập trung
+  THIRD_PARTY_NOTICES.md
+  src/
+    Toolbox.Core/              # domain + dịch vụ, không phụ thuộc UI
+      Catalog/                 # RegistryClient, CatalogStore (SQLite+FTS5), SkillSource, MarketplaceReader
+      Install/                 # Installer theo loại (D2), RuntimeProbe, Lock
+      Clients/                 # IClientAdapter + adapter từng client
+      Health/                  # HealthChecker (MCP client SDK)
+      Projects/                # ProjectFile (project.toml, lock.json), Trust, StackDetector, Templates
+      Flow/                    # MiseFile (đọc/ghi giữ định dạng), FlowOverlay, FlowRunner
+      Agents/                  # quản trị agent, đề xuất, nhật ký
+      Secrets/                 # DPAPI
+      Migration/               # đọc dữ liệu v1
+      Data/                    # SQLite, migration schema
+    Toolbox.App/               # Avalonia 12, MVVM
+    Toolbox.Cli/               # `toolbox` CLI + `toolbox mcp`
+  templates/                   # mẫu mise.toml theo stack, skill toolbox
+  tests/
+    Toolbox.Core.Tests/        # xUnit, file mẫu thật của từng client
+    Toolbox.App.Tests/         # Avalonia.Headless
+```
+
+Một exe duy nhất cho người dùng: `Toolbox.exe` mở GUI; `Toolbox.exe <lệnh>` chạy CLI; `Toolbox.exe mcp` chạy MCP server (cùng kiểu "một exe hai chế độ" của v1). Lệnh `toolbox` là shim trỏ vào exe này (cách đặt shim chốt ở P5).
+
+### 4.2 Mô hình dữ liệu (SQLite, WAL)
+
+| Bảng | Cột chính |
+|---|---|
+| `catalog_item` | `id`, `kind` (mcp/skill/plugin/tool), `source_id`, `name`, `version`, `title`, `description`, `payload_json` (nguyên `server.json` hoặc frontmatter), `updated_at` |
+| `catalog_fts` | FTS5 trên `name`, `title`, `description` |
+| `source` | `id`, `kind` (registry/custom/git-skill/marketplace), `url`, `last_sync`, `cursor` |
+| `installed` | `id`, `catalog_item_id` (nullable cho mục nhận quản lý), `kind`, `version`, `hash`, `install_path`, `run_spec_json`, `managed` |
+| `connection` | `installed_id`, `client`, `scope` (user/project), `project_id`, `written_at`, `fingerprint` (để phát hiện lệch) |
+| `bundle`, `bundle_item` | bộ và mục |
+| `project` | `id`, `path`, `trusted`, `last_opened` |
+| `secret` | `owner_id`, `name`, `blob` (DPAPI) |
+| `health_check` | `installed_id`, `at`, `ok`, `tool_count`, `startup_ms`, `token_estimate`, `error_code`, `detail` |
+| `agent`, `proposal`, `activity` | như v1 |
+| `run`, `run_step` | lần chạy workflow, trạng thái, đường dẫn log |
+
+Schema có số phiên bản và script nâng cấp chỉ thêm (cùng quy tắc với Platform).
+
+### 4.3 Trừu tượng chính
+
+```csharp
+interface IInstaller { bool CanHandle(CatalogEntry e); Task<InstallPlan> PlanAsync(CatalogEntry e, InstallOptions o, CancellationToken ct);
+                       Task<Installed> ApplyAsync(InstallPlan p, IProgress<string> log, CancellationToken ct); Task RemoveAsync(Installed i, CancellationToken ct); }
+interface IClientAdapter { string Id { get; } ClientPresence Detect(); IReadOnlyList<ClientEntry> Read(Scope s);
+                           Task WriteAsync(Scope s, ServerRunSpec spec, CancellationToken ct); Task RemoveAsync(Scope s, string name, CancellationToken ct);
+                           string? SkillDir(Scope s); }
+```
+
+`InstallPlan` luôn hiển thị cho người dùng (lệnh, đường dẫn, biến) trước khi `ApplyAsync`. Agent chỉ tạo được `InstallPlan` thành đề xuất.
+
+### 4.4 File trong repo dự án
+
+`.toolbox/project.toml`
+```toml
+schema = 1
+bundles = ["dotnet-angular"]          # bộ dùng chung (tên bộ trên máy)
+clients = ["claude-code", "codex"]    # client đích của dự án
+
+[[mcp]]                               # mục riêng của dự án, ngoài bộ
+name = "io.github.microsoft/playwright-mcp"
+version = "1.2.3"
+env = ["PLAYWRIGHT_BROWSERS_PATH"]   # chỉ tên, không giá trị
+
+[[skill]]
+source = "github:vercel-labs/agent-skills"
+name = "web-design-guidelines"
+```
+
+`.toolbox/lock.json`: danh sách mục đã giải với phiên bản chính xác, `registryType`, `identifier`, hash. `.toolbox/flow.toml`: phần chạy riêng của Toolbox, khoá theo tên task mise (ví dụ `[task.api] ready_log = "Now listening on"`, `[[task.api.rule]] on = "failed" do = "stop"`).
+
+### 4.5 Luồng "Cài & Nối" (J1)
+
+1. Người dùng chọn thẻ → `PlanAsync` theo `registryType` → hiển thị kế hoạch (lệnh, biến cần nhập, client đích đã chọn sẵn theo dự án hiện tại).
+2. Bấm **Cài & Nối** → kiểm runtime (R-12) → cài → ghi bí mật → ghi vào từng client (R-20) → kiểm sức khoẻ (R-25).
+3. Thẻ hiển thị "Chạy được · 14 tool · ~3,2k token" hoặc lỗi kèm nút sửa (R-26).
+
+## 5. Spec giao diện
+
+### 5.1 Bố cục
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│ ◆ Toolbox   [ Dự án: shop-api ▾ ]                      ⚙   ─ □ ✕   │  thanh tiêu đề (kéo được)
+├─────────────────────────────────────────────────────────────────────┤
+│  🔍  Tìm công cụ, hoặc gõ lệnh…                          Ctrl+K     │  omnibar
+│      ( Khám phá )  ( Của tôi )  ( Dự án )                           │  ba lăng kính
+├─────────────────────────────────────────────────────────────────────┤
+│  ┌─ Playwright MCP ─────────────── npm · microsoft ✓ ─── [Cài & Nối] │  thẻ đóng
+│  │  Điều khiển trình duyệt cho kiểm thử…                            │
+│  └──────────────────────────────────────────────────────────────── │
+│  ┌─ GitHub ──────────────────────── từ xa · github ✓ ─────── [Nối] │
+│  │  Nối tới:  [✓ Claude Code] [✓ Codex] [ Cursor ]   Phạm vi: Dự án │  thẻ đang mở
+│  │  Cần: GITHUB_TOKEN [••••••••]                                    │
+│  │  Lệnh: (URL lấy từ remotes của server.json)                      │
+│  │                                    [Huỷ]  [Nối vào 2 client]     │
+│  └──────────────────────────────────────────────────────────────── │
+├─────────────────────────────────────────────────────────────────────┤
+│ ● Đang cài Playwright MCP… 62%   ✓ GitHub chạy được · 41 tool   ⌃  │  dải hoạt động
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### 5.2 Ba lăng kính
+
+- **Khám phá**: kết quả catalog. Bộ lọc là chip ngay dưới omnibar (Loại: MCP / Skill / Plugin / Tool; Chạy: cục bộ / từ xa; Nguồn). Không có omnibar trống: khi chưa gõ thì hiện "Gợi ý cho dự án này" (theo stack phát hiện) và "Mới cập nhật".
+- **Của tôi**: mọi thứ đã cài và đã phát hiện, nhóm theo trạng thái: *Cần chú ý* (lỗi, lệch, có cập nhật) lên đầu, rồi *Đang dùng*, *Chưa quản lý*. Hàng chip trên cùng là client đã phát hiện; bấm một client để lọc. Bộ (profile) hiện thành hàng thẻ ngang có thể kéo mục vào.
+- **Dự án**: tiêu đề là đường dẫn và stack phát hiện. Ba khối dọc: *Công cụ của dự án* (từ `project.toml`, nút "Cài đủ"), *Workflow* (sơ đồ thu gọn, bấm để mở sơ đồ toàn cửa sổ), *Lần chạy* (danh sách gần nhất). Chưa có dự án: một nút "Mở thư mục…" và danh sách gần đây.
+
+### 5.3 Omnibar
+
+- Gõ chữ thường → tìm trên tất cả (catalog + của tôi + task dự án), nhóm kết quả theo lăng kính, Enter mở mục đầu.
+- Tiền tố `>` → lệnh (danh sách lệnh có tìm kiếm mờ): "Cài đủ cho dự án", "Kiểm tất cả", "Chạy task…", "Đồng bộ catalog", "Nhập dữ liệu v1"…
+- Tiền tố `@` → chọn client; `#` → chọn dự án.
+- Phím: `Ctrl+K` mở/đặt con trỏ; `Ctrl+1/2/3` đổi lăng kính; `↑↓` chọn thẻ; `Space` mở/đóng thẻ; `Ctrl+Enter` hành động chính của thẻ; `Esc` đóng thẻ/xoá ô.
+
+### 5.4 Thẻ
+
+- Đóng: tên, một dòng mô tả, huy hiệu loại + cách chạy + nhà phát hành (✓ khi namespace đã xác minh), trạng thái (Chưa cài / Chạy được / Lỗi / Có cập nhật / Lệch), một nút hành động chính.
+- Mở (tại chỗ, đẩy thẻ dưới xuống, hoạt ảnh ≤ 150 ms): chip client đích, phạm vi, form biến, lệnh sẽ chạy (chỉ đọc, chép được), kết quả kiểm sức khoẻ gần nhất (danh sách tool có thể mở), các hành động phụ (Cập nhật, Gỡ, Mở thư mục, Xem nguồn).
+- Chỉ một thẻ mở một lúc.
+
+### 5.5 Sơ đồ workflow
+
+Mở toàn vùng nội dung (không cửa sổ mới), nút quay lại ở góc. Nút = task mise; cạnh = `depends`. Bấm nút: bảng sửa nở ra bên dưới sơ đồ (không phải sidebar). Biểu tượng nhỏ trên nút có phần "chỉ trong Toolbox". Thanh trên: Chạy tất cả, Chạy tới…, Mở `mise.toml`. Bố cục đồ thị chuyển từ `StackGraphLayout` của v1.
+
+### 5.6 Dải hoạt động
+
+Một dòng ở đáy, luôn có. Mỗi việc nền là một chip (đang chạy có tiến độ, lỗi màu đỏ). Bấm chip hoặc `Ctrl+J` → nở lên 40% chiều cao thành bảng log của việc đó, có nút Huỷ/Thử lại. Tự thu lại khi xong nếu không lỗi.
+
+### 5.7 Hình thức
+
+Theme Fluent của Avalonia, theo sáng/tối hệ thống, màu nhấn theo Windows. Font Inter (gói `Avalonia.Fonts.Inter`) cho giao diện, mono cho lệnh. Khoảng cách theo lưới 4 px. Không biểu tượng trang trí; biểu tượng chỉ khi mang nghĩa (loại, trạng thái). Trạng thái trống luôn có một câu nói phải làm gì và một nút.
+
+### 5.8 Tiêu chí chấp nhận giao diện
+
+- Không có sidebar cố định; không có cửa sổ con ngoài: Cài đặt (mở như lăng kính thứ tư ẩn qua ⚙), hộp xác nhận nguy hiểm, chọn thư mục của hệ điều hành.
+- Mọi việc J1–J7 làm được chỉ bằng bàn phím.
+- Ảnh chụp sáng/tối/trống bằng Avalonia.Headless cho mỗi lăng kính (thay `tools/shoot.ps1` của v1).
+- Cửa sổ rộng tối thiểu 720 px vẫn dùng được (thẻ xuống một cột).
+
+## 6. Các giai đoạn và việc
+
+Ký hiệu: **Lấy từ** xem §8. Mỗi giai đoạn kết thúc bằng một cổng; chưa qua cổng thì không bắt đầu giai đoạn sau.
+
+### P0. Spike và nền móng (cổng: ngưỡng D7)
+
+| Mã | Việc | Tiêu chí xong | Yêu cầu |
+|---|---|---|---|
+| T-001 | Tạo `v2/` (solution, `Directory.Build.props/Packages.props`, 3 project, 2 project test), CI GitHub Actions `windows-latest` build + test + publish AOT | `dotnet test v2/Toolbox.slnx` xanh trên CI; artifact exe có trong lần chạy CI | — |
+| T-002 | App Avalonia 12 trống (cửa sổ, omnibar giả, ba lăng kính giả) publish NativeAOT | Đo exe, thời gian mở, RAM rảnh trên Windows; ghi số vào §11 và ADR-014 | R-70 |
+| T-003 | `Toolbox.exe mcp` với SDK `ModelContextProtocol`, một tool `ping`, dưới AOT | Claude Code gọi được `ping`; publish không cảnh báo trim/AOT | R-51 |
+| T-004 | Client kiểm sức khoẻ bằng SDK: khởi động một server npm có thật, gọi `tools/list` dưới AOT | Test tích hợp chạy được trên CI (cần Node) | R-25 |
+| T-005 | Chọn thư viện TOML giữ định dạng + hỗ trợ AOT; test đọc–sửa–ghi `mise.toml` mẫu giữ chú thích | Test round-trip; ghi tên, phiên bản, giấy phép vào research | R-40 |
+| T-006 | `Microsoft.Data.Sqlite` + FTS5 dưới AOT; hai tiến trình ghi cùng lúc ở WAL | Test hai tiến trình ghi 1000 lần không lỗi | R-02 |
+| T-007 | Kiểm các điểm "chưa kiểm" trong research: đường dẫn cấu hình 5 client trên máy thật, tên action mise cho GitHub Actions, chỉ mục skill trên website | Bảng research cập nhật, mỗi dòng có nguồn | R-20, R-45, R-04 |
+
+**Cổng P0**: T-002 đạt ngưỡng hoặc đã chọn phương án dự phòng và ghi vào ADR-014.
+
+### P1. Lõi catalog và dữ liệu (cổng: tìm được offline)
+
+| Mã | Việc | Tiêu chí xong | Yêu cầu |
+|---|---|---|---|
+| T-101 | Schema SQLite v1 + migration | Test tạo mới và nâng cấp | §4.2 |
+| T-102 | `RegistryClient` (sinh DTO từ `openapi.yaml` v0.1, đồng bộ đầy đủ + tăng dần) | Test với bản ghi API thật lưu làm fixture; đồng bộ toàn bộ registry thật một lần, ghi số mục | R-01 |
+| T-103 | Tìm FTS5 | 10 000 mục, truy vấn ≤ 100 ms (test hiệu năng) | R-02 |
+| T-104 | Catalog riêng từ file/URL | Test | R-03 |
+| T-105 | Nguồn skill git (clone nông vào thư mục đệm, đọc frontmatter) | Test với repo mẫu cục bộ | R-04 |
+| T-106 | Đọc `marketplace.json` | Test với file mẫu theo tài liệu Claude Code | R-05 |
+
+### P2. Cài, nối, kiểm (cổng: J1 chạy được bằng CLI)
+
+| Mã | Việc | Tiêu chí xong | Yêu cầu |
+|---|---|---|---|
+| T-201 | `RuntimeProbe` (node, uv, dotnet, docker, mise, claude, codex) | Test với PATH giả | R-12 |
+| T-202 | Installer npm/pypi/nuget (dựng `ServerRunSpec` từ `server.json`) | Test với 10 `server.json` thật từ registry làm fixture | R-10, R-11 |
+| T-203 | Installer `remotes` | Test | R-11 |
+| T-204 | Installer `oci` | Test dựng lệnh; chạy thật nếu CI có Docker, nếu không ghi "chưa chạy thật" | R-11 |
+| T-205 | Installer `mcpb` + form `user_config` | Test với một `.mcpb` mẫu từ repo `modelcontextprotocol/mcpb` | R-11, R-13 |
+| T-206 | Bí mật DPAPI | Test mã hoá/giải mã; agent không đọc được giá trị | R-13 |
+| T-207 | Adapter Claude Code (chuyển từ `src/Toolbox/Core/AgentClients/ClaudeCodeClient.cs`) | Test với `~/.claude.json` mẫu; chạy thật trên máy người dùng | R-20 |
+| T-208 | Adapter Codex (chuyển từ `CodexClient.cs`) | Như trên | R-20 |
+| T-209 | Adapter Cursor, VS Code, Claude Desktop | Test với file mẫu thật thu ở T-007 | R-20 |
+| T-210 | Phạm vi dự án + phát hiện lệch | Test | R-21, R-22 |
+| T-211 | `HealthChecker` + phân loại lỗi R-26 | Test mỗi mã lỗi bằng server giả | R-25–R-27 |
+| T-212 | Installer skill + hash tương thích `skills-lock.json` v2 | Hash khớp với `npx skills` trên cùng thư mục (test so sánh) | R-14 |
+| T-213 | Plugin Claude Code qua CLI | Test với `claude` giả; chạy thật một lần | R-15 |
+| T-214 | Lock, cập nhật, gỡ | Test | R-16–R-18 |
+| T-215 | CLI `search/show/add/remove/connect/check/status` | J1 làm được bằng CLI, ghi lại phiên chạy làm bằng chứng | R-50 |
+
+### P3. Giao diện (cổng: J1–J3 trên GUI)
+
+| Mã | Việc | Tiêu chí xong | Yêu cầu |
+|---|---|---|---|
+| T-301 | Khung: thanh tiêu đề, omnibar, ba lăng kính, dải hoạt động | Ảnh headless sáng/tối | §5.1 |
+| T-302 | Khám phá + thẻ mở tại chỗ + Cài & Nối | J1 trên GUI ≤ 60 s (bấm tay, ghi thời gian) | §5.2, §5.4 |
+| T-303 | Của tôi (nhóm trạng thái, client, bộ) | Ảnh + test ViewModel | §5.2, R-30 |
+| T-304 | Omnibar lệnh `>`, `@`, `#` + phím tắt | Test ViewModel; J1–J3 chỉ bằng bàn phím | §5.3 |
+| T-305 | Dải hoạt động + bảng log | Ảnh | §5.6 |
+| T-306 | Cài đặt (nguồn catalog, client, thư mục dữ liệu) | Ảnh | — |
+
+### P4. Dự án và workflow (cổng: J4, J5)
+
+| Mã | Việc | Tiêu chí xong | Yêu cầu |
+|---|---|---|---|
+| T-401 | `project.toml`/`lock.json`, tin dự án, "Cài đủ" | Test; J4 bấm tay trên máy thứ hai hoặc thư mục dữ liệu thứ hai | R-31–R-33 |
+| T-402 | `StackDetector` (chuyển từ `ToolCatalog`/`Capabilities` v1) + mẫu theo stack | Test với repo mẫu mỗi stack; `mise run build` chạy thật cho .NET, Angular, Go, Rust trên CI | R-44 |
+| T-403 | Đọc/ghi tasks `mise.toml` giữ định dạng | Test round-trip với mẫu có chú thích | R-40 |
+| T-404 | Sơ đồ workflow sửa được (chuyển `StackGraphLayout`, `StackGraphEditor`) | Ảnh + test | R-41, §5.5 |
+| T-405 | `flow.toml` + `FlowRunner` (chờ log, quy tắc, chạy nền, dừng; chuyển từ `StackRunner`, `StackRules`, `DetachedRun`) | Test chuyển từ test v1 tương ứng | R-42, R-43 |
+| T-406 | Sinh GitHub Actions gọi `mise run ci` | Workflow mẫu chạy xanh trên một repo thử | R-45 |
+
+### P5. Agent (cổng: J6)
+
+| Mã | Việc | Tiêu chí xong | Yêu cầu |
+|---|---|---|---|
+| T-501 | Quản trị agent (chuyển `Core/Agents` v1 sang SQLite) | Test chuyển từ v1 | R-52 |
+| T-502 | MCP server 8 tool | Claude Code thật chạy `run_task build` trong dự án mẫu; `propose_install` tạo đề xuất, không cài | R-51 |
+| T-503 | CLI `run/logs/project` + shim `toolbox` trên PATH | Agent gọi qua terminal được | R-50 |
+| T-504 | Skill `toolbox` + cài vào client | Claude Code thật dùng skill để chạy test | R-53 |
+
+### P6. Chuyển đổi và phát hành (cổng: ngang bằng v1)
+
+| Mã | Việc | Tiêu chí xong | Yêu cầu |
+|---|---|---|---|
+| T-601 | Nhập dữ liệu v1 + báo cáo | Test trên bản sao dữ liệu v1 thật của người dùng (chép, không đọc trực tiếp) | R-60, R-61 |
+| T-602 | Kiểm thử chấp nhận J1–J7 bấm tay, ghi thời gian | Bảng kết quả trong `docs/plan-v2.md` §9 | §1 |
+| T-603 | Phát hành: `release.yml` thêm job v2, tag `v2.*`; README mới; "Giới hạn đã biết" trung thực | Release có exe + sha256 | — |
+| T-604 | Quyết định ngừng v1 (ADR mới) | ADR | — |
+
+## 7. Kiểm thử và bằng chứng
+
+- Mỗi adapter client, installer có test với **file mẫu thật** (thu thập ở T-007, lưu `v2/tests/fixtures/`), không với file tự bịa.
+- Fixture từ registry là bản ghi API thật, ghi ngày lấy.
+- Test giao diện bằng Avalonia.Headless cho ViewModel và ảnh chụp; bấm tay ghi riêng.
+- Lệnh kiểm toàn bộ: `pwsh -NoProfile -File v2/scripts/verify.ps1` (tạo ở T-001): build, test, publish AOT, đo kích thước exe.
+- Ghi bằng chứng vào cột Bằng chứng ở §9. "Chỉ test tự động" và "đã bấm tay" là hai trạng thái khác nhau.
+
+## 8. Lấy từ đâu
+
+| Phần | Nguồn | Cách dùng |
+|---|---|---|
+| DTO và API registry | `modelcontextprotocol/registry` `docs/reference/api/openapi.yaml` | Sinh/viết DTO theo đúng spec |
+| Định dạng catalog | `server.json` schema (`static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json`, kiểm phiên bản mới nhất ở T-007) | Lưu nguyên trong `payload_json` |
+| Khung app Avalonia + AOT | UniGetUI `src/UniGetUI.Avalonia/*.csproj`, `scripts/publish-nativeaot.ps1` (MIT) | Chép cấu hình publish |
+| Gọi CLI plugin của agent | UniGetUI extension Agent Skills (MIT) | Đọc cách gọi `claude plugin`, chuyển sang adapter |
+| Bảng đường dẫn skill | `vercel-labs/skills` `docs/agents.md` (MIT) | Chép thành dữ liệu (JSON nhúng), ghi nguồn |
+| Hash skill | `vercel-labs/skills` README mục `skills-lock.json` | Cài đặt theo mô tả, test so khớp |
+| Mô hình profile | MCPM README, Docker MCP Toolkit | Khái niệm, không chép code |
+| MCPB | `modelcontextprotocol/mcpb` `MANIFEST.md` | Đọc `manifest.json`, `user_config` |
+| MCP server/client | NuGet `ModelContextProtocol` | Dùng gói |
+| Workflow chạy chung | mise tasks (`docs/tasks/task-configuration.md`) | Sinh `mise.toml` |
+| Adapter Claude Code, Codex; phát hiện stack; bố cục và sửa đồ thị; runner, quy tắc, chạy nền; quản trị agent; DPAPI | v1 `src/Toolbox/Core/...` | Chuyển sang .NET 10, giữ test tương ứng |
+| Omnibar, lăng kính, dải hoạt động | tự viết (Avalonia) | — |
+
+## 9. Bảng trạng thái
+
+| Mã | Trạng thái | Bằng chứng | Ghi chú |
+|---|---|---|---|
+| ADR-014, plan, research | Xong | các file này | Chưa có code v2 |
+| T-001 … T-007 | Chưa làm | | Bắt đầu từ đây |
+| T-101 … T-106 | Chưa làm | | |
+| T-201 … T-215 | Chưa làm | | |
+| T-301 … T-306 | Chưa làm | | |
+| T-401 … T-406 | Chưa làm | | |
+| T-501 … T-504 | Chưa làm | | |
+| T-601 … T-604 | Chưa làm | | |
+
+Khi bắt đầu một giai đoạn, tách dòng gộp thành từng việc.
+
+## 10. Đề xuất chờ duyệt
+
+(Trống. Ý tưởng ngoài spec ghi ở đây, không code.)
+
+## 11. Nhật ký lệch plan và số đo
+
+(Trống.)
+
+## 12. Rủi ro
+
+| Rủi ro | Dấu hiệu | Xử lý |
+|---|---|---|
+| Một thư viện bắt buộc không chạy dưới AOT | Cảnh báo trim ở T-002…T-006 | Phương án dự phòng D7 |
+| API registry đổi khi lên GA | Lỗi parse khi đồng bộ | `RegistryClient` cô lập, có fixture; đổi phiên bản API là một việc riêng |
+| Client đổi định dạng cấu hình | Test adapter với file mới hỏng | Ưu tiên CLI chính thức của client; adapter có phát hiện phiên bản |
+| Mẫu stack sai với dự án thật | Người dùng sửa tay nhiều | Mẫu là đề xuất, luôn cho xem trước và sửa trước khi ghi |
+| Phiên agent dài trôi khỏi plan | Việc không có mã T-…, file ngoài §4.1 | Quy tắc §0; review theo §9 |

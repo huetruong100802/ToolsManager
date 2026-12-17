@@ -9,6 +9,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Pick the side first. The rules are different on each.
 
+3. **Toolbox v2 (planned rewrite, no code yet)**: `v2/` per ADR-014. It is an agent toolkit manager: find, install, connect, check and compose MCP servers, skills, plugins and CLI tools per project, built on .NET 10 + Avalonia 12 + NativeAOT, with workflows in `mise.toml`. **Before any v2 work, read `docs/plan-v2.md` §0 and §9 and follow them.** Work only on the `T-…` task the status table allows. Do not add features outside the spec. Do not use an external API that has no source in `docs/research-v2-prior-art.md`. Log any deviation in §11 before acting. v1 (`src/Toolbox`) gets bug fixes only until v2 passes the P6 gate.
+
 ## Commands
 
 All commands run from the repo root. The environment is Windows, so use `pwsh`.

@@ -1,0 +1,45 @@
+# Nghiên cứu giải pháp có sẵn cho Toolbox v2 (2026-12-17)
+
+Tài liệu này là bằng chứng cho ADR-014 và `docs/plan-v2.md`. Mỗi dòng ghi nguồn đã đọc. Dòng nào chưa kiểm bằng tay hay bằng chạy thật thì ghi **chưa kiểm**. Agent làm v2 không được dựa vào điều gì không có ở đây hoặc trong tài liệu gốc mà không ghi bổ sung vào đây trước.
+
+## 1. Ai đang làm phần nào
+
+| Dự án | Làm gì | Giấy phép | Dùng lại cho v2 thế nào | Nguồn đã đọc |
+|---|---|---|---|---|
+| MCP Registry chính thức (`registry.modelcontextprotocol.io`) | Danh bạ MCP server công khai, REST API `GET /v0.1/servers` (tham số `search`, `cursor`, `limit`, `version=latest`, `updated_since`), `/v0.1/servers/{name}/versions[/{version}]`. API đóng băng ở v0.1 từ 2025-10-24. | Đang chuyển MIT → Apache-2.0 | Nguồn catalog chính. Định dạng `server.json` làm định dạng catalog nội bộ luôn. | README và `docs/reference/api/openapi.yaml` của repo `modelcontextprotocol/registry`; đã gọi API thật ngày 2026-12-17 (trả về `servers[]` + `metadata.nextCursor`) |
+| `server.json` | `packages[].registryType` ∈ `npm`, `pypi`, `nuget`, `oci`, `mcpb`, `cargo`; `runtimeHint` (`npx`, `dnx`, …); `transport.type` ∈ `stdio`, `streamable-http`, `sse`; `environmentVariables[]` có `isSecret`; `remotes[]` cho server từ xa | như trên | Bộ cài suy ra lệnh chạy từ đây, không tự đoán | `docs/reference/server-json/generic-server-json.md` |
+| Thực tế registry | 100 server đầu (`version=latest`, xếp theo tên): 94 chỉ có `remotes` (server từ xa), 5 npm, 1 pypi | — | "Cài" phần lớn là **ghi URL vào client**, không phải tải code. Đăng nhập OAuth do client lo | Gọi API thật 2026-12-17; mẫu nhỏ, chưa phải thống kê toàn bộ |
+| UniGetUI (Devolutions, trước là WingetUI) | GUI cho WinGet, Scoop, Chocolatey, npm, pip, uv, Cargo, .NET Tool, vcpkg…; có extension **Agent Skills** (cài skill vào thư mục skill của từng agent; quản plugin Claude Code, Codex, Cursor, Copilot qua CLI của chính chúng); CLI + IPC API cục bộ | MIT | Mẫu kiến trúc và code đọc được: Avalonia 12.0.4 + `CommunityToolkit.Mvvm` + **NativeAOT** (`PublishAot=true`) cho cả Windows/macOS/Linux; quy tắc "không tự duyệt lệnh shell do marketplace đưa"; gọi CLI của agent thay vì tự sửa file plugin | README, `docs/CLI.md`, `docs/IPC.md`, `src/UniGetUI.Avalonia/UniGetUI.Avalonia.csproj` |
+| ToolHive (Stacklok) | Chạy MCP server trong container, gateway, registry server, app desktop (toolhive-studio: Electron 45 + React + TanStack) | Apache-2.0 | Không chép runtime container. Học: catalog = `server.json` + `_meta` riêng; "nhóm" server; tự kết nối client | README `stacklok/toolhive`, `toolhive-studio/package.json` |
+| Docker MCP Toolkit | Catalog → profile → gateway; `docker mcp gateway run --profile <id>`; catalog tuỳ chỉnh qua OCI | (sản phẩm Docker) | Khái niệm **profile** = nhóm server đặt tên, gắn vào client | docs.docker.com/ai/mcp-catalog-and-toolkit (qua kết quả tìm kiếm, chưa đọc trang gốc đầy đủ) |
+| MCPM (`pathintegral-institute/mcpm.sh`) | CLI: cài server một lần vào cấu hình chung, **profile là tag**, gắn vào Claude Desktop, Cursor, Windsurf…, router | MIT | Mẫu mô hình "cài một lần, gắn nhiều client"; code quản lý cấu hình từng client (Python) để tham khảo khi viết adapter C# | README |
+| `vercel-labs/skills` (`npx skills`) | Cài skill (thư mục có `SKILL.md`) cho 80 agent; bảng đường dẫn skill dự án/toàn cục từng agent; `skills-lock.json` v2 có `computedHash` (SHA-256 theo quy tắc ghi trong README) | MIT | **Chép bảng đường dẫn agent** (`docs/agents.md`) làm dữ liệu adapter; **chép thuật toán hash** để lock file của Toolbox tương thích với `skills-lock.json` | README, `docs/agents.md` |
+| Agent Skills (agentskills.io) | Chuẩn mở `SKILL.md`, đã chuyển cho Agentic AI Foundation (Linux Foundation) | mở | Định dạng skill v2 hỗ trợ | Thông báo của Anthropic (qua tìm kiếm) |
+| Plugin Claude Code | `marketplace.json` (`name`, `owner`, `plugins[]` với `name`, `source`); plugin chứa skills, agents, hooks, MCP servers | — | Đọc marketplace để hiển thị; cài qua `claude plugin …` như UniGetUI | code.claude.com/docs/en/plugins/marketplace-reference (qua tìm kiếm) |
+| MCPB (`.mcpb`) | Zip gồm server cục bộ + `manifest.json` (`server.type` ∈ `node`, `python`, `binary`; `user_config` sinh form cấu hình) | — | Cài được gói `.mcpb` (registryType `mcpb`); dùng `user_config` để sinh form | `modelcontextprotocol/mcpb` `MANIFEST.md` |
+| mise | Ghim phiên bản công cụ (backend aqua, npm, cargo…), biến môi trường, **tasks**: `depends`, `wait_for`, `sources`/`outputs` (bỏ qua task không đổi), `cache` (thử nghiệm, có remote cache), `timeout`, `retry`/`shard`/`matrix` (thử nghiệm), `run_windows`, sandbox. `mise mcp` (thử nghiệm) cho agent đọc tool/task/env và chạy task; từ chối dự án chưa `mise trust` | MIT | **Lớp workflow chạy được cả máy dev lẫn CI** (`mise run`). Toolbox sinh và sửa `mise.toml`, không tự viết lại task runner cho CI | `docs/mcp.md`, `docs/tasks/task-configuration.md`, `docs/installing-mise.md` (có bản Windows qua winget/Scoop/PowerShell) |
+| WinGet Configuration | File `.winget` (DSC), `winget configure -f`; cần module `Microsoft.WinGet.DSC` | — | Cài app desktop/SDK cấp máy (Android Studio, VS Build Tools…) khi mise không có | learn.microsoft.com (qua tìm kiếm); **chưa kiểm** COM API |
+| MCP C# SDK chính thức (`ModelContextProtocol` NuGet) | Client + server stdio/HTTP, đang ở 2.x | Apache-2.0/MIT | Viết MCP server của Toolbox và bộ "kiểm tra sức khoẻ" (client gọi `tools/list`) | nuget.org, csharp.sdk.modelcontextprotocol.io (qua tìm kiếm); **chưa kiểm** tương thích NativeAOT |
+| Đặc tả MCP | Bản mới nhất 2026-07-28: không còn handshake phiên, mỗi request mang phiên bản; tasks thành extension | — | Không tự cài đặt giao thức; dùng SDK | blog.modelcontextprotocol.io (qua tìm kiếm) |
+| WPF Fluent (.NET 9/10) | `ThemeMode` vẫn là API thử nghiệm (`WPF0001`), phủ control chưa đủ | — | Lý do không ở lại WPF cho bản viết lại | learn.microsoft.com "What's new .NET 10" (qua tìm kiếm) |
+
+## 2. Vị trí cấu hình MCP của client (cần kiểm lại từng cái trong S0)
+
+Nguồn tìm kiếm không thống nhất hoàn toàn. Bảng dưới là điểm bắt đầu, **adapter nào cũng phải có test với file mẫu thật của client đó trước khi bật**.
+
+| Client | Cách ghi ưu tiên | File (Windows) | Khoá gốc |
+|---|---|---|---|
+| Claude Code | CLI `claude mcp add` | `~/.claude.json`, dự án `.mcp.json` | `mcpServers` |
+| Claude Desktop | sửa file | `%APPDATA%\Claude\claude_desktop_config.json` | `mcpServers` |
+| Codex | sửa file (cách v1 đang làm) | `~/.codex/config.toml` hoặc `%CODEX_HOME%` | `[mcp_servers.<tên>]` |
+| Cursor | sửa file | `~/.cursor/mcp.json`, dự án `.cursor/mcp.json` | `mcpServers` |
+| VS Code / Copilot | sửa file | `.vscode/mcp.json` (dự án), user `mcp.json` | `servers` |
+| Windsurf | sửa file | `~/.codeium/windsurf/mcp_config.json` | `mcpServers` |
+
+v1 đã có adapter cho Claude Code và Codex (`src/Toolbox/Core/AgentClients/`), chạy thật trên máy người dùng; logic đó được chuyển sang v2.
+
+## 3. Kết luận dùng cho ADR
+
+1. Không viết lại trình quản lý gói (UniGetUI, winget, mise làm rồi), không viết runtime container/gateway (ToolHive, Docker), không viết task runner cho CI (mise).
+2. Chỗ còn trống mà Toolbox lấp: **một nơi** để tìm, cài, nối và kiểm tra *bộ công cụ của agent* (MCP server, skill, plugin, CLI) **theo từng dự án**, rồi ghép chúng thành workflow chạy được ở máy và CI, có kiểm soát khi agent tự gọi.
+3. Công nghệ đã được chứng minh trên đúng loại app này: .NET 10 + Avalonia 12 + NativeAOT (UniGetUI phát hành bằng nó trên cả ba hệ điều hành).
