@@ -394,7 +394,7 @@ Ký hiệu: **Lấy từ** xem §8. Mỗi giai đoạn kết thúc bằng một 
 | T-203 | Xong | Như T-202 (remotes: URL có biến, header) | |
 | T-204 | Xong | Như T-202 (oci: `docker run -i --rm`, `-e`) | Chưa chạy container thật |
 | T-205 | Xong | Test `McpbTests` (13, gồm ca chép từ SDK); tải thật một `.mcpb` từ registry, sha256 khớp | Cài `.mcpb` qua CLI chưa có (để giao diện P3), lệch §11 P2 mục 4 |
-| T-206 | Xong (chỉ test tự động) | Test `SecretStoreTests`; `verify.ps1` probe `install` có DPAPI khi chạy trên Windows (CI) | Ngoài Windows báo lỗi rõ, không lưu dạng rõ |
+| T-206 | Xong (chỉ test tự động) | Test `SecretStoreTests`; probe `install` (có DPAPI) đạt dưới NativeAOT trên Windows ở CI run 49993642513 | Ngoài Windows báo lỗi rõ, không lưu dạng rõ |
 | T-207 | Một phần | Test `ClientAdapterTests` (đọc `.claude.json` mẫu, CLI giả: gỡ trước rồi `add-json` qua stdin) | Chạy thật bị Claude Code từ chối vì Toolbox chạy trong phiên Claude Code (`docs/evidence/v2-p2-j1-cli.md`). **Cần chạy trên máy người dùng** |
 | T-208 | Xong (Linux) | Test `ClientAdapterTests` (6 ca Codex); J1 bằng CLI ghi `~/.codex/config.toml` thật | Chưa chạy `codex` thật để đọc lại (không có Codex CLI trong container) |
 | T-209 | Một phần | Test `ClientAdapterTests` (JSON: giữ khoá lạ, sao lưu 20, chú thích, dự án + git exclude); J1 ghi `~/.cursor/mcp.json` | Đường dẫn theo add-mcp, **chưa kiểm trên Windows thật** (T-007) |
@@ -404,7 +404,7 @@ Ký hiệu: **Lấy từ** xem §8. Mỗi giai đoạn kết thúc bằng một 
 | T-213 | Xong | Test `ClaudePluginTests` (CLI giả theo JSON thật) + chạy thật `claude plugin install/list/uninstall` với marketplace cục bộ (`TOOLBOX_LIVE_CLAUDE=1`) | Nhánh `--accept-command` chưa chạy thật |
 | T-214 | Xong | Test `LifecycleTests` (lock máy + dự án, khác biệt, áp cập nhật, gỡ đúng thứ tự, giữ thư mục bị sửa) | "Cài đủ" từ lock dự án là T-401 |
 | T-215 | Xong (Linux) | Test `CliCommandsTests`; `docs/evidence/v2-p2-j1-cli.md`; `verify.ps1` "T-215 CLI status --json (AOT)" | Claude Code xem T-207 |
-| Kiểm P2 dưới AOT | Xong (Linux) | `verify.ps1`: "T-201…T-214 cài, nối, lệch, hash skill (AOT)", "T-215 CLI status --json (AOT)" đạt trên Linux | Windows: chờ CI |
+| Kiểm P2 dưới AOT | Xong | `verify.ps1`: "T-201…T-214 cài, nối, lệch, hash skill (AOT)", "T-215 CLI status --json (AOT)" đạt trên Linux và trên Windows (CI run 49993642513, commit bf4dc2f: 146 test đạt, publish 54.6 MB, mở cửa sổ 121 ms, RAM rảnh 68 MB) | CI lần đầu hỏng 2 test chỉ có trên Windows (tìm `cmd.exe` ghép thêm đuôi PATHEXT; JSON ghi CRLF) — đã sửa ở bf4dc2f |
 | Cổng P2 | Đạt một phần | J1 bằng CLI với Codex, Cursor | Còn: J1 với Claude Code ngoài phiên Claude Code, trên máy người dùng |
 | T-301 … T-306 | Chưa làm | | |
 | T-401 … T-406 | Chưa làm | | |
