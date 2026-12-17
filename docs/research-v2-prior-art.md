@@ -19,8 +19,10 @@ Tài liệu này là bằng chứng cho ADR-014 và `docs/plan-v2.md`. Mỗi dò
 | MCPB (`.mcpb`) | Zip gồm server cục bộ + `manifest.json` (`server.type` ∈ `node`, `python`, `binary`; `user_config` sinh form cấu hình) | — | Cài được gói `.mcpb` (registryType `mcpb`); dùng `user_config` để sinh form | `modelcontextprotocol/mcpb` `MANIFEST.md` |
 | mise | Ghim phiên bản công cụ (backend aqua, npm, cargo…), biến môi trường, **tasks**: `depends`, `wait_for`, `sources`/`outputs` (bỏ qua task không đổi), `cache` (thử nghiệm, có remote cache), `timeout`, `retry`/`shard`/`matrix` (thử nghiệm), `run_windows`, sandbox. `mise mcp` (thử nghiệm) cho agent đọc tool/task/env và chạy task; từ chối dự án chưa `mise trust` | MIT | **Lớp workflow chạy được cả máy dev lẫn CI** (`mise run`). Toolbox sinh và sửa `mise.toml`, không tự viết lại task runner cho CI | `docs/mcp.md`, `docs/tasks/task-configuration.md`, `docs/installing-mise.md` (có bản Windows qua winget/Scoop/PowerShell) |
 | WinGet Configuration | File `.winget` (DSC), `winget configure -f`; cần module `Microsoft.WinGet.DSC` | — | Cài app desktop/SDK cấp máy (Android Studio, VS Build Tools…) khi mise không có | learn.microsoft.com (qua tìm kiếm); **chưa kiểm** COM API |
-| MCP C# SDK chính thức (`ModelContextProtocol` NuGet) | Client + server stdio/HTTP, đang ở 2.x | Apache-2.0/MIT | Viết MCP server của Toolbox và bộ "kiểm tra sức khoẻ" (client gọi `tools/list`) | nuget.org, csharp.sdk.modelcontextprotocol.io (qua tìm kiếm); **chưa kiểm** tương thích NativeAOT |
+| MCP C# SDK chính thức (`ModelContextProtocol` NuGet) | Client + server stdio/HTTP, đang ở 2.x | Apache-2.0/MIT | Viết MCP server của Toolbox và bộ "kiểm tra sức khoẻ" (client gọi `tools/list`) | README và `docs/concepts/getting-started.md` của `modelcontextprotocol/csharp-sdk`; `ModelContextProtocol.Core.csproj` có `IsAotCompatible`. **Đã kiểm 2026-12-17**: bản 2.4.1 chạy dưới NativeAOT trên Windows và Linux, không cảnh báo trim (T-003, T-004) |
 | Đặc tả MCP | Bản mới nhất 2026-07-28: không còn handshake phiên, mỗi request mang phiên bản; tasks thành extension | — | Không tự cài đặt giao thức; dùng SDK | blog.modelcontextprotocol.io (qua tìm kiếm) |
+| Tomlyn (`xoofx/Tomlyn`) 2.11.2 | Parser TOML 1.1, cây cú pháp không mất thông tin (`SyntaxParser` → `DocumentSyntax`), serializer có source generator | BSD-2-Clause | Sửa `mise.toml` giữ chú thích (R-40). **Đã kiểm** dưới AOT (T-005). Lưu ý đã thấy: chú thích cuối dòng gắn vào token của giá trị, không gắn vào node | README; tài liệu XML trong gói NuGet |
+| `jdx/mise-action` | Action GitHub cài mise và công cụ trong `mise.toml` | MIT | Mẫu CI của R-45: `uses: jdx/mise-action@v5` | `docs/continuous-integration.md` của mise |
 | WPF Fluent (.NET 9/10) | `ThemeMode` vẫn là API thử nghiệm (`WPF0001`), phủ control chưa đủ | — | Lý do không ở lại WPF cho bản viết lại | learn.microsoft.com "What's new .NET 10" (qua tìm kiếm) |
 
 ## 2. Vị trí cấu hình MCP của client (cần kiểm lại từng cái trong S0)
@@ -29,7 +31,7 @@ Nguồn tìm kiếm không thống nhất hoàn toàn. Bảng dưới là điể
 
 | Client | Cách ghi ưu tiên | File (Windows) | Khoá gốc |
 |---|---|---|---|
-| Claude Code | CLI `claude mcp add` | `~/.claude.json`, dự án `.mcp.json` | `mcpServers` |
+| Claude Code | CLI `claude mcp add` (**đã chạy thật**, bản 2.1.351 trên Linux) | phạm vi user: `.claude.json` trong `CLAUDE_CONFIG_DIR` (mặc định `~/.claude.json`); phạm vi project: `.mcp.json` ở gốc dự án, mục có `"type": "stdio"`, `command`, `args`, `env`. Server phạm vi project cần người dùng duyệt; thư mục chưa "trust" thì không kiểm sức khoẻ | `mcpServers` |
 | Claude Desktop | sửa file | `%APPDATA%\Claude\claude_desktop_config.json` | `mcpServers` |
 | Codex | sửa file (cách v1 đang làm) | `~/.codex/config.toml` hoặc `%CODEX_HOME%` | `[mcp_servers.<tên>]` |
 | Cursor | sửa file | `~/.cursor/mcp.json`, dự án `.cursor/mcp.json` | `mcpServers` |
@@ -43,3 +45,10 @@ v1 đã có adapter cho Claude Code và Codex (`src/Toolbox/Core/AgentClients/`)
 1. Không viết lại trình quản lý gói (UniGetUI, winget, mise làm rồi), không viết runtime container/gateway (ToolHive, Docker), không viết task runner cho CI (mise).
 2. Chỗ còn trống mà Toolbox lấp: **một nơi** để tìm, cài, nối và kiểm tra *bộ công cụ của agent* (MCP server, skill, plugin, CLI) **theo từng dự án**, rồi ghép chúng thành workflow chạy được ở máy và CI, có kiểm soát khi agent tự gọi.
 3. Công nghệ đã được chứng minh trên đúng loại app này: .NET 10 + Avalonia 12 + NativeAOT (UniGetUI phát hành bằng nó trên cả ba hệ điều hành).
+
+## 4. Kết quả T-007 (2026-12-17)
+
+- **Đã kiểm**: hành vi `claude mcp add/list/get` của Claude Code (bảng §2); tên action mise cho GitHub Actions (`jdx/mise-action@v5`).
+- **Chỉ mục skill trên website**: CLI `skills` có hỗ trợ ("Well-known endpoint", `npx skills add example.com`) nhưng các tài liệu đã đọc (`README.md`, `docs/commands.md`, `docs/agents.md`) không mô tả đường dẫn hay định dạng. Theo quy tắc §0.3 của plan, v2.0 **không** hỗ trợ nguồn này; R-04 giữ nguyên là repo git.
+- **Chưa kiểm** (cần máy Windows thật của người dùng): đường dẫn và định dạng file cấu hình của Cursor, VS Code, Claude Desktop, Codex trên Windows. Trang tài liệu của Cursor bị chặn từ container; tài liệu VS Code và Claude Desktop chưa tìm thấy bản gốc trên GitHub. Việc này phải xong trước T-209.
+

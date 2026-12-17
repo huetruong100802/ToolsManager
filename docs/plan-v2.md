@@ -373,8 +373,15 @@ Ký hiệu: **Lấy từ** xem §8. Mỗi giai đoạn kết thúc bằng một 
 
 | Mã | Trạng thái | Bằng chứng | Ghi chú |
 |---|---|---|---|
-| ADR-014, plan, research | Xong | các file này | Chưa có code v2 |
-| T-001 … T-007 | Chưa làm | | Bắt đầu từ đây |
+| ADR-014, plan, research | Xong | các file này | |
+| T-001 | Xong | CI `v2` run 49968017510 (windows-latest) xanh; `v2/scripts/verify.ps1` | Artifact exe có trong lần chạy CI |
+| T-002 | Xong (đo trên CI) | §11 bảng số đo; `measure.md` trong log CI | Đạt cả ba ngưỡng trên runner Windows Server 2025. **Chưa đo trên máy người dùng** |
+| T-003 | Xong | Test `McpTests`; `verify.ps1` kiểm dưới AOT; Claude Code 2.1.351 thật: `claude mcp list` báo Connected và `claude -p` gọi `ping` nhận `pong (toolbox 2.0.0)` | Claude Code thật mới thử trên Linux; trên Windows chỉ có client SDK trong CI |
+| T-004 | Xong | Test `HealthIntegrationTests`; `verify.ps1` dưới AOT trên Windows và Linux (`@modelcontextprotocol/server-everything`, 13 tool) | |
+| T-005 | Xong | Test `MiseFileTests` (5); `verify.ps1` dưới AOT | Chọn Tomlyn 2.11.2 (BSD-2), xem research §1 |
+| T-006 | Xong | Test `DbTests`; `verify.ps1`: FTS5 và hai tiến trình ghi 1000 lần dưới AOT, Windows và Linux | |
+| T-007 | Một phần | research §2, §4 | Đã kiểm: action mise, đường dẫn và định dạng của Claude Code (chạy thật). Còn: đường dẫn cấu hình trên **máy Windows thật** của Cursor, VS Code, Claude Desktop, Codex; định dạng chỉ mục skill trên website (chưa có tài liệu) |
+| Cổng P0 | Đạt trên CI | T-002 | Ngưỡng D7 đạt; không cần phương án dự phòng. Chờ người dùng đo lại trên máy mình (chạy `Toolbox.exe` với `TOOLBOX_PROBE_OUT`) |
 | T-101 … T-106 | Chưa làm | | |
 | T-201 … T-215 | Chưa làm | | |
 | T-301 … T-306 | Chưa làm | | |
@@ -390,7 +397,25 @@ Khi bắt đầu một giai đoạn, tách dòng gộp thành từng việc.
 
 ## 11. Nhật ký lệch plan và số đo
 
-(Trống.)
+### 2026-12-17, P0
+
+**Số đo T-002** (`verify.ps1`, bản publish NativeAOT, lần đo nóng trung bình):
+
+| Môi trường | Thư mục publish | Riêng exe | Mở cửa sổ | RAM rảnh (working set) | MCP tự kiểm | Server npm thật |
+|---|---|---|---|---|---|---|
+| CI windows-latest (Windows Server 2025, 10.0.26100), win-x64 | 48,9 MB | 29 MB | 152 ms | 66 MB | 52 ms | 1310 ms |
+| Container Ubuntu 24.04 + Xvfb (render phần mềm), linux-x64 | 43,4 MB | 28,7 MB | 116 ms | 134 MB | 43 ms | 916 ms |
+
+Ngưỡng ADR-014 D7: ≤ 60 MB, ≤ 1000 ms, ≤ 150 MB. Runner CI là máy ảo không phải máy người dùng; plan yêu cầu đo trên máy người dùng nên số này chưa phải số cuối.
+
+**Lệch plan đã chấp nhận:**
+
+1. **"Một file" thành "một thư mục".** NativeAOT không gộp được thư viện native của Avalonia/SQLite: bản publish Windows là `Toolbox.exe` + `av_libglesv2.dll`, `e_sqlite3.dll`, `libHarfBuzzSharp.dll`, `libSkiaSharp.dll` (UniGetUI cũng phát hành như vậy). Ngưỡng 60 MB áp cho cả thư mục (không tính `.pdb`).
+2. **Thêm project `tests/Toolbox.AotProbe`** (không có trong §4.1): exe nhỏ chạy SQLite/Tomlyn dưới AOT và làm tiến trình ghi thứ hai cho test đồng thời. Chỉ dùng cho kiểm thử, không phát hành.
+3. **Thêm công cụ đo khởi động** trong app (`StartupProbe`, chỉ bật khi có biến `TOOLBOX_PROBE_OUT`). Là công cụ đo của T-002, không phải tính năng.
+4. **`Toolbox.Cli` là thư viện**, `Toolbox.App` (exe duy nhất) gọi vào khi có tham số, đúng ý "một exe" của §4.1. Hệ quả **chưa kiểm**: `Toolbox.exe` là ứng dụng GUI (WinExe) nên khi gõ `Toolbox check …` trực tiếp trong cmd/PowerShell có thể không thấy chữ in ra; khi bị client MCP hoặc script chuyển hướng stdout thì chạy đúng (CI đã kiểm). Cách giải (exe CLI nhỏ đi kèm như UniGetUI, hoặc gắn console) quyết ở T-503.
+5. **Phiên bản gói khác research**: Avalonia 12.2.2 (UniGetUI dùng 12.0.4); `Microsoft.Data.Sqlite` và `Microsoft.Extensions.Hosting` dùng 10.0.16 (bản 11.x nhắm .NET 11); xunit.v3 3.2.2 vì `Avalonia.Headless.XUnit` 12.2.2 đòi `xunit.v3.extensibility.core` < 4.
+6. **Đặt `AVALONIA_TELEMETRY_OPTOUT=1`** trong `verify.ps1` và CI: lúc build, gói Avalonia gửi telemetry về máy chủ của Avalonia (thấy trong log proxy). Không liên quan tới app khi chạy, nhưng tắt cho đúng R-73.
 
 ## 12. Rủi ro
 

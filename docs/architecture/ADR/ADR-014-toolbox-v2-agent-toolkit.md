@@ -87,7 +87,7 @@ Mỗi client là một adapter: phát hiện có cài không, đọc danh sách 
 
 ### D7. Công nghệ (chốt sau spike S0)
 
-- **.NET 10 (LTS tới 2028-11)**, C#, **Avalonia 12** với theme Fluent, **CommunityToolkit.Mvvm**, phát hành **NativeAOT** một file. Lý do: đúng bộ UniGetUI đang phát hành trên cả ba hệ điều hành cho cùng loại app; giữ được C# để chuyển logic v1 (workflow, adapter client, catalog); Platform cũng là .NET.
+- **.NET 10 (LTS tới 2028-11)**, C#, **Avalonia 12** với theme Fluent, **CommunityToolkit.Mvvm**, phát hành **NativeAOT** (exe + vài DLL native trong một thư mục, xem ghi chép sau spike). Lý do: đúng bộ UniGetUI đang phát hành trên cả ba hệ điều hành cho cùng loại app; giữ được C# để chuyển logic v1 (workflow, adapter client, catalog); Platform cũng là .NET.
 - MCP: **SDK C# chính thức `ModelContextProtocol`** cho cả server của Toolbox lẫn client kiểm tra sức khoẻ.
 - JSON bằng `System.Text.Json` với source generator (bắt buộc cho AOT); TOML bằng một thư viện hỗ trợ AOT (chọn trong S0, ghi lại tên và phiên bản).
 - Trạng thái cục bộ (catalog đệm, lock toàn máy, lịch sử, nhật ký agent) trong **SQLite chế độ WAL** (`Microsoft.Data.Sqlite`). Lý do: GUI và các tiến trình MCP cùng ghi; WAL + giao dịch thay cho mutex + merge ba chiều tự viết của v1. File chia sẻ trong repo vẫn là văn bản (TOML/JSON) để review được.
@@ -145,4 +145,4 @@ Mỗi client là một adapter: phát hiện có cài không, đọc danh sách 
 
 ## Ghi lại thay đổi sau spike
 
-(Trống. Ghi ở đây mọi lần đổi phương án D7/D8 kèm số đo.)
+- **2026-12-17, spike P0 (T-002…T-006): giữ nguyên D7, không dùng phương án dự phòng.** Bản NativeAOT win-x64 trên runner CI Windows Server 2025: thư mục publish 48,9 MB, mở cửa sổ 152 ms (lần nóng), RAM rảnh 66 MB; MCP server stdio và client SDK 2.4.1, SQLite WAL + FTS5, Tomlyn chạy dưới AOT không cảnh báo trim. Một điều chỉnh: "một file" thành "một thư mục" (exe + 4 DLL native của Skia/HarfBuzz/ANGLE/SQLite), ngưỡng kích thước áp cho cả thư mục. Chi tiết và việc còn mở (đo trên máy người dùng, console cho CLI): `docs/plan-v2.md` §9, §11.
