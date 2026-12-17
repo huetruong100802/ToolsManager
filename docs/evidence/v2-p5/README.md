@@ -12,3 +12,11 @@ Luồng trên giao diện kiểm bằng `FlowTests.Agent_quan_ly_o_cai_dat_va_du
 ## T-502
 
 [`claude-code-mcp.md`](claude-code-mcp.md): Claude Code thật gọi `run_task build` (chờ duyệt rồi chạy xong) và `propose_install` (tạo đề xuất, không cài). Ảnh `cai-dat-*` có lệnh `… mcp --agent <tên>` dưới mỗi agent.
+
+## T-503
+
+[`claude-code-cli.md`](claude-code-cli.md): Claude Code thật (công cụ Bash) gọi lệnh `toolbox` trên PATH qua shim: `toolbox project`, rồi `toolbox run build --agent claude-code` (lần 1 mã 4 "Chờ duyệt", duyệt rồi lần 2 chạy `go build` mã 0).
+
+| Ảnh | Việc | Nội dung |
+|---|---|---|
+| `cai-dat-lenh-toolbox-{light,dark}.png` | T-503 | Cài đặt › Lệnh toolbox trong terminal: đã cài shim, nút Cài lại / Gỡ, dòng nhắc thêm thư mục vào PATH (thư mục tạm của test) |

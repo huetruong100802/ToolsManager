@@ -7,19 +7,34 @@ namespace Toolbox.Cli;
 
 /// <summary>
 /// Điểm vào dòng lệnh. <c>Toolbox.exe</c> không tham số mở GUI; có tham số thì vào đây (plan §4.1, "một exe").
-/// R-50: <c>mcp</c> (T-003), <c>check</c> (T-004, T-211), <c>search/show/add/remove/connect/status</c> (T-215); <c>run/logs/project</c> ở T-503.
+/// R-50: <c>mcp</c> (T-003), <c>check</c> (T-004, T-211), <c>search/show/add/remove/connect/status</c> (T-215); <c>run/logs/project/propose</c> (T-503).
 /// </summary>
 public static class CliEntry
 {
-    public static readonly string[] Commands = ["mcp", "search", "show", "add", "remove", "connect", "check", "status", "version", "help"];
+    public static readonly string[] Commands = ["mcp", "search", "show", "add", "remove", "connect", "check", "status", "run", "logs", "project", "propose", "version", "help"];
 
     public static bool IsCommand(string[] args) =>
         args.Length > 0 && (Commands.Contains(args[0]) || args[0] is "--help" or "-h" or "--version");
 
-    public static async Task<int> RunAsync(string[] args, TextWriter stdout, TextWriter stderr)
+    public static async Task<int> RunAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken ct = default)
     {
         switch (args[0])
         {
+            case "add" or "remove" or "connect" when args.Contains("--agent"):
+                await stderr.WriteLineAsync("Lỗi: " + AgentCommands.AgentCannotInstall(args[0]));
+                return 3;
+            case "run" or "logs" or "project" or "propose":
+            {
+                var aa = new Args(args[1..]);
+                var ac = new AgentCommands(stdout, stderr, ToolboxPaths.Default());
+                return args[0] switch
+                {
+                    "run" => await ac.RunAsync(aa, ct),
+                    "logs" => await ac.LogsAsync(aa),
+                    "project" => await ac.ProjectAsync(aa, ct),
+                    _ => await ac.ProposeAsync(aa),
+                };
+            }
             case "mcp":
                 return await McpHost.RunAsync(args[1..]);
             case "check" when args.Contains("--"):
@@ -53,9 +68,17 @@ public static class CliEntry
                       toolbox remove <tên>            gỡ khỏi client rồi xoá file Toolbox quản lý
                       toolbox check <tên> | check -- <lệnh> [tham số…]
                       toolbox status                  đã cài, lệch/mất, client, runtime
-                      toolbox mcp                     chạy MCP server qua stdio
+                      toolbox project [thư mục]       stack, task mise, công cụ, lần chạy gần đây
+                      toolbox project init [thư mục]  tạo mise.toml theo stack và .toolbox/project.toml (không ghi đè)
+                      toolbox project sync [thư mục]  cài đủ công cụ dự án cần (dự án phải được tin)
+                      toolbox run <task> [--project <thư mục>] [--wait <giây>] [--hold] [--agent <tên>]
+                                                      chạy task mise và các task nó cần (dự án phải được tin)
+                      toolbox logs [id] [--project <thư mục>] [--tail <số dòng>]
+                      toolbox propose <tên> --agent <tên agent> [--reason "…"]
+                                                      agent đề xuất cài; người dùng duyệt ở Toolbox
+                      toolbox mcp [--agent <tên>]     chạy MCP server qua stdio
                       toolbox version
-                    Mọi lệnh nhận --json. Client: claude-code, codex, cursor, vscode, claude-desktop.
+                    Mọi lệnh nhận --json. Agent gọi kèm --agent <tên> (thêm agent ở Cài đặt › Agent). Client: claude-code, codex, cursor, vscode, claude-desktop.
                     """);
                 return 0;
         }

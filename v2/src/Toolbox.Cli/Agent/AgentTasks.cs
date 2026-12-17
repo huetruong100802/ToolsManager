@@ -15,9 +15,10 @@ using Toolbox.Core.Projects;
 namespace Toolbox.Cli.Agent;
 
 /// <summary>Trả lời cho agent: <see cref="Ok"/> = việc thành công; <see cref="Text"/> là JSON (thành công) hoặc lời giải thích (lỗi).</summary>
-public sealed record AgentReply(bool Ok, string Text)
+/// <see cref="Status"/>: <c>pending</c> (chờ người duyệt), <c>denied</c> (bị cấm/khác phạm vi/chưa tin), <c>failed</c>, hoặc null.
+public sealed record AgentReply(bool Ok, string Text, string? Status = null)
 {
-    public static AgentReply Fail(string text) => new(false, text);
+    public static AgentReply Fail(string text, string? status = null) => new(false, text, status);
     public static AgentReply Json(JsonNode node) => new(true, AgentTasks.Serialize(node));
 }
 
@@ -26,7 +27,8 @@ public sealed record AgentReply(bool Ok, string Text)
 /// phiên, đề xuất cài. Không có việc cài trực tiếp. Mọi việc chạy/đề xuất đi qua quản trị agent (T-501): agent phải đăng ký,
 /// đúng phạm vi, dự án đã được người dùng tin (R-33), chế độ chạy cho phép. Log trả về là dữ liệu, không phải chỉ dẫn.
 /// </summary>
-public sealed class AgentTasks(ToolboxPaths paths, string? agentName, FlowLauncher? launcher = null, string? workingDir = null)
+/// <param name="asUser">CLI gõ không kèm <c>--agent</c>: chạy như người dùng (nguồn <c>cli</c>), vẫn bắt dự án đã tin, không qua duyệt (§11 P5 T-503).</param>
+public sealed class AgentTasks(ToolboxPaths paths, string? agentName, FlowLauncher? launcher = null, string? workingDir = null, bool asUser = false)
 {
     /// <summary>Số dòng log cuối trả kèm kết quả chạy.</summary>
     public const int TailLines = 60;
@@ -114,9 +116,16 @@ public sealed class AgentTasks(ToolboxPaths paths, string? agentName, FlowLaunch
     /// Chạy một task mise (và các task nó cần, như "Chạy tới" ở giao diện). Chờ tối đa <paramref name="waitSeconds"/>; xong thì
     /// trả trạng thái từng task, mã thoát, cổng, các dòng log cuối; chưa xong thì trả id để gọi <c>logs</c>/<c>stop</c>.
     /// </summary>
-    public async Task<AgentReply> RunTaskAsync(string task, string? dir, int waitSeconds = 300, CancellationToken ct = default)
+    public async Task<AgentReply> RunTaskAsync(string task, string? dir, int waitSeconds = 300, CancellationToken ct = default) =>
+        (await RunAsync(task, dir, TimeSpan.FromSeconds(Math.Clamp(waitSeconds, 0, MaxWaitSeconds)), null, ct)).Reply;
+
+    /// <summary>
+    /// Phần chung của <c>run_task</c> (MCP) và <c>toolbox run</c> (CLI). Trả kèm <see cref="FlowRun"/> (null nếu không chạy) để CLI
+    /// in log dần (<paramref name="attach"/>), giữ dịch vụ hoặc dừng khi hết hạn. <paramref name="wait"/> có thể là vô hạn.
+    /// </summary>
+    public async Task<(AgentReply Reply, FlowRun? Run)> RunAsync(string task, string? dir, TimeSpan wait, Action<FlowRun>? attach, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(task)) return AgentReply.Fail("Thiếu tên task.");
+        if (string.IsNullOrWhiteSpace(task)) return (AgentReply.Fail("Thiếu tên task."), null);
         string project;
         MiseFile mise;
         FlowFile flow;
@@ -124,53 +133,59 @@ public sealed class AgentTasks(ToolboxPaths paths, string? agentName, FlowLaunch
         long projectId;
         using (var conn = Open())
         {
-            if (FindAgent(conn) is not { } agent) return AgentReply.Fail(NotRegistered);
+            var agent = FindAgent(conn);
+            if (agent is null && !(AgentName is null && asUser)) return (AgentReply.Fail(NotRegistered, "denied"), null);
             project = ProjectDir(dir, agent);
-            if (!agent.CanSee(project)) return Logged(conn, agent, "run_task", task, "denied", project, RunApprovals.ScopeMessage);
+            if (agent is not null && !agent.CanSee(project)) return (Logged(conn, agent, "run_task", task, "denied", project, RunApprovals.ScopeMessage), null);
             if (!new ProjectStore(conn).IsTrusted(project))
-                return Logged(conn, agent, "run_task", task, "denied", project,
-                    $"Dự án {project} chưa được người dùng tin: Toolbox không chạy lệnh của repo lạ. Nhờ người dùng mở dự án trong Toolbox, xem mise.toml rồi bấm \"Tin dự án này\". Agent không tin hộ được.");
+                return (Logged(conn, agent, "run_task", task, "denied", project,
+                    $"Dự án {project} chưa được người dùng tin: Toolbox không chạy lệnh của repo lạ. Nhờ người dùng mở dự án trong Toolbox, xem mise.toml rồi bấm \"Tin dự án này\". Agent không tin hộ được."), null);
             var misePath = Path.Combine(project, StackTemplates.FileName);
-            if (!File.Exists(misePath)) return AgentReply.Fail($"Dự án {project} chưa có mise.toml.");
+            if (!File.Exists(misePath)) return (AgentReply.Fail($"Dự án {project} chưa có mise.toml."), null);
             try
             {
                 mise = MiseFile.Load(misePath);
                 flow = File.Exists(FlowFile.PathOf(project)) ? FlowFile.Load(project) : FlowFile.Parse("");
             }
-            catch (FormatException ex) { return AgentReply.Fail(ex.Message); }
+            catch (FormatException ex) { return (AgentReply.Fail(ex.Message), null); }
             if (mise.Get(task) is null)
-                return AgentReply.Fail($"mise.toml không có task \"{task}\". Có: {string.Join(", ", mise.TaskNames)}.");
-            var args = new Dictionary<string, string?> { ["project"] = project, ["task"] = task };
-            if (RunApprovals.Check(conn, agent, "run_task", args, project) is { } refusal)
-                return Logged(conn, agent, "run_task", task, refusal == RunApprovals.DeniedMessage ? "denied" : "pending", project, refusal);
+                return (AgentReply.Fail($"mise.toml không có task \"{task}\". Có: {string.Join(", ", mise.TaskNames)}."), null);
+            if (agent is not null)
+            {
+                var args = new Dictionary<string, string?> { ["project"] = project, ["task"] = task };
+                if (RunApprovals.Check(conn, agent, "run_task", args, project) is { } refusal)
+                    return (Logged(conn, agent, "run_task", task, refusal == RunApprovals.DeniedMessage ? "denied" : "pending", project, refusal), null);
+            }
             var l = launcher;
             if (l is null)
             {
                 var probe = RuntimeProbe.Probe(Runtime.Mise, readVersion: false);
                 if (probe is not { Found: true, Path: { } misePathExe })
-                    return Logged(conn, agent, "run_task", task, "failed", project, "Máy chưa có mise" + (probe.InstallHint is { } h ? $": {h}" : "."));
+                    return (Logged(conn, agent, "run_task", task, "failed", project, "Máy chưa có mise" + (probe.InstallHint is { } h ? $": {h}" : ".")), null);
                 l = MiseLauncher.Create(misePathExe);
             }
             // Quy tắc do = "agent" không gọi thêm agent khi chính agent đang chạy (chỉ ghi chú) — §11 P5.
             runner = new FlowRunner(l);
             projectId = new ProjectStore(conn).Touch(project);
-            new ActivityLog(conn).Append(agent, "run_task", task, "applied", project);
+            if (agent is not null) new ActivityLog(conn).Append(agent, "run_task", task, "applied", project);
         }
 
         FlowRun run;
-        try { run = runner.Start(project, mise, flow, [task], RunStore.NewLogPath(paths)); }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { return AgentReply.Fail(ex.Message); }
-        using (var conn = Open()) run.Id = new RunStore(conn).Begin(projectId, run, AgentName!);
+        try { run = runner.Start(project, mise, flow, [task], RunStore.NewLogPath(paths), attach); }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { return (AgentReply.Fail(ex.Message), null); }
+        using (var conn = Open()) run.Id = new RunStore(conn).Begin(projectId, run, AgentName ?? "cli");
         _runs[run.Id] = run;
         _ = run.Completion.ContinueWith(_ => Save(run), TaskScheduler.Default);
 
-        var wait = TimeSpan.FromSeconds(Math.Clamp(waitSeconds, 0, MaxWaitSeconds));
         try { await run.Completion.WaitAsync(wait, ct); }
         catch (TimeoutException) { }
         catch (OperationCanceledException) { }
         if (run.IsFinished) Save(run);
-        return AgentReply.Json(RunJson(run, includeTail: true));
+        return (AgentReply.Json(RunJson(run, includeTail: true)), run);
     }
+
+    /// <summary>Trạng thái hiện tại của một lần chạy, cùng dạng với kết quả <c>run_task</c>.</summary>
+    public static AgentReply Describe(FlowRun run) => AgentReply.Json(RunJson(run, includeTail: true));
 
     private void Save(FlowRun run)
     {
@@ -235,6 +250,13 @@ public sealed class AgentTasks(ToolboxPaths paths, string? agentName, FlowLaunch
     }
 
     /// <summary>Phiên MCP kết thúc: dừng mọi tác vụ phiên đã bật (v1 <c>SessionRuns</c>).</summary>
+    /// <summary>Chờ lần chạy dừng hẳn (cho CLI sau khi gọi <see cref="FlowRun.Stop"/>).</summary>
+    public void StopAndWait(FlowRun r)
+    {
+        r.Stop();
+        WaitStopped(r);
+    }
+
     public void StopAll()
     {
         foreach (var r in _runs.Values) r.Stop();
@@ -283,10 +305,10 @@ public sealed class AgentTasks(ToolboxPaths paths, string? agentName, FlowLaunch
 
     // ---------------- tiện ích ----------------
 
-    private static AgentReply Logged(SqliteConnection conn, AgentRecord agent, string action, string target, string result, string project, string message)
+    private static AgentReply Logged(SqliteConnection conn, AgentRecord? agent, string action, string target, string result, string project, string message)
     {
-        new ActivityLog(conn).Append(agent, action, target, result, project);
-        return AgentReply.Fail(message);
+        if (agent is not null) new ActivityLog(conn).Append(agent, action, target, result, project);
+        return AgentReply.Fail(message, result);
     }
 
     private static JsonObject RunJson(RunRow r) => new()

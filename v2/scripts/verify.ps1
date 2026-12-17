@@ -130,6 +130,21 @@ $stOk = $false
 try { $stOk = $st.Code -eq 0 -and ($st.Out | ConvertFrom-Json).installed.Count -eq 0 } catch { }
 Check 'T-215 CLI status --json (AOT)' $stOk "$($st.Out.Trim()) $($st.Err.Trim())"
 
+# T-503: shim gọi được exe AOT; run/project/propose chạy dưới AOT (dự án chưa tin: không chạy, agent không cài được).
+$shimDir = Join-Path $out 'shim-bin'
+$sh = Invoke-Exe $probe @('shim', $shimDir, $exe)
+$viaShim = if ($sh.Code -eq 0) { Invoke-Exe $sh.Out.Trim() @('version') } else { $null }
+$direct = Invoke-Exe $exe @('version')
+Check 'T-503 shim toolbox gọi exe (AOT)' ($null -ne $viaShim -and $viaShim.Code -eq 0 -and $viaShim.Out.Trim() -eq $direct.Out.Trim()) "$($sh.Out.Trim()) $($sh.Err.Trim()) → $($viaShim.Out.Trim()) $($viaShim.Err.Trim())"
+$proj = New-Item -ItemType Directory -Force (Join-Path $out 'cli-project')
+Set-Content (Join-Path $proj 'mise.toml') "[tasks.build]`nrun = `"echo build`"`n"
+$pj = Invoke-Exe $exe @('project', $proj.FullName, '--json') @{ TOOLBOX2_DATA = $cliData }
+$pjOk = $false
+try { $o = $pj.Out | ConvertFrom-Json; $pjOk = $pj.Code -eq 0 -and $o.trusted -eq $false -and $o.tasks[0].name -eq 'build' } catch { }
+$rn = Invoke-Exe $exe @('run', 'build', '--project', $proj.FullName, '--json') @{ TOOLBOX2_DATA = $cliData }
+$ad = Invoke-Exe $exe @('add', 'x', '--agent', 'a') @{ TOOLBOX2_DATA = $cliData }
+Check 'T-503 CLI project/run/agent không cài (AOT)' ($pjOk -and $rn.Code -eq 3 -and $rn.Out -match 'chưa được người dùng tin' -and $ad.Code -eq 3) "project=$($pj.Code) run=$($rn.Code) add=$($ad.Code) $($pj.Err.Trim())"
+
 Step 'đo ngưỡng T-002'
 $files = Get-ChildItem $appDir -File | Where-Object { $_.Extension -notin '.pdb', '.dbg' }
 $totalMb = [math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)

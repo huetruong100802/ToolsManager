@@ -290,6 +290,36 @@ public sealed class FlowTests
     /// Của tôi › Cần chú ý; duyệt chạy một lần / luôn / từ chối; duyệt đề xuất cài mở Khám phá (không cài); gỡ agent.
     /// </summary>
     [AvaloniaFact]
+    public void Cai_lenh_toolbox_o_cai_dat()
+    {
+        using var h = new Harness();
+        h.Init();
+        var bin = Path.Combine(h.Dir, "bin");
+        h.Vm.Lens = Lens.Settings;
+        Harness.Wait(h.Vm.Settings.RefreshAsync());
+        Assert.False(h.Vm.Settings.ShimInstalled);
+        Assert.StartsWith("Chưa cài", Named<TextBlock>(h, "ShimStatus").Text);
+        Assert.False(Named<Button>(h, "RemoveShimButton").IsVisible);
+
+        Named<Button>(h, "InstallShimButton").Command!.Execute(null);
+        Assert.True(h.Vm.Settings.ShimInstalled);
+        Assert.True(File.Exists(Path.Combine(bin, "toolbox")));
+        Assert.Equal((Path.GetFullPath(bin), true), Assert.Single(h.PathCalls));
+        Assert.Equal("Cài lại", Named<Button>(h, "InstallShimButton").Content);
+        Assert.NotNull(h.Vm.Settings.ShimHint); // thư mục tạm không có trong PATH
+
+        Named<Button>(h, "RemoveShimButton").Command!.Execute(null);
+        Assert.False(File.Exists(Path.Combine(bin, "toolbox")));
+        Assert.Equal((Path.GetFullPath(bin), false), h.PathCalls[1]);
+
+        // File toolbox của người dùng: không ghi đè, báo lỗi.
+        File.WriteAllText(Path.Combine(bin, "toolbox"), "#!/bin/sh\necho rieng\n");
+        Named<Button>(h, "InstallShimButton").Command!.Execute(null);
+        Assert.Contains("không ghi đè", h.Vm.Settings.ShimError);
+        Assert.Equal("#!/bin/sh\necho rieng\n", File.ReadAllText(Path.Combine(bin, "toolbox")));
+    }
+
+    [AvaloniaFact]
     public void Agent_quan_ly_o_cai_dat_va_duyet_de_xuat_o_cua_toi()
     {
         using var h = new Harness();

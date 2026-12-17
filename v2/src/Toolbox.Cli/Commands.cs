@@ -365,7 +365,7 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
 /// <summary>Tham số dòng lệnh: cờ <c>--x</c>, cờ có giá trị <c>--x v</c> (lặp được), còn lại là vị trí.</summary>
 internal sealed class Args
 {
-    private static readonly HashSet<string> WithValue = ["--kind", "--limit", "--client", "--project", "--option", "--set", "--agent"];
+    private static readonly HashSet<string> WithValue = ["--kind", "--limit", "--client", "--project", "--option", "--set", "--agent", "--reason", "--wait", "--tail"];
     private readonly List<(string Key, string? Value)> _flags = [];
     public List<string> Positional { get; } = [];
 

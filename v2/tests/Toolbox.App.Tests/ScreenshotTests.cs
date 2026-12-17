@@ -158,6 +158,14 @@ public sealed class ScreenshotTests
             h.Vm.Lens = Lens.Settings;
             Harness.Wait(h.Vm.Settings.RefreshAsync());
             Shot(h, $"cai-dat-{theme}");
+
+            // T-503: đã cài lệnh toolbox (thư mục tạm của test, chưa có trong PATH nên có dòng nhắc).
+            h.Vm.Settings.InstallShim();
+            var status = FlowTests.Named<Avalonia.Controls.TextBlock>(h, "ShimStatus");
+            var scroll = Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<Avalonia.Controls.ScrollViewer>(status)!;
+            var at = status.TranslatePoint(new Avalonia.Point(0, 0), (Avalonia.Visual)scroll.Content!)!.Value;
+            scroll.Offset = new Avalonia.Vector(0, Math.Max(0, at.Y - 120));
+            Shot(h, $"cai-dat-lenh-toolbox-{theme}");
         }
         finally { Theme("default"); }
     }

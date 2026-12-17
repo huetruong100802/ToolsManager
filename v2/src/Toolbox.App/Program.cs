@@ -10,7 +10,18 @@ internal static class Program
     {
         // Có lệnh thì chạy CLI/MCP, không khởi tạo Avalonia (để `toolbox mcp` khởi động nhanh).
         if (CliEntry.IsCommand(args))
-            return CliEntry.RunAsync(args, Console.Out, Console.Error).GetAwaiter().GetResult();
+        {
+            ConsoleAttach.AttachIfNeeded();
+            using var cts = new CancellationTokenSource();
+            Console.CancelKeyPress += (_, e) =>
+            {
+                // Lần Ctrl+C đầu: dừng êm (lệnh run dừng tiến trình nó bật); lần sau: thoát ngay.
+                if (cts.IsCancellationRequested) return;
+                e.Cancel = true;
+                cts.Cancel();
+            };
+            return CliEntry.RunAsync(args, Console.Out, Console.Error, cts.Token).GetAwaiter().GetResult();
+        }
 
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }

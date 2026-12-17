@@ -54,6 +54,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public async Task RefreshAsync()
     {
+        RefreshShim();
         var adapters = _main.Services.Adapters;
         var (sources, clients, runtimes) = await _main.Services.Db(conn =>
         {
@@ -235,5 +236,77 @@ public sealed partial class SettingsViewModel
         catch (InvalidOperationException ex) { AgentError = ex.Message; return; }
         NewAgentName = "";
         await RefreshAgentsAsync();
+    }
+}
+
+/// <summary>T-503: lệnh <c>toolbox</c> trên PATH để agent và người dùng gọi từ terminal. Chỉ cài/gỡ từ đây (§11 P5).</summary>
+public sealed partial class SettingsViewModel
+{
+    [ObservableProperty]
+    private string _shimText = "";
+
+    [ObservableProperty]
+    private string? _shimHint;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShimButtonText))]
+    private bool _shimInstalled;
+
+    public string ShimButtonText => ShimInstalled ? "Cài lại" : "Cài lệnh toolbox";
+
+    [ObservableProperty]
+    private string? _shimError;
+
+    public void RefreshShim()
+    {
+        try
+        {
+            var shim = _main.Services.Shim();
+            var st = shim.Status();
+            ShimInstalled = st.Installed;
+            ShimText = st.Installed ? $"Đã cài ở {st.Dir}" : st.Foreign ? $"{st.Dir} đã có file toolbox không do Toolbox tạo" : $"Chưa cài · sẽ ghi vào {st.Dir}";
+            ShimHint = st.Installed && !st.DirOnPath
+                ? (OperatingSystem.IsWindows() ? "Mở lại terminal để thấy lệnh toolbox (PATH mới chỉ có ở cửa sổ mở sau)." : $"{st.Dir} chưa có trong PATH: thêm vào file cấu hình shell, ví dụ export PATH=\"{st.Dir}:$PATH\".")
+                : st.Installed && st.Target != shim.Target ? "Shim đang trỏ tới exe khác; bấm Cài lại." : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            ShimText = "Không đọc được trạng thái shim";
+            ShimError = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    public void InstallShim()
+    {
+        ShimError = null;
+        try
+        {
+            var shim = _main.Services.Shim();
+            if (shim.Install() is { } err) { ShimError = err; return; }
+            _main.Services.SetUserPath?.Invoke(shim.Dir, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            ShimError = ex.Message;
+        }
+        RefreshShim();
+    }
+
+    [RelayCommand]
+    public void RemoveShim()
+    {
+        ShimError = null;
+        try
+        {
+            var shim = _main.Services.Shim();
+            shim.Remove();
+            _main.Services.SetUserPath?.Invoke(shim.Dir, false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            ShimError = ex.Message;
+        }
+        RefreshShim();
     }
 }

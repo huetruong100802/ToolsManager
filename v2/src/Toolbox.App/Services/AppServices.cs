@@ -25,6 +25,12 @@ public sealed class AppServices(ToolboxPaths paths, IReadOnlyDictionary<string, 
     /// <summary>HttpClient cho đồng bộ registry; null thì tạo theo <see cref="Toolbox.Core.Catalog.RegistryClient.CreateHttpClient"/>.</summary>
     public HttpClient? Http { get; init; }
 
+    /// <summary>Shim lệnh <c>toolbox</c> (T-503); test thay bằng thư mục tạm và exe giả.</summary>
+    public Func<Toolbox.Core.Shim.CommandShim> Shim { get; init; } = Toolbox.Core.Shim.CommandShim.ForCurrentProcess;
+
+    /// <summary>Thêm/bỏ thư mục shim khỏi PATH người dùng (chỉ Windows); test thay bằng hàm giả.</summary>
+    public Action<string, bool>? SetUserPath { get; init; } = OperatingSystem.IsWindows() ? Toolbox.Core.Shim.CommandShim.SetUserPath : null;
+
     public static AppServices Default() => new(ToolboxPaths.Default());
 
     /// <summary>Bộ bật task (T-405). Null: <c>mise run</c> thật, mise tìm trên PATH. Test thay bằng bản giả.</summary>

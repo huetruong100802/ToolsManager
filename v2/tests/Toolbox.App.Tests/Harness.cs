@@ -61,7 +61,13 @@ public sealed class Harness : IDisposable
                     r.GetProperty("description").GetString(), json, t));
             }
         }
-        var services = new AppServices(Paths, Adapters, k => Env.GetValueOrDefault(k)) { CheckAfterInstall = false };
+        var services = new AppServices(Paths, Adapters, k => Env.GetValueOrDefault(k))
+        {
+            CheckAfterInstall = false,
+            // Shim ghi vào thư mục tạm, không đụng ~/.local/bin hay PATH thật.
+            Shim = () => new Toolbox.Core.Shim.CommandShim(Path.Combine(Dir, "bin"), Path.Combine(Dir, "app", "Toolbox"), windows: false),
+            SetUserPath = (d, add) => PathCalls.Add((d, add)),
+        };
         Vm = new MainViewModel(services, Host);
         Window = new MainWindow { DataContext = Vm, Width = 1100, Height = 720 };
         Vm.Host = Host; // test thay clipboard/chọn thư mục bằng bản giả
@@ -69,6 +75,9 @@ public sealed class Harness : IDisposable
     }
 
     /// <summary>Chạy hàng đợi giao diện cho tới khi điều kiện đúng (việc nền dùng Task.Run nên cần chờ thật).</summary>
+    /// <summary>Các lần Toolbox thêm/bỏ thư mục shim khỏi PATH người dùng.</summary>
+    public List<(string Dir, bool Add)> PathCalls { get; } = [];
+
     public static void Until(Func<bool> cond, int ms = 10000, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0,
         [System.Runtime.CompilerServices.CallerFilePath] string file = "")
     {

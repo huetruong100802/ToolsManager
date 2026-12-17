@@ -46,6 +46,21 @@
         </StackPanel>
       </Border>
 
+      <TextBlock Classes="group" Text="Lệnh toolbox trong terminal" Margin="0,8,0,0" />
+      <Border Classes="surface" Padding="16,12">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="sub" TextWrapping="Wrap"
+                     Text="Cho agent và bạn gõ toolbox run test, toolbox logs, toolbox project trong terminal. Agent gọi kèm --agent &lt;tên&gt;." />
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBlock x:Name="ShimStatus" Text="{Binding ShimText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button x:Name="InstallShimButton" Grid.Column="1" Content="{Binding ShimButtonText}" Command="{Binding InstallShimCommand}" />
+            <Button x:Name="RemoveShimButton" Grid.Column="2" Content="Gỡ" Command="{Binding RemoveShimCommand}" IsVisible="{Binding ShimInstalled}" />
+          </Grid>
+          <TextBlock Classes="meta" Text="{Binding ShimHint}" TextWrapping="Wrap" IsVisible="{Binding ShimHint, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <TextBlock Classes="bad" Text="{Binding ShimError}" TextWrapping="Wrap" IsVisible="{Binding ShimError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+      </Border>
+
       <TextBlock Classes="group" Text="Nguồn catalog" Margin="0,8,0,0" />
       <Border Classes="surface" Padding="16,12">
         <StackPanel Spacing="10">

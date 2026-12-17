@@ -18,6 +18,7 @@ using Toolbox.Core.Flow;
 //   catalog-count <file.db>              in số mục catalog (verify ghi kèm số đo RAM); không có file thì in 0
 //   flow                                 P4 dưới AOT: đồ thị depends, sửa sơ đồ, flow.toml, chạy với tiến trình giả
 //                                        (chờ dòng log, cổng, quy tắc). In "flow ok"
+//   shim <thư mục> <exe>                 T-503: ghi shim lệnh toolbox (như nút ở Cài đặt, không sửa PATH); in tên file shim chính
 if (args.Length == 0) { Console.Error.WriteLine("thiếu lệnh"); return 2; }
 
 switch (args[0])
@@ -255,6 +256,15 @@ switch (args[0])
         }
         Console.WriteLine(fails.Count == 0 ? "agents ok" : "agents sai: " + string.Join(", ", fails));
         return fails.Count == 0 ? 0 : 1;
+    }
+    case "shim":
+    {
+        var shim = new Toolbox.Core.Shim.CommandShim(args[1], args[2], OperatingSystem.IsWindows());
+        if (shim.Install() is { } err) { Console.Error.WriteLine(err); return 1; }
+        var st = shim.Status();
+        if (!st.Installed || st.Target != shim.Target) { Console.Error.WriteLine("shim sai trạng thái"); return 1; }
+        Console.WriteLine(st.Files[0]);
+        return 0;
     }
     default:
         Console.Error.WriteLine("lệnh lạ: " + args[0]);
