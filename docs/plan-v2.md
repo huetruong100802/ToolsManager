@@ -434,7 +434,8 @@ Ký hiệu: **Lấy từ** xem §8. Mỗi giai đoạn kết thúc bằng một 
 | Cổng P3 | Đạt một phần | J1–J3 bằng test headless lái giao diện thật; ngưỡng D7 đạt trên CI Windows | Còn: J1–J3 bấm tay trên máy người dùng |
 | T-401 | Xong (chỉ test tự động) | Test `ProjectTests` (9: đọc/sửa `project.toml` giữ chú thích, J4 trên hai thư mục dữ liệu với server remote và npm thật, chỉ nối, bộ không có trên máy, không có trong catalog, khôi phục skill, tin dự án); `FlowTests.J4_may_thu_hai_mo_du_an_tin_roi_cai_du` (hai cửa sổ, hai thư mục dữ liệu); ảnh `docs/evidence/v2-p4/du-an-moi-*.png` | **Chưa bấm tay J4 trên máy thứ hai.** Lệch §11 P4 |
 | T-402 | Đang làm (chờ CI) | Test `StackDetectorTests` (phát hiện 8 stack + monorepo, phiên bản ghim, bản vàng `mise.toml` trong `v2/tests/stacks/*`, không ghi đè); `mise run build` thật bằng mise 2026.12.10 trên .NET, Go, Rust, Angular, monorepo (công cụ từ PATH); job CI `stacks`; `FlowTests.Du_an_phat_hien_stack_va_tao_mise_toml`; ảnh `docs/evidence/v2-p4/du-an-moi-*.png` | Lệch §11 P4 |
-| T-403 … T-406 | Chưa làm | | |
+| T-403 | Xong (chỉ test tự động) | Test `MiseFileTests` (10: round-trip giữ chú thích, đọc ba dạng khai task, đổi task nội tuyến sang bảng, sửa `depends`/`sources`/`outputs`/`timeout`/`description` giữ chú thích cuối dòng, thêm task tên `build:web`, xoá task bỏ tham chiếu; `mise tasks ls --json` của mise 2026.12.10 đọc đúng file đã sửa) | Lệch §11 P4. GUI sửa task là T-404 |
+| T-404 … T-406 | Chưa làm | | |
 | T-501 … T-504 | Chưa làm | | |
 | T-601 … T-604 | Chưa làm | | |
 
@@ -540,6 +541,7 @@ Ngưỡng ADR-014 D7: ≤ 60 MB, ≤ 1000 ms, ≤ 150 MB. Runner CI là máy ả
 - **Phiên bản**: catalog chỉ giữ bản mới nhất của mỗi server, nên "Cài đủ" cài bản catalog và ghi rõ khi khác bản trong lock ("Dự án ghi bản X, catalog có Y"). Chưa ghim đúng bản cũ.
 - **"Cài đủ" không ghi lại file của repo** (`project.toml`, `lock.json`): máy thứ hai không tạo diff. Chỉ máy cài/áp bộ/gỡ mới ghi. Áp bộ cho dự án ghi tên bộ vào `bundles` (không ghi từng `[[mcp]]`); máy không có bộ đó vẫn cài được nhờ lock.
 - **Skill của dự án** lấy từ `skills-lock.json` (định dạng của `npx skills`), vì thư mục skill dự án thường đã commit cùng repo. Thiếu thì khôi phục từ nguồn `github`/`local`; bị sửa tay thì báo, không ghi đè. `[[skill]]` của `project.toml` chưa có trong `skills-lock.json` thì gợi ý lệnh `npx skills add … --skill …` (research §8), Toolbox chưa cài skill từ GUI (§11 P3).
+- **T-403: task dạng ngắn (`[tasks] a = "…"`) hoặc nội tuyến (`a = { … }`) được đổi sang bảng `[tasks.a]` ở cuối file khi sửa**, vì Tomlyn không chèn khoá vào bảng nội tuyến mà giữ được định dạng. Chú thích trên dòng cũ của task đó mất; phần còn lại của file giữ nguyên. Task dạng file (`mise-tasks/`), task khai bằng khoá chấm ở gốc (`tasks.a.run = …`) và `[task_config]` chỉ đọc qua mise, Toolbox không sửa. Bước `{ task = "x" }` trong `run` được đọc là có bước gọi task (không sửa từ Toolbox); xoá task không đụng các bước đó.
 
 ## 12. Rủi ro
 

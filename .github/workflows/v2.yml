@@ -65,4 +65,4 @@ jobs:
         env:
           TOOLBOX_LIVE_MISE: mise
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: dotnet test v2/tests/Toolbox.Core.Tests --filter "FullyQualifiedName~Mise_run_build_that" --logger "console;verbosity=normal"
+        run: dotnet test v2/tests/Toolbox.Core.Tests --filter "FullyQualifiedName~Mise_run_build_that|FullyQualifiedName~Mise_that_doc_duoc_file_da_sua" --logger "console;verbosity=normal"
