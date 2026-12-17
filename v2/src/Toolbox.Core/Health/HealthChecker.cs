@@ -56,6 +56,12 @@ public static partial class HealthChecker
             spec.Env.ToDictionary(kv => kv.Key, kv => (string?)kv.Value), workingDirectory), timeout, ct);
     }
 
+    /// <summary>
+    /// SDK tự đặt hạn bắt tay 60 giây (<c>McpClientOptions.InitializationTimeout</c>), cắt ngang trước hạn người gọi đặt
+    /// (server npx lần đầu trên Windows có khi chậm hơn): đặt bằng đúng hạn của lần kiểm.
+    /// </summary>
+    private static McpClientOptions ClientOptions(TimeSpan limit) => new() { InitializationTimeout = limit };
+
     public static async Task<HealthResult> CheckAsync(StdioServerSpec spec, TimeSpan? timeout = null, CancellationToken ct = default)
     {
         var limit = timeout ?? DefaultTimeout;
@@ -78,7 +84,7 @@ public static partial class HealthChecker
                 WorkingDirectory = spec.WorkingDirectory,
                 StandardErrorLines = line => { lock (stderr) stderr.Add(line); },
             }, logs);
-            await using var client = await McpClient.CreateAsync(transport, loggerFactory: logs, cancellationToken: cts.Token);
+            await using var client = await McpClient.CreateAsync(transport, ClientOptions(limit), loggerFactory: logs, cancellationToken: cts.Token);
             var tools = await client.ListToolsAsync(cancellationToken: cts.Token);
             sw.Stop();
             var chars = tools.Sum(t => t.Name.Length + (t.Description?.Length ?? 0) + t.ProtocolTool.InputSchema.GetRawText().Length);
@@ -112,7 +118,7 @@ public static partial class HealthChecker
                 AdditionalHeaders = spec.Headers.ToDictionary(),
             };
             var transport = http is null ? new HttpClientTransport(options) : new HttpClientTransport(options, http, null, false);
-            await using var client = await McpClient.CreateAsync(transport, cancellationToken: cts.Token);
+            await using var client = await McpClient.CreateAsync(transport, ClientOptions(limit), cancellationToken: cts.Token);
             var tools = await client.ListToolsAsync(cancellationToken: cts.Token);
             sw.Stop();
             var chars = tools.Sum(t => t.Name.Length + (t.Description?.Length ?? 0) + t.ProtocolTool.InputSchema.GetRawText().Length);
