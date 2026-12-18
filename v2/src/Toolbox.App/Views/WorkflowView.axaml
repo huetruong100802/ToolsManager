@@ -5,23 +5,21 @@
              x:Class="Toolbox.App.Views.WorkflowView"
              x:DataType="vm:WorkflowViewModel">
   <!-- Sơ đồ workflow (T-404, R-41, §5.5): nút = task mise, cạnh = depends. Bấm nút thì bảng sửa nở bên dưới, không sidebar. -->
-  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,6,0,16">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,6,0,0">
     <Grid ColumnDefinitions="Auto,*,Auto">
-      <Button x:Name="BackButton" Classes="ghost" Command="{Binding BackCommand}" ToolTip.Tip="Quay lại dự án (Esc)" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <Path Data="M 8 1 L 2 6 L 8 11" Stroke="{DynamicResource TbText2}" StrokeThickness="1.5" VerticalAlignment="Center" />
-          <TextBlock Text="Dự án" />
-        </StackPanel>
-      </Button>
-      <StackPanel Grid.Column="1" Margin="8,0" VerticalAlignment="Center">
+      <Button x:Name="BackButton" Classes="icon bordered" Command="{Binding BackCommand}" ToolTip.Tip="Quay lại dự án (Esc)" AutomationProperties.Name="Quay lại"
+              VerticalAlignment="Center"><c:Icon Data="{StaticResource IcBack}" /></Button>
+      <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center">
         <TextBlock Classes="screen" Text="Workflow" />
         <TextBlock Classes="meta num" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
       </StackPanel>
-      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-        <Button Classes="ghost" Content="Đọc lại" Command="{Binding ReloadCommand}" ToolTip.Tip="Đọc lại mise.toml và flow.toml từ đĩa" />
-        <Button Classes="ghost" Content="Mở mise.toml" Command="{Binding OpenFileCommand}" />
-        <Button x:Name="StopRunButton" Classes="ghost" Content="Dừng" Command="{Binding StopCommand}" IsVisible="{Binding HasLiveProcesses}"
-                ToolTip.Tip="Dừng mọi tác vụ lần chạy này đã bật, kể cả dịch vụ" />
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Button Classes="icon" Command="{Binding ReloadCommand}" ToolTip.Tip="Đọc lại mise.toml và flow.toml từ đĩa" AutomationProperties.Name="Đọc lại">
+          <c:Icon Data="{StaticResource IcSync}" /></Button>
+        <Button Classes="icon" Command="{Binding OpenFileCommand}" ToolTip.Tip="Mở mise.toml" AutomationProperties.Name="Mở mise.toml">
+          <c:Icon Data="{StaticResource IcFile}" /></Button>
+        <Button x:Name="StopRunButton" Classes="icon danger" Command="{Binding StopCommand}" IsVisible="{Binding HasLiveProcesses}"
+                ToolTip.Tip="Dừng mọi tác vụ lần chạy này đã bật, kể cả dịch vụ" AutomationProperties.Name="Dừng"><c:Icon Data="{StaticResource IcStop}" /></Button>
         <Button x:Name="RunToButton" Classes="ghost" Content="{Binding RunToText}" Command="{Binding RunToCommand}" IsEnabled="{Binding CanRun}"
                 ToolTip.Tip="Chạy task đang chọn và mọi task nó chờ" />
         <Button x:Name="RunAllButton" Classes="accent" Content="Chạy tất cả" Command="{Binding RunAllCommand}" IsEnabled="{Binding CanRun}" />

@@ -185,6 +185,31 @@ public sealed class ScreenshotTests
         finally { Theme("default"); }
     }
 
+    /// <summary>Cỡ giao diện tự động: cửa sổ hẹp 720 × 560 (thu 80 %, một cột, mục mở chiếm cả cột) và rộng 1600 × 960 (phóng 110 %).</summary>
+    [AvaloniaTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void Chup_co_cua_so(string theme)
+    {
+        Theme(theme);
+        try
+        {
+            using var h = new Harness();
+            h.Init();
+            h.Window.Width = 1600;
+            h.Window.Height = 960;
+            Harness.Until(() => Math.Abs(h.Window.Scale - 1.1) < 0.001);
+            Shot(h, $"khung-1600-{theme}");
+            h.Window.Width = 720;
+            h.Window.Height = 560;
+            Harness.Until(() => Math.Abs(h.Window.Scale - 0.8) < 0.001);
+            Shot(h, $"khung-720-{theme}");
+            h.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp").IsExpanded = true;
+            Shot(h, $"khung-720-mo-{theme}");
+        }
+        finally { Theme("default"); }
+    }
+
     [AvaloniaTheory]
     [InlineData("light")]
     [InlineData("dark")]

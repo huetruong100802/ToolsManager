@@ -629,6 +629,16 @@ Người dùng xem ảnh P3–P6 và nói giao diện "chưa đẹp và gọn gi
 - Màu nhấn đặt qua `FluentTheme.Palettes` trong `App.axaml`; test `Token_dat_tuong_phan_AA` kiểm thêm chữ nhấn, chữ trên nền hàng đang chọn, chữ trắng trên nút nhấn, và màu trong `App.axaml` trùng token. Nút mặc định của Fluent dùng nền/viền của token (trước đây xám đậm ở giao diện sáng).
 - Không chép mã, màu, font hay hình của StellarHub; font vẫn là Inter của Avalonia.
 
+### 2026-12-18, lần 2: dock biểu tượng, cỡ giao diện tự động, bớt chữ
+
+Người dùng xem ảnh lần 1: (1) cửa sổ không co giãn như StellarHub, (2) nhiều chỗ còn chật, (3) "dùng kiểu tab, lạm dụng chữ", muốn một thanh như StellarHub/taskbar Windows/dock macOS/Ubuntu, ít chữ nhiều biểu tượng. Lệch so với §5:
+- **Bỏ quyết định "lăng kính giữ ở trên" (§5, dòng "Thanh lăng kính giữ ở trên")**: lăng kính, Nhật ký, Cài đặt thành **dock biểu tượng nổi ở giữa đáy**; mục đang mở có nền nhấn nhạt và vạch nhấn nhỏ dưới biểu tượng; Nhật ký có huy hiệu số việc đang chạy. Dải hoạt động một dòng (§5.6) đổi thành làn bên phải dock, chỉ hiện việc mới nhất; mọi việc xem ở Nhật ký (Ctrl+J). Phím Ctrl+K, Ctrl+1/2/3, Ctrl+J giữ nguyên. Nhãn chữ chuyển vào ToolTip và `AutomationProperties.Name` (trình đọc màn hình vẫn đọc được).
+- **Cỡ giao diện tự động** (research §7): cả cây giao diện nằm trong `LayoutTransformControl`; 100 % khi cửa sổ ≥ 1100 × 700 px logic, phóng 110/115/125 % khi còn dư 1440 × 820, thu 90/80 % khi nhỏ hơn, không dưới 80 %. Cửa sổ mở 1600 × 960, kẹp trong vùng làm việc; tối thiểu vẫn 720 × 480 (§5) thay vì 1024 × 576 của StellarHub.
+- **Bố cục co giãn**: `Controls/SplitPane` thay lưới hai cột cố định. Rộng thì hai cột; hẹp (< 860 px logic) thì một cột: ở Khám phá mục đang mở chiếm cả cột, đóng thì về danh sách; ở Của tôi, Dự án bảng phải xếp dưới.
+- **Bớt chữ**: nút phụ thành nút biểu tượng (đồng bộ, kiểm, gỡ, chép, xem nguồn, đổi tên, xoá, mở thư mục, đóng dự án, đọc lại, mở file, dừng, quay lại, log); chip "cách chạy" thành biểu tượng; mô tả header rút còn một ý; cột Cài đặt có biểu tượng. Biểu tượng tự vẽ (`Theme/Icons.axaml`, lưới 24, nét 1,6 px, `Controls/Icon`), không lấy bộ biểu tượng ngoài. Nút chính (Cài & Nối, Chạy tất cả, Cài đủ…) vẫn có chữ.
+- Test: lăng kính kiểm theo `AutomationProperties.Name`; cửa sổ 720 px kiểm thu 80 %, gộp một cột, mọi bảng trong cửa sổ, mục mở chiếm cột; `InterfaceScale` có test quy tắc; ảnh thêm `khung-1600-*`, `khung-720-*`, `khung-720-mo-*`.
+- Chỉ test tự động (headless). Chưa thử trên Windows thật: nút cửa sổ của hệ điều hành, kéo thanh trên, DPI 125–150 %.
+
 ## 12. Rủi ro
 
 | Rủi ro | Dấu hiệu | Xử lý |

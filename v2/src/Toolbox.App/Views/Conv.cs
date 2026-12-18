@@ -8,6 +8,11 @@ public static class Conv
 {
     public static readonly IValueConverter Bold = new FuncValueConverter<bool, FontWeight>(b => b ? FontWeight.SemiBold : FontWeight.Normal);
 
+    /// <summary>Biểu tượng chip "cách chạy" theo khoá ("" mọi cách, local, remote).</summary>
+    public static readonly IValueConverter RunIcon = new FuncValueConverter<string?, Geometry?>(k =>
+        Avalonia.Application.Current is { } app && app.TryGetResource(k switch { "local" => "IcLocal", "remote" => "IcCloud", _ => "IcAll" }, null, out var g)
+            ? g as Geometry : null);
+
     /// <summary>Chữ cái đầu làm biểu tượng hàng ("github-mcp" → "GM", "Playwright" → "P").</summary>
     public static readonly IValueConverter Monogram = new FuncValueConverter<string?, string>(Initials);
 

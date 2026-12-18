@@ -122,6 +122,9 @@ public sealed partial class ActivityViewModel : ObservableObject
     public bool IsPanelOpen => Selected is not null;
     public bool IsEmpty => Jobs.Count == 0;
     public string IdleText => "Không có việc nào đang chạy";
+    /// <summary>Số việc đang chạy: huy hiệu trên biểu tượng Nhật ký ở dock.</summary>
+    public int RunningCount => Jobs.Count(j => j.IsRunning);
+    public bool HasRunning => RunningCount > 0;
 
     public ActivityJob Run(string title, Func<ActivityJob, CancellationToken, Task> work)
     {
@@ -129,7 +132,18 @@ public sealed partial class ActivityViewModel : ObservableObject
         Jobs.Add(job);
         OnPropertyChanged(nameof(IsEmpty));
         job.Start();
+        NotifyRunning();
         return job;
+    }
+
+    /// <summary>Làn bên phải dock chỉ hiện việc mới nhất (đủ một dòng, không đè nội dung); mọi việc xem ở Nhật ký.</summary>
+    public IReadOnlyList<ActivityJob> Lane => Jobs.Count == 0 ? [] : [Jobs[^1]];
+
+    private void NotifyRunning()
+    {
+        OnPropertyChanged(nameof(Lane));
+        OnPropertyChanged(nameof(RunningCount));
+        OnPropertyChanged(nameof(HasRunning));
     }
 
     /// <summary>Chip báo tin: xong ngay, nội dung ở <paramref name="summary"/>, chi tiết ở log.</summary>
@@ -144,6 +158,7 @@ public sealed partial class ActivityViewModel : ObservableObject
         Jobs.Add(job);
         OnPropertyChanged(nameof(IsEmpty));
         job.Start();
+        NotifyRunning();
         return job;
     }
 
@@ -154,6 +169,7 @@ public sealed partial class ActivityViewModel : ObservableObject
         var finished = Jobs.Where(j => !j.IsRunning).ToList();
         foreach (var old in finished.Take(Math.Max(0, finished.Count - KeepFinished)).Where(j => j != Selected)) Jobs.Remove(old);
         OnPropertyChanged(nameof(IsEmpty));
+        NotifyRunning();
     }
 
     /// <summary>Ctrl+J: mở bảng của việc gần nhất, hoặc đóng.</summary>

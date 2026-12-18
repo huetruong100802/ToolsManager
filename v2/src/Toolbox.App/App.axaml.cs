@@ -16,6 +16,7 @@ public sealed class App : Application
         {
             var vm = new MainViewModel();
             var window = new MainWindow { DataContext = vm };
+            window.FitToScreen();
             desktop.MainWindow = window;
             window.Opened += async (_, _) => await vm.InitializeAsync();
             desktop.ShutdownRequested += (_, _) => vm.StopAllRuns();

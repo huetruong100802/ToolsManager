@@ -11,13 +11,13 @@
     <Grid Classes="header" ColumnDefinitions="*,Auto">
       <StackPanel Spacing="4">
         <TextBlock Classes="screen" Text="Khám phá" />
-        <TextBlock Classes="sub" Text="MCP server, skill, plugin và công cụ CLI cho agent. Chọn một mục để cài và nối vào client." TextTrimming="CharacterEllipsis" />
+        <TextBlock Classes="sub" Text="Tìm, cài và nối công cụ cho agent." TextTrimming="CharacterEllipsis" />
       </StackPanel>
-      <Button Grid.Column="1" Classes="seg" BorderBrush="{DynamicResource TbBorder}" Background="{DynamicResource TbSurface}" VerticalAlignment="Center"
-              Content="Đồng bộ registry" Command="{Binding SyncCommand}" IsEnabled="{Binding !Syncing}" />
+      <Button Grid.Column="1" Classes="icon bordered" VerticalAlignment="Center" ToolTip.Tip="Đồng bộ registry" AutomationProperties.Name="Đồng bộ registry"
+              Command="{Binding SyncCommand}" IsEnabled="{Binding !Syncing}"><c:Icon Data="{StaticResource IcSync}" /></Button>
     </Grid>
 
-    <Grid Grid.Row="1" ColumnDefinitions="*,16,360" Margin="0,0,0,16">
+    <c:SplitPane Grid.Row="1" PaneWidth="380" IsPaneActive="{Binding HasOpenCard}">
       <!-- Danh sách -->
       <Border Classes="surface" Padding="10">
         <DockPanel>
@@ -39,8 +39,10 @@
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:FilterChip">
-                    <Button Classes="seg" Classes.on="{Binding IsChecked}" Content="{Binding Text}"
-                            Command="{Binding $parent[UserControl].((vm:DiscoverViewModel)DataContext).SelectRunCommand}" CommandParameter="{Binding}" />
+                    <Button Classes="seg" Classes.on="{Binding IsChecked}" Padding="10,5" ToolTip.Tip="{Binding Text}" AutomationProperties.Name="{Binding Text}"
+                            Command="{Binding $parent[UserControl].((vm:DiscoverViewModel)DataContext).SelectRunCommand}" CommandParameter="{Binding}">
+                      <c:Icon Data="{Binding Key, Converter={x:Static v:Conv.RunIcon}}" Width="16" Height="16" />
+                    </Button>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
@@ -80,7 +82,7 @@
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:CardViewModel">
-                  <Button Classes="row" Classes.on="{Binding IsSelected}" Margin="0,0,0,2" Command="{Binding ToggleCommand}" Focusable="False">
+                  <Button Classes="row" Classes.on="{Binding IsSelected}" Margin="0,0,0,4" Command="{Binding ToggleCommand}" Focusable="False">
                     <Grid ColumnDefinitions="Auto,*,Auto">
                       <Border Classes="avatar"><TextBlock Text="{Binding Title, Converter={x:Static v:Conv.Monogram}}" /></Border>
                       <StackPanel Grid.Column="1" Spacing="2" Margin="12,0" VerticalAlignment="Center">
@@ -110,7 +112,7 @@
       </Border>
 
       <!-- Bảng phải: chi tiết mục đang mở, hoặc tóm tắt -->
-      <Border Grid.Column="2" Classes="surface" Padding="20,18">
+      <Border Classes="surface" Padding="22,20">
         <Panel>
           <StackPanel Spacing="18" IsVisible="{Binding !HasOpenCard}">
             <StackPanel Spacing="2">
@@ -155,10 +157,8 @@
                         <TextBlock Classes="heading" Text="{Binding Title}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
                         <TextBlock Classes="meta" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
                       </StackPanel>
-                      <Button Grid.Column="2" Classes="ghost" Padding="8" VerticalAlignment="Top" Command="{Binding ToggleCommand}"
-                              ToolTip.Tip="Đóng (Esc)" AutomationProperties.Name="Đóng">
-                        <Path Data="M1,1 L11,11 M11,1 L1,11" Stroke="{DynamicResource TbText3}" StrokeThickness="1.5" StrokeLineCap="Round" Width="12" Height="12" />
-                      </Button>
+                      <Button Grid.Column="2" Classes="icon" VerticalAlignment="Top" Command="{Binding ToggleCommand}"
+                              ToolTip.Tip="Đóng (Esc)" AutomationProperties.Name="Đóng"><c:Icon Data="{StaticResource IcClose}" /></Button>
                     </Grid>
                     <TextBlock Classes="sub" Text="{Binding Description}" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" />
                     <Grid ColumnDefinitions="*,Auto">
@@ -227,7 +227,7 @@
                         <Border Classes="inset">
                           <Grid ColumnDefinitions="*,Auto">
                             <SelectableTextBlock Classes="mono" Text="{Binding CommandText}" TextWrapping="Wrap" />
-                            <Button Grid.Column="1" Classes="ghost" Content="Chép" Command="{Binding CopyCommandCommand}" VerticalAlignment="Top" />
+                            <Button Grid.Column="1" Classes="icon" ToolTip.Tip="Chép lệnh" AutomationProperties.Name="Chép lệnh" Command="{Binding CopyCommandCommand}" VerticalAlignment="Top"><c:Icon Data="{StaticResource IcCopy}" Width="16" Height="16" /></Button>
                           </Grid>
                         </Border>
                         <TextBlock Classes="meta" Text="Giá trị bí mật chỉ ghi vào client và lưu mã hoá; lệnh trên chỉ hiện tên biến." />
@@ -267,10 +267,10 @@
                       <!-- Hành động phụ -->
                       <WrapPanel>
                         <Button Classes="accent" Margin="0,0,8,0" Content="Lưu và nối lại" Command="{Binding SaveValuesCommand}" IsVisible="{Binding ReenterMode}" />
-                        <Button Classes="ghost" Content="Kiểm" Command="{Binding CheckCommand}" IsVisible="{Binding IsInstalled}" IsEnabled="{Binding !Busy}" />
-                        <Button Classes="ghost" Content="Gỡ" Command="{Binding RemoveCommand}" IsVisible="{Binding IsInstalled}" IsEnabled="{Binding !Busy}" />
+                        <Button Classes="icon" ToolTip.Tip="Kiểm server" AutomationProperties.Name="Kiểm" Command="{Binding CheckCommand}" IsVisible="{Binding IsInstalled}" IsEnabled="{Binding !Busy}"><c:Icon Data="{StaticResource IcPulse}" /></Button>
+                        <Button Classes="icon danger" ToolTip.Tip="Gỡ khỏi mọi client" AutomationProperties.Name="Gỡ" Command="{Binding RemoveCommand}" IsVisible="{Binding IsInstalled}" IsEnabled="{Binding !Busy}"><c:Icon Data="{StaticResource IcTrash}" /></Button>
                         <TextBlock Classes="warn" Text="Bấm Gỡ lần nữa để gỡ khỏi mọi client đã nối." VerticalAlignment="Center" IsVisible="{Binding ConfirmRemove}" />
-                        <Button Classes="ghost" Content="Xem nguồn" Command="{Binding OpenSourceCommand}" IsVisible="{Binding HasSource}" />
+                        <Button Classes="icon" ToolTip.Tip="Xem nguồn" AutomationProperties.Name="Xem nguồn" Command="{Binding OpenSourceCommand}" IsVisible="{Binding HasSource}"><c:Icon Data="{StaticResource IcExternal}" /></Button>
                       </WrapPanel>
                       </StackPanel>
                   </ScrollViewer>
@@ -280,6 +280,6 @@
           </ContentControl>
         </Panel>
       </Border>
-    </Grid>
+    </c:SplitPane>
   </Grid>
 </UserControl>

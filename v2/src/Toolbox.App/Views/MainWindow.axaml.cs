@@ -17,7 +17,31 @@ public sealed partial class MainWindow : Window, IUiHost
         InitializeComponent();
         AddHandler(KeyDownEvent, OnKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         LogPanel.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) SizeLog(); };
-        SizeChanged += (_, _) => SizeLog();
+        SizeChanged += (_, _) => { ApplyScale(); SizeLog(); };
+    }
+
+    /// <summary>Hệ số phóng giao diện đang dùng (Controls/InterfaceScale.Auto theo cỡ cửa sổ).</summary>
+    public double Scale { get; private set; } = 1;
+
+    /// <summary>Cỡ giao diện tự động: phóng/thu cả cây giao diện theo cỡ cửa sổ (px logic).</summary>
+    private void ApplyScale()
+    {
+        var z = Controls.InterfaceScale.Auto(Bounds.Width, Bounds.Height);
+        if (Math.Abs(z - Scale) < 0.001 && Zoom.LayoutTransform is not null) return;
+        Scale = z;
+        Zoom.LayoutTransform = Math.Abs(z - 1) < 0.001 ? null : new Avalonia.Media.ScaleTransform(z, z);
+    }
+
+    /// <summary>Kích thước mở theo vùng làm việc của màn hình: 1600 × 960 nếu đủ chỗ, tối thiểu 720 × 480 (gọi trước khi hiện cửa sổ).</summary>
+    public void FitToScreen()
+    {
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        if (screen is null) return;
+        var (w, h, minW, minH) = Controls.InterfaceScale.WindowSize(screen.WorkingArea.Width / screen.Scaling, screen.WorkingArea.Height / screen.Scaling);
+        MinWidth = minW;
+        MinHeight = minH;
+        Width = w;
+        Height = h;
     }
 
     private MainViewModel? Vm => DataContext as MainViewModel;
@@ -46,8 +70,8 @@ public sealed partial class MainWindow : Window, IUiHost
         target?.Focus(NavigationMethod.Tab);
     }, Avalonia.Threading.DispatcherPriority.Loaded);
 
-    /// <summary>Bảng log nở lên 40% chiều cao cửa sổ (§5.6).</summary>
-    private void SizeLog() => LogPanel.Height = Math.Max(160, Bounds.Height * 0.4);
+    /// <summary>Bảng log nở lên 40% chiều cao cửa sổ (§5.6), tính theo px sau khi phóng.</summary>
+    private void SizeLog() => LogPanel.Height = Math.Max(160, Bounds.Height / Scale * 0.4);
 
     private async void OnKeyDown(object? sender, KeyEventArgs e)
     {

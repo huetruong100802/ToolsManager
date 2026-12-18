@@ -96,6 +96,7 @@ Nguồn chép cho P2, mỗi dòng có repo và commit đã đọc. "Chạy thậ
   - **Sáng/tối theo hệ điều hành**, mỗi chế độ đạt WCAG AA (họ có test tương phản token); bố cục thiết kế cho 1100×700 và có bố cục gọn cho cửa sổ nhỏ.
   - **Thay đổi hệ thống phải xác nhận trước và hoàn tác được** (quarantine khi gỡ): khớp R-18 và sao lưu R-20 của Toolbox.
 - Font họ dùng (Unbounded, Onest) là SIL OFL, ngoài danh sách giấy phép D12; nếu muốn dùng phải ghi lệch ở §11 khi làm P3.
+- **Cỡ cửa sổ và cỡ giao diện** (đọc thêm 2026-12-18, cùng commit, chỉ đọc): `DESIGN.md` mục Layout ("Interface size Automatic": phóng to chỉ khi còn dư 1440 × 820; 100 % khi có 1100 × 700; nhỏ hơn thì 90 %/80 %, không dưới 80 %, dưới đó dùng bố cục gọn; kích thước tối thiểu của cửa sổ luôn vừa vùng làm việc), `stellarhub/winmgr.py` `main_window_sizes` (mở 1600 × 960, tối thiểu 1024 × 576, cả hai kẹp trong vùng làm việc theo hệ số màn hình), thanh trên 62 px, nội dung cách lề 30 px, dock biểu tượng 24 px ở giữa đáy, mục đang mở có dấu nhỏ màu nhấn dưới biểu tượng. Toolbox tự viết lại quy tắc (`Controls/InterfaceScale.cs`) và giữ tối thiểu 720 × 480 của §5.
 
 ## 8. Kết quả P4 (2026-12-17)
 
