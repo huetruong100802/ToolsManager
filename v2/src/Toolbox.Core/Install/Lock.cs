@@ -150,7 +150,11 @@ public sealed class InstalledStore(SqliteConnection conn)
     }
 
     public InstalledItem? Get(long id) => Query("WHERE id = $a", id).FirstOrDefault();
+    /// <summary>Dòng đầu tiên cùng tên. Một tên có thể có nhiều dòng (mỗi nơi dùng một bản, ADR-016 D2): cần đúng nơi thì dùng <see cref="Places.At"/>.</summary>
     public InstalledItem? Find(string kind, string name) => Query("WHERE kind = $a AND name = $b", kind, name).FirstOrDefault();
+
+    /// <summary>Mọi dòng cùng tên (mỗi dòng một bản đã cài kèm giá trị biến, dùng ở một hay nhiều nơi).</summary>
+    public IReadOnlyList<InstalledItem> FindAll(string kind, string name) => Query("WHERE kind = $a AND name = $b", kind, name);
     public IReadOnlyList<InstalledItem> List() => Query("");
 
     private List<InstalledItem> Query(string where, object? a = null, object? b = null)

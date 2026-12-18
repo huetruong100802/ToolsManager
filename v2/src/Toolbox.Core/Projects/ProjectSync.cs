@@ -24,18 +24,20 @@ public enum NeedState
     Unavailable,
     /// <summary>Skill trong repo bị sửa so với <c>skills-lock.json</c>: không ghi đè.</summary>
     Modified,
-    /// <summary>Đã cài nhưng khác bản repo ghi (ví dụ vừa <c>git pull</c> commit đổi bản). "Cài đủ" đổi sang bản của repo nếu không dùng chung.</summary>
+    /// <summary>Dự án đang dùng bản khác bản repo ghi (ví dụ vừa <c>git pull</c> commit đổi bản). "Cài đủ" chuyển riêng dự án này sang bản của repo.</summary>
     Version,
 }
 
 /// <summary>Một mục cần có của dự án. <see cref="Fix"/> là lệnh/bước gợi ý khi không tự cài được.</summary>
-/// <para><see cref="SharedWith"/>: nơi khác cũng dùng bản đang cài (máy này, dự án khác); đổi bản ở đây đổi cả ở đó, nên "Cài đủ" không tự làm.</para>
+/// <para><see cref="SharedWith"/>: nơi khác cũng dùng dòng đang cài (máy này, dự án khác). Đổi bản cho dự án thì tách dự án sang dòng mới,
+/// nơi khác giữ bản cũ (ADR-016 D2). <see cref="InstalledId"/>: dòng đã cài mà mục này nói tới (đang dùng ở dự án, hoặc dòng sẽ nối dùng chung).</para>
 public sealed record ProjectNeed(string Kind, string Name, string? Version, NeedState State, string Detail,
-    IReadOnlyList<string> MissingClients, IReadOnlyList<string> MissingValues, string? Fix = null, IReadOnlyList<string>? SharedWith = null)
+    IReadOnlyList<string> MissingClients, IReadOnlyList<string> MissingValues, string? Fix = null, IReadOnlyList<string>? SharedWith = null,
+    long? InstalledId = null)
 {
     public bool Shared => SharedWith is { Count: > 0 };
     /// <summary>"Cài đủ" tự làm được mục này.</summary>
-    public bool AutoInstallable => State is NeedState.Install or NeedState.Connect || State == NeedState.Version && !Shared;
+    public bool AutoInstallable => State is NeedState.Install or NeedState.Connect or NeedState.Version;
 }
 
 /// <summary>Kết quả so dự án với máy (R-32).</summary>
@@ -104,7 +106,7 @@ public sealed class ProjectSync(SqliteConnection conn, IReadOnlyDictionary<strin
                 {
                     { Kind: "mcp", State: NeedState.Install } => await InstallMcpAsync(setup, need, status.Clients, scope, check, ct),
                     { Kind: "mcp", State: NeedState.Connect } => await ConnectMcpAsync(setup, need, scope, ct),
-                    { Kind: "mcp", State: NeedState.Version, Shared: false } => await ChangeVersionAsync(setup, need, scope, ct),
+                    { Kind: "mcp", State: NeedState.Version } => await ChangeVersionAsync(setup, need, scope, ct),
                     { Kind: "skill", State: NeedState.Install } => await RestoreSkillAsync(status.Dir, need, status.Clients, ct),
                     _ => new SyncOutcome(need, false, need.Detail + (need.Fix is null ? "" : $" Cách làm: {need.Fix}")),
                 };
@@ -152,25 +154,29 @@ public sealed class ProjectSync(SqliteConnection conn, IReadOnlyDictionary<strin
     private ProjectNeed InspectMcp(string dir, string name, ProjectLockEntry? locked, string? tomlVersion, IReadOnlyList<string> clients)
     {
         var version = locked?.Version ?? tomlVersion;
-        if (new InstalledStore(conn).Find("mcp", name) is { } item)
+        var scope = ClientScope.Project(dir);
+        var places = Places.Of(conn, "mcp", name);
+        if (places.FirstOrDefault(p => Places.Same(p.Scope, scope)) is { } here)
         {
-            var connected = new Connections(conn).List()
-                .Where(r => r.InstalledId == item.Id && r.Scope.Kind == ScopeKind.Project && SamePath(r.Scope.ProjectDir!, dir))
-                .Select(r => r.Client).ToHashSet(StringComparer.Ordinal);
-            var missing = clients.Where(c => !connected.Contains(c)).ToList();
+            var item = here.Item;
+            var missing = clients.Where(c => !here.Clients.Contains(c)).ToList();
             if (version is not null && item.Version is not null && version != item.Version)
             {
-                var shared = SharedWith(item.Id, dir);
+                var shared = places.Where(p => p.Item.Id == item.Id && !Places.Same(p.Scope, scope)).Select(p => p.Text).ToList();
                 return new ProjectNeed("mcp", name, version, NeedState.Version,
-                    $"Máy đang có bản {item.Version}, repo ghi {version}." + (shared.Count > 0
-                        ? $" Bản {item.Version} dùng chung với {string.Join(", ", shared)}: đổi bản sẽ đổi cả ở đó (Toolbox giữ một bản mỗi công cụ trên máy)."
-                        : ""), missing, [], null, shared);
+                    $"Dự án đang dùng bản {item.Version}, repo ghi {version}: Cài đủ chuyển riêng dự án này sang {version}" +
+                    (shared.Count > 0 ? $", {string.Join(", ", shared)} vẫn giữ {item.Version}." : "."), missing, [], null, shared, item.Id);
             }
-            var versionNote = "";
             return missing.Count == 0
-                ? new ProjectNeed("mcp", name, version, NeedState.Ok, "Đã cài và đã nối." + versionNote, [], [])
-                : new ProjectNeed("mcp", name, version, NeedState.Connect, $"Đã cài, chưa nối vào {string.Join(", ", missing.Select(Display))}." + versionNote, missing, []);
+                ? new ProjectNeed("mcp", name, version, NeedState.Ok, "Đã cài và đã nối.", [], [], InstalledId: item.Id)
+                : new ProjectNeed("mcp", name, version, NeedState.Connect, $"Đã cài, chưa nối vào {string.Join(", ", missing.Select(Display))}.", missing, [], InstalledId: item.Id);
         }
+        // Nơi khác đã có đúng bản repo ghi: nối dự án vào dùng chung dòng đó (không tải gì thêm).
+        if (places.FirstOrDefault(p => version is null || p.Item.Version == version) is { } same)
+            return new ProjectNeed("mcp", name, version, NeedState.Connect,
+                $"Đã cài bản {same.Item.Version} ở {same.Text}; nối dự án vào dùng chung bản đó.", clients, [], InstalledId: same.Item.Id);
+        var used = string.Join(", ", places.Select(p => $"{p.Text} dùng {p.Item.Version}"));
+        var elsewhere = places.Count == 0 ? "" : $" {char.ToUpperInvariant(used[0])}{used[1..]}; dự án sẽ có bản riêng.";
 
         if (McpSetup.FindServer(conn, name) is not { } server)
             return new ProjectNeed("mcp", name, version, NeedState.Unavailable, "Không có trong catalog trên máy này.", clients, [],
@@ -184,14 +190,16 @@ public sealed class ProjectSync(SqliteConnection conn, IReadOnlyDictionary<strin
         if (plan.MissingRuntime is { } runtime)
             return new ProjectNeed("mcp", name, version, NeedState.NeedsRuntime, $"Chưa có {runtime.Runtime} trên máy.", clients, [], runtime.InstallHint);
 
-        var (_, missingValues) = RunSpecBuilder.Resolve(plan.Plan, Values(plan.Plan));
+        var known = Values(plan.Plan);
+        foreach (var (k, v) in ValuesFromOtherPlaces(name)) known.TryAdd(k, v);
+        var (_, missingValues) = RunSpecBuilder.Resolve(plan.Plan, known);
         var catalogNote = version is not null && plan.Plan.Version is not null && version != plan.Plan.Version
             ? fetchVersion is null ? $" Dự án ghi bản {version}, catalog có {plan.Plan.Version}: sẽ cài bản catalog."
               : $" Repo ghi bản {version} (catalog mới nhất {plan.Plan.Version}): Cài đủ tải đúng bản {version} từ registry." : "";
         return missingValues.Count > 0
-            ? new ProjectNeed("mcp", name, version, NeedState.NeedsValues, $"Cần nhập {string.Join(", ", missingValues)}." + catalogNote, clients, missingValues,
+            ? new ProjectNeed("mcp", name, version, NeedState.NeedsValues, $"Cần nhập {string.Join(", ", missingValues)}." + elsewhere + catalogNote, clients, missingValues,
                 $"Đặt biến môi trường {string.Join(", ", missingValues)} rồi bấm Cài đủ, hoặc mở thẻ để nhập.")
-            : new ProjectNeed("mcp", name, version, NeedState.Install, "Chưa cài trên máy này." + catalogNote, clients, []);
+            : new ProjectNeed("mcp", name, version, NeedState.Install, (places.Count == 0 ? "Chưa cài trên máy này." : "Chưa có cho dự án này.") + elsewhere + catalogNote, clients, []);
     }
 
     private async Task<SyncOutcome> InstallMcpAsync(McpSetup setup, ProjectNeed need, IReadOnlyList<string> clients, ClientScope scope,
@@ -214,19 +222,13 @@ public sealed class ProjectSync(SqliteConnection conn, IReadOnlyDictionary<strin
 
     private async Task<SyncOutcome> ConnectMcpAsync(McpSetup setup, ProjectNeed need, ClientScope scope, CancellationToken ct)
     {
-        var item = new InstalledStore(conn).Find("mcp", need.Name)!;
+        var item = new InstalledStore(conn).Get(need.InstalledId!.Value)!;
         var outcomes = await setup.ApplyAsync([item], need.MissingClients, scope, env, ct, recordProject: false);
         var failed = outcomes.Where(o => !o.Outcome.Ok).Select(o => o.Outcome.Error).ToList();
         return new SyncOutcome(need, failed.Count == 0, failed.Count == 0
             ? $"Đã nối vào {string.Join(", ", need.MissingClients.Select(Display))}."
             : string.Join("; ", failed));
     }
-
-    /// <summary>Nơi khác (máy này, dự án khác) cũng nối bản đang cài của mục.</summary>
-    private List<string> SharedWith(long installedId, string dir) => new Connections(conn).List()
-        .Where(r => r.InstalledId == installedId && !(r.Scope.Kind == ScopeKind.Project && SamePath(r.Scope.ProjectDir!, dir)))
-        .Select(r => r.Scope.Kind == ScopeKind.User ? "máy này" : "dự án " + Path.GetFileName(r.Scope.ProjectDir!.TrimEnd('/', '\\')))
-        .Distinct(StringComparer.Ordinal).ToList();
 
     /// <summary><c>server.json</c> đúng bản <paramref name="version"/>: bản trong catalog nếu trùng, không thì hỏi registry.</summary>
     private async Task<(JsonElement? Server, string? Error)> ServerAtAsync(string name, string? version, CancellationToken ct)
@@ -247,10 +249,13 @@ public sealed class ProjectSync(SqliteConnection conn, IReadOnlyDictionary<strin
         }
     }
 
-    /// <summary>Đổi bản đang cài sang bản repo ghi (lock), rồi nối client còn thiếu. Gọi từ "Cài đủ" (không dùng chung) hoặc nút "Đổi bản".</summary>
+    /// <summary>
+    /// Chuyển riêng dự án này sang bản repo ghi (lock), rồi nối client còn thiếu. Dòng đang dùng chung với nơi khác thì tách dự án sang dòng
+    /// mới (ADR-016 D2): máy này và dự án khác giữ bản cũ.
+    /// </summary>
     private async Task<SyncOutcome> ChangeVersionAsync(McpSetup setup, ProjectNeed need, ClientScope scope, CancellationToken ct)
     {
-        var item = new InstalledStore(conn).Find("mcp", need.Name)!;
+        var item = new InstalledStore(conn).Get(need.InstalledId!.Value)!;
         var (found, error) = await ServerAtAsync(need.Name, need.Version, ct);
         if (found is not { } server) return new SyncOutcome(need, false, error!);
         var u = Updates.Plan(conn, item, server, env);
@@ -259,25 +264,26 @@ public sealed class ProjectSync(SqliteConnection conn, IReadOnlyDictionary<strin
         if (u.MissingValues.Count > 0) return new SyncOutcome(need, false, $"Bản {need.Version} cần nhập {string.Join(", ", u.MissingValues)}: mở thẻ để nhập.");
         var lifecycle = new Lifecycle(new InstalledStore(conn), new Connections(conn), Secrets.SecretStore.IsSupported ? new Secrets.SecretStore(conn) : null,
             adapters, paths ?? ToolboxPaths.Default());
-        var applied = await Updates.ApplyAsync(conn, lifecycle, u, Values(u.Plan!.Plan), ct);
-        if (applied.Missing.Count > 0) return new SyncOutcome(need, false, $"Thiếu giá trị: {string.Join(", ", applied.Missing)}.");
-        var msg = $"Đã đổi {u.From} → {u.To}" + (need.Shared ? $" (cả ở {string.Join(", ", need.SharedWith!)})" : "") + ".";
+        // Cài đủ không ghi file của repo (như --frozen-lockfile): chỉ đổi dòng của nơi này, không gọi RecordVersion.
+        var (_, missing) = await lifecycle.MoveMcpPlaceAsync(item.Id, scope, u.Plan!.Plan, u.Plan.Identifier, Values(u.Plan.Plan), ct);
+        if (missing.Count > 0) return new SyncOutcome(need, false, $"Thiếu giá trị: {string.Join(", ", missing)}.");
+        var msg = $"Dự án đổi {u.From} → {u.To}" + (need.Shared ? $"; {string.Join(", ", need.SharedWith!)} vẫn dùng {u.From}." : ".");
         if (need.MissingClients.Count > 0)
         {
-            var connect = await ConnectMcpAsync(setup, need, scope, ct);
+            var connect = await ConnectMcpAsync(setup, need with { InstalledId = Places.At(conn, "mcp", need.Name, scope)!.Id }, scope, ct);
             return new SyncOutcome(need, connect.Ok, msg + " " + connect.Message);
         }
         return new SyncOutcome(need, true, msg);
     }
 
-    /// <summary>Nút "Đổi bản" ở một dòng (người dùng bấm, chấp nhận đổi cả nơi dùng chung). Dự án chưa tin thì ném.</summary>
-    public async Task<SyncOutcome> ChangeVersionAsync(string projectDir, string name, CancellationToken ct = default)
+    /// <summary>Giá trị đã nhập ở dòng cùng tên nơi khác (giá trị thường + bí mật DPAPI): cài cho dự án không phải nhập lại (như <see cref="McpSetup"/>).</summary>
+    private Dictionary<string, string> ValuesFromOtherPlaces(string name)
     {
-        var status = Inspect(projectDir);
-        if (!status.Trusted) throw new InvalidOperationException("Dự án chưa được tin.");
-        var need = status.Needs.FirstOrDefault(n => n.Kind == "mcp" && n.Name == name && n.State == NeedState.Version)
-            ?? throw new InvalidOperationException($"{name} không khác bản với repo.");
-        return await ChangeVersionAsync(new McpSetup(conn, adapters), need, ClientScope.Project(status.Dir), ct);
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (new InstalledStore(conn).FindAll("mcp", name).LastOrDefault(i => i.MetaJson is not null) is not { } sibling) return values;
+        foreach (var (k, v) in McpInstallMeta.FromJson(sibling.MetaJson!).Values) values[k] = v;
+        if (Secrets.SecretStore.IsSupported) foreach (var (k, v) in new Secrets.SecretStore(conn).RevealAll(sibling.Id)) values[k] = v;
+        return values;
     }
 
     /// <summary>Giá trị biến lấy từ biến môi trường cùng tên (như CLI, R-50); bí mật không bao giờ đọc từ file của dự án.</summary>
@@ -365,10 +371,6 @@ public sealed class ProjectSync(SqliteConnection conn, IReadOnlyDictionary<strin
     }
 
     private string Display(string client) => adapters.TryGetValue(client, out var a) ? a.DisplayName : client;
-
-    private static bool SamePath(string a, string b) =>
-        string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     private static string SkillSourceArg(string source) => source.StartsWith("github:", StringComparison.Ordinal) ? source["github:".Length..] : source;
 }

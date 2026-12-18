@@ -91,14 +91,18 @@ public sealed class McpSetup(SqliteConnection conn, IReadOnlyDictionary<string, 
         if (p.MissingRuntime is { } rt)
             return SetupResult.Fail(p.Name, scope, HealthCode.MissingRuntime, $"Chưa có {rt.Runtime} trên máy.", rt.InstallHint);
 
+        // Mỗi nơi một bản (ADR-016 D1): chỉ chặn khi chính nơi này đã có tên này; nơi khác có rồi thì cài thêm một dòng cho nơi này.
+        if (Places.At(conn, "mcp", p.Name, scope) is { } old)
+            return SetupResult.Fail(p.Name, scope, "already-installed",
+                $"{p.Name} đã cài cho {Places.Text(scope)} (phiên bản {old.Version}). Đổi bản ở thẻ, hoặc gỡ trước rồi cài lại.");
+        values = WithValuesFromOtherPlaces(p, values);
+
         var (resolved, missing) = RunSpecBuilder.Resolve(p.Plan, values);
         if (resolved is null)
             return SetupResult.Fail(p.Name, scope, HealthCode.MissingEnv, $"Thiếu giá trị bắt buộc: {string.Join(", ", missing)}.",
                 $"Nhập {string.Join(", ", missing)} rồi thử lại.");
 
         var store = new InstalledStore(conn);
-        if (store.Find("mcp", p.Name) is { } old)
-            return SetupResult.Fail(p.Name, scope, "already-installed", $"{p.Name} đã cài (phiên bản {old.Version}). Gỡ trước rồi cài lại.");
 
         var id = store.Add("mcp", p.Name, p.Plan.Version, null, null, McpInstallMeta.From(p.Plan, p.Identifier, values).ToJson());
         var notes = new List<string>(p.Plan.Notices);
@@ -124,6 +128,21 @@ public sealed class McpSetup(SqliteConnection conn, IReadOnlyDictionary<string, 
 
         return new SetupResult(p.Name, null, null, null, id, p.ClientName, p.Plan.Version, p.Option.RegistryType, p.Command, scope,
             outcomes, health, notes);
+    }
+
+    /// <summary>
+    /// Giá trị chưa nhập lấy từ dòng cùng tên đã cài ở nơi khác (giá trị thường trong lock, bí mật từ DPAPI): cài thêm bản cho dự án
+    /// không phải gõ lại token. Giá trị người dùng vừa nhập luôn thắng.
+    /// </summary>
+    private IReadOnlyDictionary<string, string> WithValuesFromOtherPlaces(SetupPlan p, IReadOnlyDictionary<string, string> values)
+    {
+        var sibling = new InstalledStore(conn).FindAll("mcp", p.Name).LastOrDefault(i => i.MetaJson is not null);
+        if (sibling is null) return values;
+        var meta = McpInstallMeta.FromJson(sibling.MetaJson!);
+        var merged = new Dictionary<string, string>(meta.Values, StringComparer.Ordinal);
+        if (SecretStore.IsSupported) foreach (var (k, v) in new SecretStore(conn).RevealAll(sibling.Id)) merged[k] = v;
+        foreach (var (k, v) in values) merged[k] = v;
+        return merged.Where(kv => p.Plan.Inputs.Any(i => i.Id == kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
     }
 
     /// <summary>Ghi một server đã cài vào một client; lỗi được gói thành <see cref="ClientOutcome"/>, không ném.</summary>

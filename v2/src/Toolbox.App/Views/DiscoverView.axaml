@@ -289,15 +289,6 @@
                         </StackPanel>
                       </Border>
 
-                      <StackPanel Spacing="6" IsVisible="{Binding HasManyOptions}">
-                        <TextBlock Classes="group" Text="Cách chạy" />
-                        <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Option}" HorizontalAlignment="Stretch">
-                          <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:OptionChoice"><TextBlock Text="{Binding Text}" /></DataTemplate>
-                          </ComboBox.ItemTemplate>
-                        </ComboBox>
-                      </StackPanel>
-
                       <!-- Cài cho: hai ô chọn có giải thích (thay hai nút radio). Cùng trạng thái với "Cài cho" ở header. -->
                       <StackPanel Spacing="6" IsVisible="{Binding IsMcp}">
                         <TextBlock Classes="group" Text="Cài cho" />
@@ -323,6 +314,43 @@
                             </StackPanel>
                           </Button>
                         </Grid>
+                      </StackPanel>
+
+                      <!-- Phiên bản cho nơi đang chọn (như "Install Another Version" của VS Code, research §10): nơi khác giữ bản của mình. -->
+                      <StackPanel Spacing="6" IsVisible="{Binding HasVersions}">
+                        <TextBlock Classes="group" Text="Phiên bản" />
+                        <ComboBox x:Name="VersionPicker" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}" HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="Phiên bản" MaxDropDownHeight="320">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:VersionChoice"><TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock x:Name="VersionHint" Classes="meta" Text="{Binding VersionHint}" TextWrapping="Wrap"
+                                   IsVisible="{Binding VersionHint, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      </StackPanel>
+                      <TextBlock Classes="meta" Text="{Binding VersionProblem}" TextWrapping="Wrap" IsVisible="{Binding VersionProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                      <!-- Đang dùng ở: mỗi nơi một bản; máy này và dự án khác bản thì nói client nào dùng bản nào. -->
+                      <StackPanel Spacing="4" IsVisible="{Binding HasPlaces}">
+                        <TextBlock Classes="group" Text="Đang dùng ở" />
+                        <ItemsControl ItemsSource="{Binding PlaceLines}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String"><TextBlock Classes="mono meta" Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" /></DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Grid x:Name="PrecedenceNote" ColumnDefinitions="Auto,*" IsVisible="{Binding PrecedenceNote, Converter={x:Static ObjectConverters.IsNotNull}}">
+                          <c:Icon Data="{StaticResource IcInfo}" Width="14" Height="14" VerticalAlignment="Top" Margin="0,1,6,0" Foreground="{DynamicResource TbWarn}" />
+                          <TextBlock Grid.Column="1" Classes="meta" Text="{Binding PrecedenceNote}" TextWrapping="Wrap" />
+                        </Grid>
+                      </StackPanel>
+
+                      <StackPanel Spacing="6" IsVisible="{Binding HasManyOptions}">
+                        <TextBlock Classes="group" Text="Cách chạy" />
+                        <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Option}" HorizontalAlignment="Stretch">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:OptionChoice"><TextBlock Text="{Binding Text}" /></DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
                       </StackPanel>
 
                       <StackPanel Spacing="6" IsVisible="{Binding HasClients}">

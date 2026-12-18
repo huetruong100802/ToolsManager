@@ -163,7 +163,7 @@ public sealed class ProjectTests : IDisposable
     }
 
     [Fact]
-    public async Task Repo_doi_ban_sau_git_pull_dung_chung_thi_hoi_rieng_thi_cai_du_doi()
+    public async Task Repo_doi_ban_sau_git_pull_thi_cai_du_chuyen_rieng_du_an()
     {
         var ct = TestContext.Current.CancellationToken;
         var a = new Machine(Path.Combine(_dir, "a")) { Registry = new() { [(Autorfp, "1.1.0")] = Autorfp110 } };
@@ -184,7 +184,8 @@ public sealed class ProjectTests : IDisposable
             Assert.Equal("1.1.0", new InstalledStore(conn).Find("mcp", Autorfp)!.Version);
             Assert.True(sync.Inspect(Project).Complete);
 
-            // Cùng server cũng nối cho cả máy (Codex, phạm vi người dùng): repo lùi về 1.0.0 thì không tự đổi, phải bấm "Đổi bản".
+            // Cùng dòng cũng nối cho cả máy (Codex, phạm vi người dùng). Repo lùi về 1.0.0: Cài đủ tách riêng dự án sang 1.0.0,
+            // máy này giữ 1.1.0 (ADR-016 D2), hai dòng cùng tên.
             var item = new InstalledStore(conn).Find("mcp", Autorfp)!;
             var setup = new McpSetup(conn, a.Adapters);
             var (spec, _) = setup.ResolveInstalled(item, k => null);
@@ -194,18 +195,80 @@ public sealed class ProjectTests : IDisposable
             need = sync.Inspect(Project).Needs.Single();
             Assert.Equal(NeedState.Version, need.State);
             Assert.Equal(["máy này"], need.SharedWith);
-            Assert.False(need.AutoInstallable);
-            Assert.Contains("dùng chung với máy này", need.Detail);
-            var skipped = await sync.InstallAllAsync(Project, check: false, ct: ct);
-            Assert.False(skipped.Single().Ok);
-            Assert.Equal("1.1.0", new InstalledStore(conn).Find("mcp", Autorfp)!.Version);
-
-            var changed = await sync.ChangeVersionAsync(Project, Autorfp, ct);
-            Assert.True(changed.Ok, changed.Message);
-            Assert.Contains("máy này", changed.Message);
-            Assert.Equal("1.0.0", new InstalledStore(conn).Find("mcp", Autorfp)!.Version);
-            Assert.DoesNotContain("/mcp/v2", File.ReadAllText(Path.Combine(_dir, "a", "codex", "config.toml")));
+            Assert.True(need.AutoInstallable);
+            Assert.Contains("máy này vẫn giữ 1.1.0", need.Detail);
+            var moved = await sync.InstallAllAsync(Project, check: false, ct: ct);
+            Assert.True(moved.Single().Ok, moved.Single().Message);
+            Assert.Contains("máy này vẫn dùng 1.1.0", moved.Single().Message);
+            Assert.Equal("1.0.0", Places.At(conn, "mcp", Autorfp, ClientScope.Project(Project))!.Version);
+            Assert.Equal("1.1.0", Places.At(conn, "mcp", Autorfp, ClientScope.User)!.Version);
+            Assert.Equal(2, new InstalledStore(conn).FindAll("mcp", Autorfp).Count);
+            Assert.Contains("/mcp/v2", File.ReadAllText(Path.Combine(_dir, "a", "codex", "config.toml")));
+            Assert.DoesNotContain("/mcp/v2", File.ReadAllText(Path.Combine(Project, ".cursor", "mcp.json")));
+            Assert.True(sync.Inspect(Project).Complete);
+            Assert.Equal("1.0.0", ProjectLock.Read(Project).Single().Version); // Cài đủ không ghi file của repo
+            Assert.Contains("Claude Code mở dự án thì dùng bản của dự án", Places.PrecedenceNote(Places.Of(conn, "mcp", Autorfp)));
         }
+    }
+
+    [Fact]
+    public async Task Hai_du_an_hai_ban_trung_ban_thi_dung_chung_va_cai_cho_may_dung_lai_gia_tri()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var a = new Machine(Path.Combine(_dir, "a")) { Registry = new() { [(Autorfp, "1.1.0")] = Autorfp110 } };
+        await InstallOnA(a, Project, Autorfp, new() { ["api_host"] = "api.eu.autorfp.ai" });
+        var web = Directory.CreateDirectory(Path.Combine(_dir, "web")).FullName;
+        using var conn = a.Open();
+        var store = new ProjectStore(conn);
+
+        // Dự án thứ hai ghi cùng bản 1.0.0: nối dùng chung dòng đã có, không thêm dòng.
+        Directory.CreateDirectory(Path.GetDirectoryName(ProjectFile.PathOf(web))!);
+        File.Copy(ProjectFile.PathOf(Project), ProjectFile.PathOf(web));
+        File.Copy(ProjectLock.PathOf(Project), ProjectLock.PathOf(web));
+        store.SetTrusted(web, true);
+        var sync = a.Sync(conn);
+        var need = sync.Inspect(web).Needs.Single();
+        Assert.Equal(NeedState.Connect, need.State);
+        Assert.Contains("dùng chung", need.Detail);
+        Assert.True((await sync.InstallAllAsync(web, check: false, ct: ct)).Single().Ok);
+        Assert.Single(new InstalledStore(conn).FindAll("mcp", Autorfp));
+        Assert.Equal(2, Places.Of(conn, "mcp", Autorfp).Count);
+
+        // Rồi repo web lên 1.1.0: chỉ web đổi, dự án kia giữ 1.0.0.
+        ProjectLock.Put(web, ProjectLock.Read(web).Single() with { Version = "1.1.0" });
+        Assert.True((await sync.InstallAllAsync(web, check: false, ct: ct)).Single().Ok);
+        Assert.Equal("1.1.0", Places.At(conn, "mcp", Autorfp, ClientScope.Project(web))!.Version);
+        Assert.Equal("1.0.0", Places.At(conn, "mcp", Autorfp, ClientScope.Project(Project))!.Version);
+        Assert.Contains("api.eu.autorfp.ai/mcp/v2", File.ReadAllText(Path.Combine(web, ".cursor", "mcp.json"))); // giá trị đi theo khi tách
+
+        // Cài thêm cho cả máy: không cần nhập lại api_host (lấy từ nơi khác); cài lại cho cùng nơi thì bị chặn.
+        var setup = new McpSetup(conn, a.Adapters);
+        var (plan, _) = McpSetup.Prepare(Autorfp, McpSetup.FindServer(conn, Autorfp)!.Value);
+        var r = await setup.InstallAsync(plan!, new Dictionary<string, string>(), ["codex"], ClientScope.User, check: false, ct: ct);
+        Assert.True(r.Ok, r.Error);
+        Assert.Equal(3, new InstalledStore(conn).FindAll("mcp", Autorfp).Count);
+        var again = await setup.InstallAsync(plan!, new Dictionary<string, string>(), ["codex"], ClientScope.User, check: false, ct: ct);
+        Assert.Equal("already-installed", again.Code);
+        Assert.Contains("máy này", again.Error);
+
+        // Một nơi duy nhất trên dòng: đổi bản tại chỗ, không thêm dòng.
+        var user = Places.At(conn, "mcp", Autorfp, ClientScope.User)!;
+        var u = Updates.Plan(conn, user, JsonDocument.Parse(Autorfp110).RootElement.Clone());
+        await Updates.MovePlaceAsync(a.Lifecycle(conn), u, ClientScope.User, ct: ct);
+        Assert.Equal(user.Id, Places.At(conn, "mcp", Autorfp, ClientScope.User)!.Id);
+        Assert.Equal("1.1.0", new InstalledStore(conn).Get(user.Id)!.Version);
+    }
+
+    [Fact]
+    public async Task Danh_sach_ban_tu_registry_moi_nhat_truoc()
+    {
+        using var http = new HttpClient(new FakeHttp(_ => FakeHttp.Fixture("registry", "versions-brave.json"))) { BaseAddress = new Uri("https://registry.test/") };
+        var list = await new RegistryClient(http).ListVersionsAsync(Brave, TestContext.Current.CancellationToken);
+        Assert.Equal(["2.2.0", "2.1.5", "2.1.3"], list.Select(v => v.Version));
+        Assert.True(list[0].IsLatest);
+        Assert.False(list[1].IsLatest);
+        Assert.Equal("active", list[1].Status);
+        Assert.Equal("2.1.5", list[1].Server.GetProperty("version").GetString());
     }
 
     // ---------------- J4: hai máy ----------------

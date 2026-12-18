@@ -17,7 +17,8 @@ public enum Lens { Discover, Mine, Project, Settings }
 public sealed partial class MainViewModel : ObservableObject
 {
     private CancellationTokenSource? _debounce;
-    private Dictionary<string, InstalledItem> _installed = new(StringComparer.Ordinal);
+    private Dictionary<string, List<InstalledItem>> _installed = new(StringComparer.Ordinal);
+    private IReadOnlyList<ConnectionRow> _connections = [];
     private IReadOnlyDictionary<long, HealthResult> _health = new Dictionary<long, HealthResult>();
     private Dictionary<long, IReadOnlyList<ClientScope>> _scopes = [];
 
@@ -95,8 +96,8 @@ public sealed partial class MainViewModel : ObservableObject
         && DateTimeOffset.UtcNow - t > TimeSpan.FromHours(24));
 
     /// <summary>
-    /// Cập nhật một MCP server lên bản trong catalog (R-17, ADR-016 bước 1), dùng chung cho Khám phá và Của tôi. Máy giữ một bản mỗi tên,
-    /// nên mọi client đã nối (máy này và các dự án) được ghi lại; dự án có <c>.toolbox/lock.json</c> được ghi bản mới để commit.
+    /// Cập nhật một MCP server lên bản trong catalog (R-17, ADR-016 bước 1), dùng chung cho Khám phá và Của tôi. Mọi nơi đang dùng
+    /// chung dòng này (máy này và các dự án) được ghi lại, nơi đã có bản riêng thì không đụng (ADR-016 D2); dự án có <c>.toolbox/lock.json</c> được ghi bản mới để commit.
     /// Biến mới bắt buộc chưa có giá trị thì dừng và nói mở thẻ để nhập.
     /// </summary>
     public async Task<bool> UpdateAsync(InstalledItem item, string title)
@@ -199,7 +200,8 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task RefreshInstalledAsync()
     {
         var (items, health, connections) = await Services.Db(conn => (new InstalledStore(conn).List(), new HealthStore(conn).Latest(), new Connections(conn).List()));
-        _installed = items.Where(i => i.Kind == "mcp").GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        _installed = items.Where(i => i.Kind == "mcp").GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        _connections = connections;
         _health = health;
         _scopes = connections.GroupBy(c => c.InstalledId).ToDictionary(g => g.Key, g => (IReadOnlyList<ClientScope>)g.Select(c => c.Scope).Distinct().ToList());
         ApplyInstalledToCards();
@@ -236,24 +238,40 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var c in Discover.Cards) ApplyInstalled(c);
     }
 
+    /// <summary>Nơi đang xem ở Khám phá: dự án đang mở khi "Cài cho" chọn dự án, nếu không là máy này.</summary>
+    internal ClientScope PlaceScope => Discover.ForProject && Project.Path is { } p ? ClientScope.Project(p) : ClientScope.User;
+
+    /// <summary>
+    /// Mỗi nơi một bản (ADR-016 D1, D2): thẻ nhận mọi nơi đang dùng tên này, và "đã cài" là dòng mà nơi đang xem nối tới. Dòng chưa nối
+    /// ở đâu (client bị gỡ tay) vẫn tính là đã cài để bấm Nối lại.
+    /// </summary>
     internal void ApplyInstalled(CardViewModel card)
     {
-        var item = card.IsMcp ? _installed.GetValueOrDefault(card.Name) : null;
+        var rows = card.IsMcp ? _installed.GetValueOrDefault(card.Name) : null;
+        var places = rows is null ? [] : Toolbox.Core.Install.Places.From(rows, _connections);
+        var here = PlaceScope;
+        var item = places.FirstOrDefault(p => Toolbox.Core.Install.Places.Same(p.Scope, here))?.Item
+            ?? rows?.FirstOrDefault(r => places.All(p => p.Item.Id != r.Id));
+        card.InstalledPlaces = places;
         card.Installed = item;
         card.Health = item is null ? null : _health.GetValueOrDefault(item.Id) ?? card.Health;
-        card.InstalledWhere = item is null ? null : WhereText(_scopes.GetValueOrDefault(item.Id) ?? [], Project.Path);
+        card.InstalledWhere = WhereText(places, Project.Path);
     }
 
-    /// <summary>Đã nối ở đâu, theo dự án đang mở: "máy này", "dự án này", "dự án khác" (cho thấy rõ cài cho máy hay cho dự án).</summary>
-    internal static string? WhereText(IReadOnlyList<ClientScope> scopes, string? project)
+    /// <summary>
+    /// Đã có ở đâu, theo dự án đang mở: "máy này", "dự án này", "dự án web"; các nơi khác bản thì kèm bản ("máy này 1.0.0, dự án này 1.1.0").
+    /// </summary>
+    internal static string? WhereText(IReadOnlyList<Place> places, string? project)
     {
-        var parts = new List<string>();
-        if (scopes.Any(s => s.Kind == ScopeKind.User)) parts.Add("máy này");
-        var projects = scopes.Where(s => s.Kind == ScopeKind.Project).ToList();
-        var here = project is not null && projects.Any(s => string.Equals(s.ProjectDir, Path.GetFullPath(project), StringComparison.OrdinalIgnoreCase));
-        if (here) parts.Add("dự án này");
-        if (projects.Count > (here ? 1 : 0)) parts.Add(here ? "dự án khác" : projects.Count == 1 ? "một dự án" : $"{projects.Count} dự án");
-        return parts.Count == 0 ? null : string.Join(", ", parts);
+        if (places.Count == 0) return null;
+        var current = project is null ? null : ClientScope.Project(project);
+        string Label(Place p) => p.Scope.Kind == ScopeKind.User ? "máy này"
+            : current is not null && Toolbox.Core.Install.Places.Same(p.Scope, current) ? "dự án này" : p.Text;
+        int Rank(Place p) => p.Scope.Kind == ScopeKind.User ? 0 : Label(p) == "dự án này" ? 1 : 2;
+        var versions = places.Select(p => p.Item.Version).Distinct(StringComparer.Ordinal).Count() > 1;
+        var parts = places.OrderBy(Rank).Select(p => versions ? $"{Label(p)} {p.Item.Version}" : Label(p)).ToList();
+        if (parts.Count > 3) parts = [.. parts.Take(2), $"{parts.Count - 2} nơi khác"];
+        return string.Join(", ", parts);
     }
 
     internal void OnProjectChanged()

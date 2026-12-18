@@ -73,6 +73,14 @@ public sealed class Harness : IDisposable
             // Registry giả cho "đúng bản lock": chỉ trả các bản test gieo vào Versions.
             FetchVersion = (name, version, _) => Task.FromResult<JsonElement?>(Versions.TryGetValue((name, version), out var j)
                 ? JsonDocument.Parse(j).RootElement.Clone() : null),
+            // Danh sách bản giả (ô "Phiên bản"): các bản gieo vào Versions, mới nhất trước, bản cao nhất là "mới nhất".
+            ListVersions = (name, _) =>
+            {
+                var list = Versions.Where(v => v.Key.Item1 == name)
+                    .OrderByDescending(v => v.Key.Item2, Comparer<string>.Create(Toolbox.Core.Install.VersionOrder.Compare)).ToList();
+                return Task.FromResult<IReadOnlyList<ServerVersion>>(list.Select((v, i) =>
+                    new ServerVersion(v.Key.Item2, JsonDocument.Parse(v.Value).RootElement.Clone(), i == 0, "active", null)).ToList());
+            },
         };
         Vm = new MainViewModel(services, Host) { AutoSync = false };
         Window = new MainWindow { DataContext = Vm, Width = 1100, Height = 720 };

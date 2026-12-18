@@ -84,7 +84,10 @@ public sealed class DiscoverScopeTests
         Harness.Wait(h.Vm.Project.CloseCommand.ExecuteAsync(null));
         Assert.False(d.ForProject);
         Assert.Equal("Dự án…", d.ProjectTargetText);
-        Assert.Equal("Đã cài · một dự án", card.RowStatus);
+        // Máy này chưa có (chỉ dự án shop-api có bản riêng): hàng nói có ở đâu, nút tải vẫn hiện để cài cho máy.
+        Assert.Equal("Có ở dự án shop-api", card.RowStatus);
+        Assert.False(card.IsInstalled);
+        Assert.True(card.CanInstall);
     }
 
     [AvaloniaFact]
@@ -206,11 +209,18 @@ public sealed class DiscoverScopeTests
     {
         var a = Path.Combine(Path.GetTempPath(), "a");
         var b = Path.Combine(Path.GetTempPath(), "b");
+        var c = Path.Combine(Path.GetTempPath(), "c");
+        static InstalledItem Row(long id, string v) => new(id, "mcp", "x/y", v, null, null, null, true, "2026-12-18T00:00:00Z");
+        static Place At(ClientScope s, InstalledItem i) => new(s, i, ["cursor"]);
+        var one = Row(1, "1.0.0");
         Assert.Null(MainViewModel.WhereText([], a));
-        Assert.Equal("máy này", MainViewModel.WhereText([ClientScope.User], null));
-        Assert.Equal("máy này, dự án này", MainViewModel.WhereText([ClientScope.User, ClientScope.Project(a)], a));
-        Assert.Equal("dự án này, dự án khác", MainViewModel.WhereText([ClientScope.Project(a), ClientScope.Project(b)], a));
-        Assert.Equal("2 dự án", MainViewModel.WhereText([ClientScope.Project(a), ClientScope.Project(b)], null));
+        Assert.Equal("máy này", MainViewModel.WhereText([At(ClientScope.User, one)], null));
+        Assert.Equal("máy này, dự án này", MainViewModel.WhereText([At(ClientScope.User, one), At(ClientScope.Project(a), one)], a));
+        Assert.Equal("dự án này, dự án b", MainViewModel.WhereText([At(ClientScope.Project(b), one), At(ClientScope.Project(a), one)], a));
+        // Khác bản thì kèm bản từng nơi.
+        Assert.Equal("máy này 1.0.0, dự án này 1.1.0", MainViewModel.WhereText([At(ClientScope.User, one), At(ClientScope.Project(a), Row(2, "1.1.0"))], a));
+        Assert.Equal("máy này, dự án a, 2 nơi khác",
+            MainViewModel.WhereText([At(ClientScope.User, one), At(ClientScope.Project(a), one), At(ClientScope.Project(b), one), At(ClientScope.Project(c), one)], null));
     }
 
     [Fact]

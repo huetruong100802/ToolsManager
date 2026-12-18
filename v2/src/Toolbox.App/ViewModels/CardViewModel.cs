@@ -52,6 +52,14 @@ public sealed record OptionChoice(InstallOption Option)
     public string Text => $"{Option.RegistryType} · {Option.Transport}" + (Option.Supported ? "" : " (chưa hỗ trợ)");
 }
 
+/// <summary>Một dòng của ô "Phiên bản" (như "Install Another Version" của VS Code, research §10): bản, mới nhất, nơi đang dùng.</summary>
+public sealed record VersionChoice(ServerVersion Info, string? UsedAt)
+{
+    public string Version => Info.Version;
+    public string Text => Info.Version + (Info.IsLatest ? " · mới nhất" : "") + (Info.Status is "deprecated" ? " · ngừng hỗ trợ" : "")
+        + (UsedAt is { } u ? $" · đang dùng ở {u}" : "");
+}
+
 /// <summary>
 /// Thẻ một mục catalog (§5.4). Đóng: tên, mô tả, huy hiệu, trạng thái, nút chính. Mở tại chỗ: chọn cách cài, client, phạm vi,
 /// form biến, lệnh sẽ chạy (chỉ đọc, chép được), kết quả kiểm gần nhất, hành động phụ.
@@ -71,8 +79,8 @@ public sealed partial class CardViewModel : ObservableObject
             Server = doc.RootElement.Clone();
             if (hit.Kind == CatalogKind.Mcp)
             {
-                Options = RunSpecBuilder.Options(Server.Value).Select(o => new OptionChoice(o)).ToList();
-                IsRemote = Options.Count > 0 && Options.All(o => o.Option.IsRemote);
+                _options = RunSpecBuilder.Options(Server.Value).Select(o => new OptionChoice(o)).ToList();
+                IsRemote = _options.Count > 0 && _options.All(o => o.Option.IsRemote);
             }
             RepositoryUrl = SourceUrlOf(hit.Kind, Server.Value);
         }
@@ -112,7 +120,10 @@ public sealed partial class CardViewModel : ObservableObject
 
     public CatalogHit Hit { get; }
     public JsonElement? Server { get; }
-    public IReadOnlyList<OptionChoice> Options { get; } = [];
+    private IReadOnlyList<OptionChoice> _options = [];
+
+    /// <summary>Cách cài của bản đang chọn (bản khác có thể đổi gói hay remote).</summary>
+    public IReadOnlyList<OptionChoice> Options => _options;
     public bool IsRemote { get; }
     public bool HasManyOptions => Options.Count > 1;
     public string? RepositoryUrl { get; }
@@ -140,13 +151,156 @@ public sealed partial class CardViewModel : ObservableObject
     // ---------------- trạng thái ----------------
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(RowStatus), nameof(PrimaryText), nameof(PrimaryIcon), nameof(CanInstall), nameof(ShowStatus), nameof(IsInstalled), nameof(HasHealthError), nameof(HealthText), nameof(StatusKind),
-        nameof(HasUpdate), nameof(UpdateTitle), nameof(UpdateSub))]
+        nameof(HasUpdate), nameof(UpdateTitle), nameof(UpdateSub), nameof(Reusable), nameof(IsSwitch), nameof(VersionHint))]
     private InstalledItem? _installed;
 
     partial void OnInstalledChanged(InstalledItem? value)
     {
         if (IsExpanded && HasUpdate) _ = LoadUpdateAsync();
+        SelectDefaultVersion();
     }
+
+    // ---------------- mỗi nơi một bản (ADR-016 D1, D2) ----------------
+
+    /// <summary>Mọi nơi đang dùng tên này (máy này, từng dự án) kèm dòng và bản; do <see cref="MainViewModel.ApplyInstalled"/> đặt.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RowStatus), nameof(StatusText), nameof(PlaceText), nameof(ShowStatus), nameof(HasPlaces), nameof(PlaceLines),
+        nameof(PrecedenceNote), nameof(Reusable), nameof(PrimaryText), nameof(PrimaryIcon), nameof(VersionHint), nameof(UpdateSub))]
+    private IReadOnlyList<Place> _installedPlaces = [];
+
+    partial void OnInstalledPlacesChanged(IReadOnlyList<Place> value) => RefreshVersionTexts();
+
+    public bool HasPlaces => InstalledPlaces.Count > 0;
+
+    /// <summary>Nơi đang xem bằng chữ: "máy này" hoặc "dự án X".</summary>
+    public string PlaceText => Toolbox.Core.Install.Places.Text(_main.PlaceScope);
+
+    /// <summary>Mỗi nơi một dòng: "máy này · 1.0.0 · Codex, Cursor".</summary>
+    public IReadOnlyList<string> PlaceLines => InstalledPlaces.Select(p => $"{PlaceLabel(p.Scope)} · {p.Item.Version ?? "?"} · " +
+        string.Join(", ", p.Clients.Select(c => _main.Services.Adapters.TryGetValue(c, out var a) ? a.DisplayName : c))).ToList();
+
+    private string PlaceLabel(ClientScope s) =>
+        s.Kind == ScopeKind.Project && _main.Project.Path is { } p && Toolbox.Core.Install.Places.Same(s, ClientScope.Project(p)) ? "dự án này" : Toolbox.Core.Install.Places.Text(s);
+
+    /// <summary>Máy này và một dự án khác bản: client nào dùng bản nào (Claude Code: dự án thắng; client khác chưa có nguồn).</summary>
+    public string? PrecedenceNote => Toolbox.Core.Install.Places.PrecedenceNote(InstalledPlaces);
+
+    /// <summary>Nơi đang xem chưa có, nhưng bản đang chọn đã cài ở nơi khác: nối dùng chung dòng đó (như kho chung của pnpm), không cài lại.</summary>
+    public InstalledItem? Reusable => Installed is null && IsMcp
+        ? InstalledPlaces.Select(p => p.Item).FirstOrDefault(i => i.Version == SelectedVersionText) : null;
+
+    /// <summary>Nơi đang xem đã có bản khác bản đang chọn: nút chính đổi bản cho riêng nơi này.</summary>
+    public bool IsSwitch => Installed is { Version: { } cur } && SelectedVersion is { } sel && sel.Version != cur;
+
+    private string? SelectedVersionText => SelectedVersion?.Version ?? Hit.Version;
+
+    // ---------------- chọn phiên bản (kiểu IDE) ----------------
+
+    /// <summary>Các bản trên registry, mới nhất trước; tải khi mở thẻ (chỉ nguồn registry chính thức có <c>/versions</c>).</summary>
+    public ObservableCollection<VersionChoice> Versions { get; } = [];
+    public bool HasVersions => Versions.Count > 1;
+
+    private IReadOnlyList<ServerVersion> _versionList = [];
+    private bool _versionsRequested;
+    private bool _fillingVersions;
+    private string? _builtVersion;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PrimaryText), nameof(PrimaryIcon), nameof(Reusable), nameof(IsSwitch), nameof(VersionHint))]
+    private VersionChoice? _selectedVersion;
+
+    [ObservableProperty]
+    private string? _versionProblem;
+
+    /// <summary>Dòng giải thích dưới ô Phiên bản: bấm nút chính sẽ làm gì với bản đang chọn ở nơi đang xem.</summary>
+    public string? VersionHint
+    {
+        get
+        {
+            if (!IsMcp || SelectedVersion is not { } sel) return null;
+            if (IsSwitch)
+            {
+                var others = Installed is { } i ? InstalledPlaces.Where(p => p.Item.Id == i.Id && !Toolbox.Core.Install.Places.Same(p.Scope, _main.PlaceScope)).ToList() : [];
+                return $"Đổi riêng {PlaceText} từ {Installed!.Version} sang {sel.Version}" +
+                       (others.Count > 0 ? $"; {string.Join(", ", others.Select(p => PlaceLabel(p.Scope)))} vẫn dùng {Installed.Version}." : ".") +
+                       (_main.PlaceScope.Kind == ScopeKind.Project ? " Ghi bản mới vào .toolbox/lock.json để commit." : "");
+            }
+            if (Reusable is { } r)
+                return $"Bản {sel.Version} đã cài ở {string.Join(", ", InstalledPlaces.Where(p => p.Item.Id == r.Id).Select(p => PlaceLabel(p.Scope)))}: nối {PlaceText} dùng chung (cùng giá trị biến).";
+            if (Installed is null && HasPlaces) return $"Cài bản {sel.Version} riêng cho {PlaceText}; nơi khác giữ bản của mình.";
+            return null;
+        }
+    }
+
+    private async Task LoadVersionsAsync()
+    {
+        if (_versionsRequested || !IsMcp || Hit.SourceId != RegistrySync.OfficialSourceId) return;
+        _versionsRequested = true;
+        try
+        {
+            _versionList = await _main.Services.VersionsAsync(Name, CancellationToken.None);
+            VersionProblem = null;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+        {
+            _versionsRequested = false; // lần mở sau thử lại
+            VersionProblem = "Không tải được danh sách bản từ registry; vẫn cài được bản " + Hit.Version + ".";
+            return;
+        }
+        RefreshVersionTexts();
+        SelectDefaultVersion();
+    }
+
+    /// <summary>Dựng lại chữ các dòng (nơi đang dùng đổi), giữ bản đang chọn.</summary>
+    private void RefreshVersionTexts()
+    {
+        if (_versionList.Count == 0) return;
+        var keep = SelectedVersion?.Version;
+        _fillingVersions = true;
+        try
+        {
+            Versions.Clear();
+            foreach (var v in _versionList)
+            {
+                var used = InstalledPlaces.Where(p => p.Item.Version == v.Version).Select(p => PlaceLabel(p.Scope)).ToList();
+                Versions.Add(new VersionChoice(v, used.Count == 0 ? null : string.Join(", ", used)));
+            }
+            SelectedVersion = Versions.FirstOrDefault(c => c.Version == keep);
+        }
+        finally { _fillingVersions = false; }
+        OnPropertyChanged(nameof(HasVersions));
+    }
+
+    /// <summary>Mặc định: bản nơi đang xem đang dùng, nếu chưa có thì bản trong catalog (mới nhất).</summary>
+    private void SelectDefaultVersion()
+    {
+        if (Versions.Count == 0) return;
+        var want = Installed?.Version ?? Hit.Version;
+        SelectedVersion = Versions.FirstOrDefault(c => c.Version == want) ?? Versions.FirstOrDefault(c => c.Info.IsLatest) ?? Versions[0];
+    }
+
+    partial void OnSelectedVersionChanged(VersionChoice? value)
+    {
+        if (value is null || _fillingVersions || value.Version == _builtVersion) return;
+        // Bản khác có thể đổi gói/remote: chọn lại cách cài cùng loại nếu còn, rồi dựng lại lệnh và form biến.
+        // Giữ giá trị đã gõ trước khi đổi danh sách: ô "Cách chạy" đổi nguồn thì có thể đặt Option về null và xoá form.
+        var keepValues = Inputs.Where(i => i.Value.Length > 0).ToDictionary(i => i.Id, i => i.Value, StringComparer.Ordinal);
+        var prev = Option?.Option;
+        _options = RunSpecBuilder.Options(value.Info.Server).Select(o => new OptionChoice(o)).ToList();
+        _option = _options.FirstOrDefault(o => prev is not null && o.Option.RegistryType == prev.RegistryType && o.Option.IsRemote == prev.IsRemote)
+            ?? DefaultOption(_options);
+        OnPropertyChanged(nameof(Options));
+        OnPropertyChanged(nameof(HasManyOptions));
+        OnPropertyChanged(nameof(Option));
+        OnPropertyChanged(nameof(CommandText));
+        OnPropertyChanged(nameof(InstallHow));
+        BuildPlan();
+        foreach (var i in Inputs) if (keepValues.TryGetValue(i.Id, out var v)) i.Value = v;
+    }
+
+    private static OptionChoice? DefaultOption(IReadOnlyList<OptionChoice> options) =>
+        options.FirstOrDefault(o => o.Option.Supported && o.Option.RegistryType != "mcpb") ?? options.FirstOrDefault();
+
+    /// <summary><c>server.json</c> của bản đang chọn (chưa tải danh sách bản thì là bản catalog).</summary>
+    private JsonElement? ActiveServer => SelectedVersion?.Info.Server ?? Server;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(RowStatus), nameof(HasHealthError), nameof(HealthText), nameof(FixText), nameof(StatusKind), nameof(ToolNames), nameof(HasTools))]
     private HealthResult? _health;
@@ -158,7 +312,7 @@ public sealed partial class CardViewModel : ObservableObject
     public string StatusKind => Installed is null ? "none" : Health is { Ok: false } ? "bad" : HasUpdate ? "warn"
         : Health is null ? "none" : Health.Code == HealthCode.Ok ? "ok" : "warn";
 
-    public string StatusText => Installed is null ? (Hit.Deprecated ? "Ngừng phát triển" : "Chưa cài")
+    public string StatusText => Installed is null ? (Hit.Deprecated ? "Ngừng phát triển" : HasPlaces ? $"Chưa cài cho {PlaceText}" : "Chưa cài")
         : Health is { Ok: false } ? "Lỗi" : HasUpdate ? $"Có bản {Hit.Version}" : Health is null ? "Đã cài" : "Chạy được";
 
     // ---------------- bản mới (R-17, ADR-016 bước 1) ----------------
@@ -166,8 +320,10 @@ public sealed partial class CardViewModel : ObservableObject
     /// <summary>Catalog (registry đồng bộ giữ bản <c>isLatest</c>) có bản mới hơn bản đang cài.</summary>
     public bool HasUpdate => Installed is { Version: { } cur } && VersionOrder.IsNewer(Hit.Version, cur);
     public string UpdateTitle => HasUpdate ? $"Có bản {Hit.Version}" : "";
-    public string UpdateSub => Installed is not { } i ? "" : $"Đang dùng {i.Version}" + (InstalledWhere is { } w ? $" ở {w}" : "") +
-        ". Cập nhật đổi mọi nơi đang nối (máy giữ một bản mỗi công cụ) và ghi bản mới vào lock của dự án để commit.";
+    public string UpdateSub => Installed is not { } i ? "" : $"Đang dùng {i.Version}" + (RowWhere(i) is { Length: > 0 } w ? $" ở {w}" : "") +
+        ". Cập nhật đổi mọi nơi đang dùng bản này và ghi bản mới vào lock của dự án để commit; muốn đổi riêng một nơi thì chọn bản ở mục Phiên bản.";
+
+    private string RowWhere(InstalledItem i) => string.Join(", ", InstalledPlaces.Where(p => p.Item.Id == i.Id).Select(p => PlaceLabel(p.Scope)));
 
     /// <summary>Khác biệt giữa bản đang dùng và bản mới (lệnh, tham số, biến mới), đọc khi mở thẻ.</summary>
     public ObservableCollection<string> UpdateChanges { get; } = [];
@@ -204,7 +360,7 @@ public sealed partial class CardViewModel : ObservableObject
     private string? _installedWhere;
 
     /// <summary>Trạng thái trên hàng: kèm nơi đã nối, để phân biệt cài cho máy hay cho dự án.</summary>
-    public string RowStatus => InstalledWhere is { } w && Installed is not null ? $"{StatusText} · {w}" : StatusText;
+    public string RowStatus => InstalledWhere is not { } w ? StatusText : Installed is not null ? $"{StatusText} · {w}" : $"Có ở {w}";
 
     public string HealthText => Health is null ? "" : Health.Ok
         ? $"Chạy được · {Health.ToolCount} tool · ~{Health.TokenEstimate} token · khởi động {Health.StartupMs} ms"
@@ -223,16 +379,17 @@ public sealed partial class CardViewModel : ObservableObject
 
     public string? FixHint => Health?.Fix;
 
-    public string PrimaryText => !IsMcp ? (IsGitHub ? "Mở GitHub" : "Xem nguồn") : Installed is null ? "Cài & Nối" : "Nối";
+    public string PrimaryText => !IsMcp ? (IsGitHub ? "Mở GitHub" : "Xem nguồn")
+        : Installed is null ? (Reusable is not null ? "Nối" : "Cài & Nối") : IsSwitch ? $"Đổi sang {SelectedVersion!.Version}" : "Nối";
 
     /// <summary>Biểu tượng đi cùng chữ của nút chính: tải về (cài), nối, hoặc mở nguồn.</summary>
-    public string PrimaryIcon => !IsMcp ? SourceIcon : Installed is null ? "IcDownload" : "IcLink";
+    public string PrimaryIcon => !IsMcp ? SourceIcon : Installed is null ? (Reusable is not null ? "IcLink" : "IcDownload") : IsSwitch ? "IcUpgrade" : "IcLink";
 
     /// <summary>Nút chính ở bảng chi tiết: ẩn khi đang nhập lại giá trị, và ở skill/plugin không có trang nguồn.</summary>
     public bool ShowPrimary => !ReenterMode && (IsMcp || HasSource);
 
     /// <summary>Chữ trạng thái trên hàng chỉ khi có nghĩa (đã cài, ngừng phát triển); chưa cài thì nút tải đã nói lên điều đó.</summary>
-    public bool ShowStatus => IsInstalled || Hit.Deprecated;
+    public bool ShowStatus => IsInstalled || Hit.Deprecated || HasPlaces;
 
     /// <summary>Nút tải trên hàng: MCP chưa cài. Bấm lần đầu mở bảng chi tiết (luôn xem lệnh trước khi cài, §4.3).</summary>
     public bool CanInstall => IsMcp && Installed is null;
@@ -266,7 +423,7 @@ public sealed partial class CardViewModel : ObservableObject
     /// Tải từ đâu, theo cách chạy đang chọn (máy chủ lấy từ <c>registryBaseUrl</c> của <c>server.json</c>; không ghi thì nói "mặc định của" công cụ) (câu hỏi "tải thế nào"): Toolbox không tải mã của server, client tải gói khi bật server bằng
     /// trình quản lý gói của <c>registryType</c> (npx/uvx/dnx/docker, giữ trong cache của chúng); chỉ <c>.mcpb</c> do Toolbox tải và kiểm SHA-256.
     /// </summary>
-    public string InstallHow => Server is { } srv && Option is { } o ? InstallHowFor(srv, o.Option) : "";
+    public string InstallHow => ActiveServer is { } srv && Option is { } o ? InstallHowFor(srv, o.Option) : "";
 
     internal static string InstallHowFor(JsonElement server, InstallOption o)
     {
@@ -310,6 +467,7 @@ public sealed partial class CardViewModel : ObservableObject
     {
         if (IsExpanded) _main.Discover.ForProject = value;
         RefreshClients();
+        OnPropertyChanged(nameof(PlaceText));
     }
 
     public bool CanUseProject => _main.Project.Path is not null;
@@ -385,7 +543,8 @@ public sealed partial class CardViewModel : ObservableObject
         ProjectScope = _main.Discover.ForProject && CanUseProject;
         if (HasUpdate) _ = LoadUpdateAsync();
         ProjectTextsChanged();
-        if (IsMcp && Option is null) Option = Options.FirstOrDefault(o => o.Option.Supported && o.Option.RegistryType != "mcpb") ?? Options.FirstOrDefault();
+        if (IsMcp && Option is null) Option = DefaultOption(Options);
+        _ = LoadVersionsAsync();
     }
 
     /// <summary>Dựng bản chuẩn bị cho cách cài đang chọn: lệnh hiển thị, form biến, client hợp lệ, runtime còn thiếu.</summary>
@@ -397,8 +556,9 @@ public sealed partial class CardViewModel : ObservableObject
         Clients.Clear();
         Error = null;
         RuntimeMissing = null;
-        if (Server is null || Option is null) return;
-        var (plan, err) = McpSetup.Prepare(Hit.Name, Server.Value, Option.Option.Index);
+        if (ActiveServer is not { } server || Option is null) return;
+        _builtVersion = server.TryGetProperty("version", out var ver) && ver.ValueKind == JsonValueKind.String ? ver.GetString() : null;
+        var (plan, err) = McpSetup.Prepare(Hit.Name, server, Option.Option.Index);
         if (plan is null)
         {
             CommandText = "";
@@ -484,8 +644,53 @@ public sealed partial class CardViewModel : ObservableObject
     {
         if (!IsMcp) { await OpenSourceAsync(); return; }
         if (!IsExpanded) { IsExpanded = true; return; }
-        if (Installed is null) await InstallAsync();
-        else await ConnectAsync();
+        if (Installed is null)
+        {
+            if (Reusable is { } shared) await ConnectAsync(shared);
+            else await InstallAsync();
+        }
+        else if (IsSwitch) await SwitchVersionAsync();
+        else await ConnectAsync(Installed);
+    }
+
+    /// <summary>
+    /// Đổi bản cho riêng nơi đang xem (ADR-016 D2): nơi khác đang dùng chung dòng cũ giữ bản cũ; nơi là dự án thì ghi bản mới vào lock.
+    /// Biến mới bắt buộc lấy từ form, rồi biến môi trường.
+    /// </summary>
+    private async Task SwitchVersionAsync()
+    {
+        if (Installed is not { } item || SelectedVersion is not { } sel) return;
+        var server = sel.Info.Server;
+        var scope = _main.PlaceScope;
+        var place = PlaceText;
+        var others = InstalledPlaces.Where(p => p.Item.Id == item.Id && !Toolbox.Core.Install.Places.Same(p.Scope, scope)).Select(p => PlaceLabel(p.Scope)).ToList();
+        var values = Values();
+        var env = _main.Services.Env;
+        Busy = true;
+        Error = null;
+        var job = _main.Activity.Run($"Đổi bản {Title}", async (job, ct) =>
+        {
+            var (u, applied) = await _main.Services.DbAsync(async conn =>
+            {
+                var u = Updates.Plan(conn, item, server, k => values.GetValueOrDefault(k) ?? env(k));
+                if (u.Error is not null || u.MissingValues.Count > 0) return (u, (UpdateApplied?)null);
+                var all = new Dictionary<string, string>(values, StringComparer.Ordinal);
+                foreach (var i in u.Plan!.Plan.Inputs)
+                    if (!all.ContainsKey(i.Id) && env(i.Id) is { Length: > 0 } v) all[i.Id] = v;
+                return (u, await Updates.MovePlaceAsync(_main.Services.Lifecycle(conn), u, scope, all, ct));
+            });
+            if (u.Error is not null) { Error = u.Error; job.Fail($"{Title}: {u.Error}"); return; }
+            if (u.MissingValues.Count > 0) { Error = $"Bản {u.To} cần {string.Join(", ", u.MissingValues)}: nhập ở form rồi bấm lại."; job.Fail(Error); return; }
+            if (applied!.Missing.Count > 0) { Error = $"Thiếu giá trị: {string.Join(", ", applied.Missing)}."; job.Fail(Error); return; }
+            foreach (var c in u.Changes) job.Write(c);
+            foreach (var p in applied.ProjectsTouched)
+                job.Write($"Ghi bản {u.To} vào .toolbox/lock.json của {p}: commit để máy khác Cài đủ đúng bản này.");
+            job.Summary = $"{Title} ở {place}: {u.From} → {u.To}" + (others.Count > 0 ? $" · {string.Join(", ", others)} vẫn dùng {u.From}" : "");
+            await _main.RefreshInstalledAsync();
+        });
+        await job.Completion;
+        Busy = false;
+        if (job.State == JobState.Done && _main.Services.CheckAfterInstall) await CheckAsync();
     }
 
     private Dictionary<string, string> Values() =>
@@ -521,26 +726,20 @@ public sealed partial class CardViewModel : ObservableObject
         Busy = false;
     }
 
-    private async Task ConnectAsync()
+    /// <summary>Nối một dòng đã cài vào nơi đang xem; nơi là dự án thì ghi cả <c>project.toml</c>/lock (như Cài &amp; Nối).</summary>
+    private async Task ConnectAsync(InstalledItem item)
     {
-        if (Installed is not { } item) return;
         var clients = Clients.Where(c => c.IsChecked && c.IsAvailable).Select(c => c.Id).ToList();
         var scope = Scope();
+        var env = _main.Services.Env;
         Busy = true;
         var job = _main.Activity.Run($"Nối {Title}", async (job, ct) =>
         {
-            var outcomes = await _main.Services.DbAsync(async conn =>
-            {
-                var setup = _main.Services.Setup(conn);
-                var (spec, missing) = setup.ResolveInstalled(item, _main.Services.Env);
-                if (spec is null) return [new ClientOutcome("*", false, null, null, $"Thiếu giá trị: {string.Join(", ", missing)}.", null)];
-                var list = new List<ClientOutcome>();
-                foreach (var c in clients) list.Add(await setup.ConnectOneAsync(new Connections(conn), item.Id, c, scope, spec, ct));
-                return list;
-            });
-            foreach (var o in outcomes) job.Write(OutcomeLine(o));
+            var outcomes = (await _main.Services.DbAsync(conn => _main.Services.Setup(conn).ApplyAsync([item], clients, scope, env, ct)))
+                .Select(r => r.Outcome).ToList();
+            foreach (var o in outcomes) job.Write(o.Client == "*" ? o.Error ?? "" : OutcomeLine(o));
             await _main.RefreshInstalledAsync();
-            job.Summary = $"{Title}: nối {outcomes.Count(o => o.Ok)}/{outcomes.Count} client";
+            job.Summary = $"{Title}: nối {outcomes.Count(o => o.Ok)}/{outcomes.Count} client" + (item.Version is { } v ? $" · bản {v}" : "");
             if (outcomes.Any(o => !o.Ok)) job.Fail(job.Summary);
         });
         await job.Completion;

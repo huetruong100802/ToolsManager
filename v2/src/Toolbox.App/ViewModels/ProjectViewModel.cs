@@ -48,8 +48,6 @@ public sealed partial class ProjectNeedViewModel(ProjectViewModel owner, Project
     public string? ActionText => need.State switch
     {
         NeedState.NeedsValues when need.Kind == "mcp" => "Mở thẻ để nhập",
-        // Bản đang cài còn dùng ở nơi khác: "Cài đủ" không tự đổi, người dùng bấm (đổi cả nơi kia, ADR-016 D2 chưa có).
-        NeedState.Version when need.Shared => "Đổi bản",
         not NeedState.Ok when need.Fix is not null => "Chép cách làm",
         _ => null,
     };
@@ -59,7 +57,6 @@ public sealed partial class ProjectNeedViewModel(ProjectViewModel owner, Project
     [RelayCommand]
     private Task ActAsync() => need.State == NeedState.NeedsValues && need.Kind == "mcp"
         ? owner.Main.OpenCardAsync(need.Name, reenter: false, projectScope: true)
-        : need.State == NeedState.Version && need.Shared ? owner.ChangeVersionAsync(need.Name)
         : need.Fix is { } fix ? owner.Main.Host.CopyAsync(fix) : Task.CompletedTask;
 }
 
@@ -271,25 +268,6 @@ public sealed partial class ProjectViewModel : ObservableObject
             foreach (var r in results) job.Write((r.Ok ? "Xong " : "Chưa xong ") + $"{r.Need.Name}: {r.Message}");
             job.Summary = $"{Name}: {results.Count(r => r.Ok)}/{results.Count} mục";
             if (results.Any(r => !r.Ok)) job.Fail(job.Summary);
-        });
-        try { await job.Completion; }
-        finally { Busy = false; }
-        await Main.RefreshInstalledAsync();
-        await RefreshAsync();
-    }
-
-    /// <summary>Nút "Đổi bản" ở một dòng khác bản dùng chung: đổi bản đang cài sang bản repo ghi (đổi cả nơi dùng chung).</summary>
-    public async Task ChangeVersionAsync(string name)
-    {
-        if (Path is not { } p || !Trusted || Busy) return;
-        Busy = true;
-        var services = Main.Services;
-        var job = Main.Activity.Run($"Đổi bản {name}", async (job, ct) =>
-        {
-            var r = await services.DbAsync(conn => services.ProjectSync(conn).ChangeVersionAsync(p, name, ct));
-            job.Write(r.Message);
-            job.Summary = $"{name}: {r.Message}";
-            if (!r.Ok) job.Fail(job.Summary);
         });
         try { await job.Completion; }
         finally { Busy = false; }

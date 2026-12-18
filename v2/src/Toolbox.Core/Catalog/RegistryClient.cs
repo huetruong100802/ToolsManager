@@ -40,6 +40,20 @@ public sealed class RegistryClient(HttpClient http)
     }
 
     /// <summary>
+    /// Mọi bản của một server, mới nhất trước: <c>GET /v0.1/servers/{name}/versions</c> (gọi thật 2026-12-18: 55 bản của Brave trong một lần trả,
+    /// mỗi phần tử là <c>server.json</c> đầy đủ kèm <c>_meta</c> có <c>isLatest</c>, <c>status</c>; research §9). Dùng cho ô "Phiên bản" như
+    /// "Install Another Version" của VS Code (research §10).
+    /// </summary>
+    public async Task<IReadOnlyList<ServerVersion>> ListVersionsAsync(string name, CancellationToken ct = default)
+    {
+        using var resp = await http.GetAsync($"v0.1/servers/{Uri.EscapeDataString(name)}/versions", ct);
+        if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return [];
+        resp.EnsureSuccessStatusCode();
+        var list = await resp.Content.ReadFromJsonAsync(CatalogJson.Default.ServerList, ct) ?? throw new InvalidDataException("Registry trả về rỗng.");
+        return ServerVersion.From(list);
+    }
+
+    /// <summary>
     /// <c>server.json</c> của đúng một bản: <c>GET /v0.1/servers/{name}/versions/{version}</c> (openapi.yaml; gọi thật 2026-12-18, research §9).
     /// Dùng khi lock dự án ghim bản khác bản mới nhất trong catalog. Trả <c>null</c> khi registry không có bản đó (404).
     /// </summary>

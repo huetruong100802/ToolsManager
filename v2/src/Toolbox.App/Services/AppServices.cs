@@ -80,6 +80,19 @@ public sealed class AppServices(ToolboxPaths paths, IReadOnlyDictionary<string, 
         return await new Toolbox.Core.Catalog.RegistryClient(Http ?? own!).GetVersionAsync(name, version, ct);
     }
 
+    /// <summary>
+    /// Mọi bản của một server trên registry (<c>/v0.1/servers/{name}/versions</c>, research §9), mới nhất trước: ô "Phiên bản" của thẻ, như
+    /// "Install Another Version" của VS Code (research §10). Null: gọi registry thật qua <see cref="Http"/>. Test thay bằng hàm giả.
+    /// </summary>
+    public Func<string, CancellationToken, Task<IReadOnlyList<Toolbox.Core.Catalog.ServerVersion>>>? ListVersions { get; set; }
+
+    internal async Task<IReadOnlyList<Toolbox.Core.Catalog.ServerVersion>> VersionsAsync(string name, CancellationToken ct)
+    {
+        if (ListVersions is { } fake) return await fake(name, ct);
+        using var own = Http is null ? Toolbox.Core.Catalog.RegistryClient.CreateHttpClient() : null;
+        return await new Toolbox.Core.Catalog.RegistryClient(Http ?? own!).ListVersionsAsync(name, ct);
+    }
+
     /// <summary>Bộ đồng bộ dự án (R-32) có tải đúng bản lock.</summary>
     public Toolbox.Core.Projects.ProjectSync ProjectSync(SqliteConnection conn) =>
         new(conn, Adapters, Env, FetchVersion ?? FetchFromRegistryAsync, Paths);

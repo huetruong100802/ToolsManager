@@ -161,7 +161,7 @@ public static class Discovery
     {
         var store = new InstalledStore(conn);
         var spec = u.Entry.Spec;
-        if (store.Find("mcp", spec.Name) is { } existing)
+        if ((Places.At(conn, "mcp", spec.Name, u.Scope) ?? store.Find("mcp", spec.Name)) is { } existing)
         {
             new Connections(conn).Record(existing.Id, u.Client, u.Scope, spec);
             return existing.Id;

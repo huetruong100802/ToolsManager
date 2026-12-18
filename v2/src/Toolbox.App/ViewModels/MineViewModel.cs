@@ -41,7 +41,7 @@ public sealed partial class InstalledCardViewModel(MineViewModel mine, Installed
     public bool HasUpdate => latest is not null;
     public string UpdateText => latest is null ? "" : $"Cập nhật lên {latest}";
     public string UpdateTip => latest is null ? "" :
-        $"Đang dùng {item.Version}. Cập nhật ghi lại mọi client đã nối và .toolbox/lock.json của các dự án đang dùng (máy giữ một bản mỗi tên).";
+        $"Đang dùng {item.Version}. Cập nhật ghi lại mọi nơi đang dùng bản này và .toolbox/lock.json của các dự án đó; đổi riêng một nơi thì mở ở Khám phá và chọn bản.";
     public InstalledItem Item => item;
     public string Name => item.Name;
     public string Title => catalogTitle is { Length: > 0 } t ? t : CardViewModel.ShortName(item.Name);

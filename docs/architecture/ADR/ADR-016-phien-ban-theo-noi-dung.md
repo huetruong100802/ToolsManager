@@ -1,11 +1,22 @@
 # ADR-016: Phiên bản công cụ theo nơi dùng (máy này, từng dự án), học cách của pnpm
 
-- Trạng thái: **Proposed** (2026-12-18). Bản nháp do agent soạn theo câu hỏi của người dùng: "có bản cập nhật thì sao, muốn đổi version thì sao,
-  hai dự án dùng chung nhưng khác version, chung version, máy này; nên tham khảo kiểu pnpm". **Người dùng quyết định**; chưa được chấp nhận.
+- Trạng thái: **Accepted một phần** (2026-12-18). Bản nháp do agent soạn theo câu hỏi của người dùng: "có bản cập nhật thì sao, muốn đổi version thì sao,
+  hai dự án dùng chung nhưng khác version, chung version, máy này; nên tham khảo kiểu pnpm".
   Cập nhật 2026-12-18 (plan §11 "lần 4"): người dùng giao giải quyết "có phiên bản mới", nên **bước 1 và 2** của "Thứ tự làm" đã làm trong
-  giới hạn một bản mỗi máy (D2 chưa làm): kiểm/hiện/áp cập nhật ở Khám phá và Của tôi; "Cài đủ" lấy đúng bản lock qua `/versions/{version}`
-  (không đệm vào catalog); trạng thái "Khác bản" với nút "Đổi bản" khi bản đang cài còn dùng chung. D1, D2, D3 (khoảng), D5 CLI, D6 phạm vi,
-  D7–D9 chưa làm.
+  giới hạn một bản mỗi máy: kiểm/hiện/áp cập nhật ở Khám phá và Của tôi; "Cài đủ" lấy đúng bản lock qua `/versions/{version}`.
+  Cập nhật 2026-12-18 (plan §11 "lần 5"): **người dùng chấp nhận "mỗi dự án một bản riêng"** và cách cài/chọn/quản lý bản "tương tự các tool
+  của IDE" ("lam tiep di cai ma moi du an mot ban rieng"). Đã chấp nhận và đã làm: **D1**, **D2** (có lệch, xem dưới), **D4**, **D6** phần "một nơi"
+  và "mọi nơi đang ở bản này", **D7**. Còn **Proposed**: D3 (khoảng, `latest`), D5 (CLI `outdated`), D6 "mọi nơi" và "lên trong khoảng", D8, D9,
+  D10, D11. Lệch so với văn bản bên dưới:
+  - D2: không cần migration. Bảng `installed` chưa có ràng buộc duy nhất theo tên (`001_init.sql`), nên một tên có nhiều dòng; mỗi dòng là một
+    bản kèm giá trị biến, dùng ở một hay nhiều nơi qua `connection`. Giá trị biến gắn với dòng chứ không với (tên, nơi): khi tách một nơi sang
+    bản khác thì chép giá trị và bí mật sang dòng mới; cài bản mới cho một nơi thì lấy giá trị từ dòng cùng tên đã có. Kết quả như D2 muốn:
+    đổi bản không phải nhập lại. Thư mục theo bản cho `.mcpb` chưa làm.
+  - Đổi bản một nơi đang dùng chung dòng thì tách nơi đó sang dòng mới; nơi là người dùng duy nhất của dòng thì đổi tại chỗ. Chọn một bản đã cài ở
+    nơi khác cho nơi chưa có thì nối dùng chung dòng đó (như kho chung của pnpm). Đổi bản sang một bản đã có ở nơi khác thì vẫn tạo dòng mới
+    (chưa gộp), không sai nhưng tốn một dòng.
+  - D4: "Cài đủ" không đệm `server.json` vào catalog (như lần 4).
+  - Câu hỏi mở về bản nào thắng đã có nguồn cho Claude Code (research §10), xem mục "Câu hỏi mở".
 - Liên quan: ADR-014 (Toolbox v2), `docs/plan-v2.md` R-16, R-17, R-21, R-30, R-32, §4.2, §4.4, §11 P4 (mục "Phiên bản"),
   `docs/research-v2-prior-art.md` §1 (API registry), §9 (pnpm).
 
@@ -47,7 +58,7 @@ Trong một nơi, mỗi công cụ đúng một bản (mọi client của nơi �
 | Máy này dùng bản A | Cấu hình chung của client ghi lệnh ghim A |
 | Dự án X và Y cùng bản A | Một dòng bản A trong kho, hai nhóm kết nối trỏ vào; cập nhật một chỗ hay từng chỗ đều được |
 | Dự án X bản A, dự án Y bản B | Hai dòng trong kho; mỗi dự án ghi lệnh ghim bản của nó vào cấu hình dự án và `lock.json` |
-| Máy này bản A, dự án X bản B | Như trên; client nào dùng bản nào khi trùng tên thì **chưa có nguồn**, xem "Câu hỏi mở" |
+| Máy này bản A, dự án X bản B | Như trên; Claude Code mở dự án dùng bản B (research §10), client khác chưa có nguồn, xem "Câu hỏi mở" |
 
 **D2. Kho nhiều bản.** `installed` thành một dòng cho mỗi (loại, tên, bản, cách chạy). `connection` trỏ vào đúng dòng bản. Thư mục do Toolbox
 chép theo bản (`packages/<tên>/<bản>/` cho `.mcpb`). Migration mới chỉ thêm (quy tắc §4.2). Giá trị biến (kể cả bí mật DPAPI) gắn với
@@ -89,9 +100,9 @@ sau khi có nguồn cho lệnh đó (§0.3).
 
 ## Câu hỏi mở (phải có nguồn trước khi làm phần liên quan)
 
-- **Cùng tên server ở cả máy này và dự án**: Claude Code, Codex, Cursor, VS Code dùng bản nào? `claude mcp add --help` (2.1.351) chỉ liệt kê
-  phạm vi `local`, `user`, `project`, không nói thứ tự ưu tiên. Chưa có nguồn thì Toolbox chỉ cảnh báo "máy này và dự án cùng có <tên>,
-  khác bản" và không khẳng định bản nào chạy.
+- **Cùng tên server ở cả máy này và dự án** (đã có nguồn một phần, 2026-12-18): Claude Code dùng định nghĩa của phạm vi ưu tiên cao nhất, cả mục,
+  không trộn trường; thứ tự Local, Project, User, Plugin, claude.ai connectors (research §10). Codex, Cursor, VS Code: **chưa có nguồn**; Toolbox
+  chỉ cảnh báo "máy này dùng A, dự án X dùng B" và nói chưa có tài liệu, không khẳng định bản nào chạy (`Places.PrecedenceNote`).
 - Registry trả `/versions` một lần (55 bản, `metadata.count`), chưa thấy phân trang; cần đọc `openapi.yaml` trước khi dựa vào.
 
 ## Phương án khác đã xét

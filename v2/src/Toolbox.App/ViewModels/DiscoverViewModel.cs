@@ -169,6 +169,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
     {
         if (value && !HasProject) { ForProject = false; return; }
         if (OpenCard is { } open) open.ProjectScope = value;
+        _main.ApplyInstalledToCards(); // đổi nơi đang xem: thẻ hiện bản của nơi đó
     }
 
     public bool ForMachine => !ForProject;

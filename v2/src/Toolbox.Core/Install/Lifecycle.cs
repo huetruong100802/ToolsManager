@@ -75,6 +75,36 @@ public sealed class Lifecycle(InstalledStore installed, Connections connections,
         return [];
     }
 
+    /// <summary>
+    /// Đổi bản cho đúng một nơi (ADR-016 D1, D2, D7). Dòng chỉ dùng ở nơi này thì cập nhật tại chỗ như <see cref="ApplyMcpUpdateAsync"/>;
+    /// dòng còn dùng ở nơi khác thì tách: dòng mới cùng giá trị biến (cả bí mật) mang bản <paramref name="next"/>, các client của nơi này
+    /// được ghi lại và trỏ vào dòng mới, nơi khác giữ dòng cũ. Thiếu biến bắt buộc thì không đổi gì và trả danh sách thiếu.
+    /// </summary>
+    public async Task<(long Id, IReadOnlyList<string> Missing)> MoveMcpPlaceAsync(long installedId, ClientScope scope, RunSpecResult next, string? identifier,
+        IReadOnlyDictionary<string, string>? newValues = null, CancellationToken ct = default)
+    {
+        var item = installed.Get(installedId) ?? throw new InvalidOperationException($"Không có mục {installedId}.");
+        var rows = connections.List().Where(r => r.InstalledId == installedId).ToList();
+        var here = rows.Where(r => Places.Same(r.Scope, scope)).ToList();
+        if (here.Count == 0) throw new InvalidOperationException($"{item.Name} chưa dùng ở {Places.Text(scope)}.");
+        if (here.Count == rows.Count) return (installedId, await ApplyMcpUpdateAsync(installedId, next, identifier, newValues, ct));
+
+        var meta = McpInstallMeta.FromJson(item.MetaJson!);
+        var values = Values(item, meta, newValues);
+        var (_, missing) = RunSpecBuilder.Resolve(next, values);
+        if (missing.Count > 0) return (installedId, missing);
+        var id = installed.Add("mcp", item.Name, next.Version, item.Hash, null, McpInstallMeta.From(next, identifier ?? meta.Identifier, values).ToJson());
+        if (secrets is not null && SecretStore.IsSupported)
+            foreach (var (k, v) in McpInstallMeta.SecretValues(next, values)) secrets.Set(id, k, v);
+        foreach (var row in here)
+        {
+            var (spec, _) = RunSpecBuilder.Resolve(next with { Spec = next.Spec with { Name = row.Name } }, values);
+            await connections.ConnectAsync(id, Adapter(row.Client), row.Scope, spec!, ct);
+            connections.Forget(installedId, row.Client, row.Scope);
+        }
+        return (id, []);
+    }
+
     /// <summary>Gỡ một mục. Trả ghi chú (thứ không xoá và lý do).</summary>
     public async Task<IReadOnlyList<string>> RemoveAsync(long installedId, CancellationToken ct = default)
     {

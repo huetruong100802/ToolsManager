@@ -159,12 +159,13 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
         if (resolved is null)
             return await Fail(a, HealthCode.MissingEnv, $"Thiếu giá trị bắt buộc: {string.Join(", ", missing)}.",
                 $"Đặt biến môi trường {string.Join(", ", missing)} rồi chạy lại.");
-        if (new InstalledStore(conn).Find("mcp", name) is { } old)
-            return await Fail(a, "already-installed", $"{name} đã cài (phiên bản {old.Version}). Gỡ trước bằng: toolbox remove {name}");
+        // Mỗi nơi một bản (ADR-016 D1): chỉ chặn khi chính nơi này (máy hoặc --project) đã có tên này.
+        var scope = a.Value("--project") is { } dir ? ClientScope.Project(dir) : ClientScope.User;
+        if (Places.At(conn, "mcp", name, scope) is { } old)
+            return await Fail(a, "already-installed", $"{name} đã cài cho {Places.Text(scope)} (phiên bản {old.Version}). Gỡ trước bằng: toolbox remove {name}");
 
         // 3–5. Ghi lock + bí mật, ghi vào client, kiểm sức khoẻ (Core.McpSetup, dùng chung với giao diện).
         var setup = new McpSetup(conn, Adapters);
-        var scope = a.Value("--project") is { } dir ? ClientScope.Project(dir) : ClientScope.User;
         var chosen = a.Value("--client") is { } list ? list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             : setup.DefaultClients(resolved.Type).ToArray();
         var r = await setup.InstallAsync(p, values, chosen, scope, !a.Has("--no-check"), ct);
@@ -202,11 +203,12 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
             return await Usage("toolbox connect <tên> --client a,b [--project <thư mục>] [--json]");
         using var conn = Open();
         var store = new InstalledStore(conn);
-        if (store.Find("mcp", a.Positional[0]) is not { } item) return await NotInstalled(a.Positional[0]);
+        var scope = a.Value("--project") is { } dir ? ClientScope.Project(dir) : ClientScope.User;
+        // Mỗi nơi một bản (ADR-016 D2): nơi đó đã có dòng thì nối dòng đó, chưa có thì dòng đầu tiên (dùng chung).
+        if ((Places.At(conn, "mcp", a.Positional[0], scope) ?? store.Find("mcp", a.Positional[0])) is not { } item) return await NotInstalled(a.Positional[0]);
         var setup = new McpSetup(conn, Adapters);
         var (spec, missing) = setup.ResolveInstalled(item, _env);
         if (spec is null) return await Fail(a, HealthCode.MissingEnv, $"Thiếu giá trị: {string.Join(", ", missing)}.", $"Đặt biến môi trường {string.Join(", ", missing)} rồi chạy lại.");
-        var scope = a.Value("--project") is { } dir ? ClientScope.Project(dir) : ClientScope.User;
         var results = new JsonArray();
         foreach (var cid in list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             results.Add((JsonNode)Client(await setup.ConnectOneAsync(new Connections(conn), item.Id, cid, scope, spec, ct)));

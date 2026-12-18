@@ -54,8 +54,8 @@ public sealed record UpdateApplied(IReadOnlyList<string> Missing, IReadOnlyList<
 /// <summary>
 /// Kiểm và áp cập nhật MCP server (R-17, ADR-016 bước 1). Bản mới nhất là bản trong catalog (registry đồng bộ giữ bản <c>isLatest</c>).
 /// Cùng cách cài (<c>registryType</c> + <c>identifier</c>) với bản đang dùng; mất cách đó ở bản mới thì báo, không tự đổi cách cài.
-/// Áp: ghi lại mọi client đã nối (mọi nơi dùng, vì máy giữ một bản mỗi tên cho tới ADR-016 D2) rồi ghi bản mới vào
-/// <c>.toolbox/lock.json</c> và <c>project.toml</c> của các dự án đang nối mục này.
+/// Áp (<see cref="ApplyAsync"/>): ghi lại mọi client đã nối vào dòng này (mọi nơi đang dùng chung bản này) rồi ghi bản mới vào
+/// <c>.toolbox/lock.json</c> và <c>project.toml</c> của các dự án đang nối mục này. Đổi riêng một nơi: <see cref="MovePlaceAsync"/> (ADR-016 D2).
 /// </summary>
 public static class Updates
 {
@@ -101,6 +101,21 @@ public static class Updates
             .Select(r => r.Scope.ProjectDir!).Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists).ToList();
         foreach (var dir in projects) RecordVersion(dir, plan);
         return new UpdateApplied([], projects);
+    }
+
+    /// <summary>
+    /// Đổi bản cho đúng một nơi (chọn bản ở thẻ, hoặc "Cài đủ" khi repo ghi bản khác): nơi khác đang dùng chung dòng cũ giữ nguyên bản cũ.
+    /// Nơi là dự án thì ghi bản mới vào lock/<c>project.toml</c> của dự án đó.
+    /// </summary>
+    public static async Task<UpdateApplied> MovePlaceAsync(Lifecycle lifecycle, UpdateInfo u, ClientScope scope,
+        IReadOnlyDictionary<string, string>? values = null, CancellationToken ct = default)
+    {
+        if (u.Plan is not { } plan) throw new InvalidOperationException(u.Error ?? "Không có kế hoạch đổi bản.");
+        var (_, missing) = await lifecycle.MoveMcpPlaceAsync(u.Item.Id, scope, plan.Plan, plan.Identifier, values, ct);
+        if (missing.Count > 0) return new UpdateApplied(missing, []);
+        if (scope.ProjectDir is not { } dir) return new UpdateApplied([], []);
+        RecordVersion(dir, plan);
+        return new UpdateApplied([], [dir]);
     }
 
     /// <summary>Ghi bản mới vào lock dự án; <c>project.toml</c> chỉ đổi khi đã khai mục này với một bản (không thêm mục mới).</summary>
