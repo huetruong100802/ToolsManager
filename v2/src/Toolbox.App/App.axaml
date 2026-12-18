@@ -10,7 +10,13 @@
     </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
-    <FluentTheme />
+    <!-- Màu nhấn riêng của Toolbox (§11, 2026-12-18) thay màu nhấn hệ điều hành; giống TbAccentColor trong Tokens.axaml. -->
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#4B42D6" />
+        <ColorPaletteResources x:Key="Dark" Accent="#5B50E8" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
     <StyleInclude Source="/Theme/Styles.axaml" />
   </Application.Styles>
 </Application>

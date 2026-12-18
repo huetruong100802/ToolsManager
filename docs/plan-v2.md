@@ -611,6 +611,24 @@ Ngưỡng ADR-014 D7: ≤ 60 MB, ≤ 1000 ms, ≤ 150 MB. Runner CI là máy ả
 - **T-603: bản phát hành là zip của thư mục publish + sha256** (tiêu chí ghi "exe + sha256"): publish NativeAOT của v2 có `Toolbox.exe` cùng thư viện native (`libSkiaSharp.dll`, `libHarfBuzzSharp.dll`, `e_sqlite3.dll`) phải nằm cạnh exe, nên đăng `Toolbox-v2.x.y-win-x64.zip` (kèm `THIRD_PARTY_NOTICES.md`), `.sha256` của zip và `Toolbox.exe.sha256`. Tag `v*` của v1 cũng khớp `v2.*`, nên job v1 thêm điều kiện bỏ qua tag `v2.*`. `toolbox version` (và `serverInfo.version` của MCP) đổi sang `AssemblyInformationalVersion` để giữ hậu tố bản thử.
 - **T-601: nhập chạy ở Cài đặt › Dữ liệu › "Nhập từ Toolbox v1"** (chưa có chỗ trong §5): thư mục mặc định `TOOLBOX_DATA` hoặc `%APPDATA%\Toolbox` như v1, sửa được. Không thêm lệnh CLI. Tiêu chí "test trên bản sao dữ liệu v1 thật của người dùng" cần máy người dùng: phiên này chỉ test bằng JSON tự dựng theo khoá `[DataMember]` của v1.
 
+### 2026-12-18, chỉnh giao diện theo phản hồi người dùng
+
+Người dùng xem ảnh P3–P6 và nói giao diện "chưa đẹp và gọn giống StellarHub". Đối chiếu ảnh `docs/img/*.png` của StellarHub (commit `539ff2e`, chỉ xem, không chép) với ảnh của ta, lệch chính: hàng đầu chiếm ba dòng (tiêu đề, omnibar, lăng kính); không có tiêu đề màn hình; nội dung là thẻ rộng xếp dọc nên thưa và dài; bề mặt phẳng, màu nhấn mỗi máy một kiểu. Sửa (vẫn là T-301…T-306, không thêm tính năng):
+
+- **Một hàng đầu**: tên app, lăng kính dạng nhóm nút liền (segmented), omnibar ở giữa có phím `Ctrl K`, chọn dự án, cài đặt. Bỏ hai dòng.
+- **Mỗi lăng kính có header**: tiêu đề lớn + một dòng mô tả bên trái, hành động bên phải (nguyên tắc "module header" của StellarHub, research §7).
+- **Khám phá đổi từ "thẻ mở tại chỗ" (§5.4) sang danh sách + bảng chi tiết bên phải**: hàng gọn (chữ cái đầu làm biểu tượng, tên, mô tả một dòng, trạng thái); mục đang mở hiện chi tiết Cài & Nối ở bảng phải; chưa mở mục nào thì bảng phải là tóm tắt (số mục, đã cài). Logic mở/chọn trong ViewModel giữ nguyên.
+- **Màu nhấn riêng của Toolbox** (chàm/tím, tự chọn, khác coral/ice của StellarHub) thay màu nhấn của hệ điều hành (§5.7): màu nhấn hệ điều hành làm ảnh mỗi máy một khác và có màu không đạt tương phản với chữ trắng. Test tương phản thêm chữ trên màu nhấn.
+- **Token**: bo góc 6/10/16/22 (thay 4/8/12), nền tối sâu hơn, bề mặt có viền sáng 1 px phía trên, cỡ tiêu đề màn hình 28.
+
+Đã làm (chỉ test tự động, ảnh ở `docs/evidence/v2-giao-dien-2/`):
+- Khám phá như trên. ViewModel thêm `OpenCard`, `ShownCount`, `InstalledShown`; tiêu điểm Enter chuyển sang bảng chi tiết (`CardDetails`). J1 bằng bàn phím vẫn qua.
+- Của tôi: bộ (R-30) chuyển từ hàng ngang sang bảng phải cùng số liệu (đang quản lý, cần chú ý, chưa quản lý); lọc client và "Kiểm tất cả" lên header (lệnh có sẵn ở omnibar, chỉ thêm nút).
+- Dự án: header là tên dự án + đường dẫn; công cụ dự án ở cột chính; workflow, stack phát hiện, lần chạy ở bảng phải.
+- Cài đặt: cột mục bên trái (bấm để cuộn tới mục), nội dung bên phải.
+- Màu nhấn đặt qua `FluentTheme.Palettes` trong `App.axaml`; test `Token_dat_tuong_phan_AA` kiểm thêm chữ nhấn, chữ trên nền hàng đang chọn, chữ trắng trên nút nhấn, và màu trong `App.axaml` trùng token. Nút mặc định của Fluent dùng nền/viền của token (trước đây xám đậm ở giao diện sáng).
+- Không chép mã, màu, font hay hình của StellarHub; font vẫn là Inter của Avalonia.
+
 ## 12. Rủi ro
 
 | Rủi ro | Dấu hiệu | Xử lý |

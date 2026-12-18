@@ -254,6 +254,10 @@ public sealed partial class MineViewModel : ObservableObject
     public bool HasAttention => Attention.Count > 0 || Proposals.Count > 0;
     public bool HasInUse => InUse.Count > 0;
     public bool HasUnmanaged => Unmanaged.Count > 0;
+    public int AttentionCount => Attention.Count + Proposals.Count;
+    public int InUseCount => InUse.Count;
+    public int UnmanagedCount => Unmanaged.Count;
+    public int ManagedCount => Attention.Count + InUse.Count;
     public string FilterClient => ClientChips.FirstOrDefault(c => c.IsChecked)?.Key ?? "";
 
     /// <summary>Đọc lại lock, kết nối, lệch, lần kiểm gần nhất, bộ, mục chưa quản lý (tất cả ở nền).</summary>
@@ -324,6 +328,10 @@ public sealed partial class MineViewModel : ObservableObject
         OnPropertyChanged(nameof(HasAttention));
         OnPropertyChanged(nameof(HasInUse));
         OnPropertyChanged(nameof(HasUnmanaged));
+        OnPropertyChanged(nameof(AttentionCount));
+        OnPropertyChanged(nameof(InUseCount));
+        OnPropertyChanged(nameof(UnmanagedCount));
+        OnPropertyChanged(nameof(ManagedCount));
     }
 
     /// <summary>Người dùng quyết định đề xuất (chỉ giao diện; agent không duyệt được). Duyệt đề xuất cài thì mở Khám phá để cài.</summary>
@@ -379,7 +387,8 @@ public sealed partial class MineViewModel : ObservableObject
         Main.ApplyInstalledToCards();
     }
 
-    /// <summary>Kiểm tất cả (lệnh omnibar).</summary>
+    /// <summary>Kiểm tất cả (lệnh omnibar, nút ở header).</summary>
+    [RelayCommand]
     public async Task CheckAllAsync()
     {
         foreach (var c in _all.Where(c => c.Item.Kind == "mcp").ToList()) await CheckAsync(c);

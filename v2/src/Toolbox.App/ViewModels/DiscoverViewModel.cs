@@ -38,7 +38,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
     public ObservableCollection<FilterChip> Runs { get; } = [];
     public ObservableCollection<FilterChip> Sources { get; } = [];
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEmptyCatalog), nameof(HasResults), nameof(NoMatch))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEmptyCatalog), nameof(HasResults), nameof(NoMatch), nameof(CatalogCountText))]
     private long _catalogCount = -1;
 
     [ObservableProperty]
@@ -88,6 +88,19 @@ public sealed partial class DiscoverViewModel : ObservableObject
     }
 
     public CardViewModel? SelectedCard => Cards.FirstOrDefault(c => c.IsSelected);
+
+    /// <summary>Thẻ đang mở, hiện ở bảng chi tiết bên phải; null thì bảng phải là tóm tắt (§11, 2026-12-18).</summary>
+    public CardViewModel? OpenCard => Cards.FirstOrDefault(c => c.IsExpanded);
+    public bool HasOpenCard => OpenCard is not null;
+    public int ShownCount => Cards.Count;
+    public int InstalledShown => Cards.Count(c => c.IsInstalled);
+    public string CatalogCountText => CatalogCount < 0 ? "…" : CatalogCount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
+
+    internal void NotifyOpen()
+    {
+        OnPropertyChanged(nameof(OpenCard));
+        OnPropertyChanged(nameof(HasOpenCard));
+    }
 
     /// <summary>↑↓ (§5.3).</summary>
     public void Move(int delta)
@@ -143,6 +156,9 @@ public sealed partial class DiscoverViewModel : ObservableObject
         OnPropertyChanged(nameof(HasManySources));
         OnPropertyChanged(nameof(NoMatch));
         OnPropertyChanged(nameof(NoMatchText));
+        OnPropertyChanged(nameof(ShownCount));
+        OnPropertyChanged(nameof(InstalledShown));
+        NotifyOpen();
     }
 
     /// <summary>Đồng bộ registry MCP chính thức ở nền (R-01), có tiến độ theo số mục.</summary>

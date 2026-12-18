@@ -5,7 +5,7 @@
              x:Class="Toolbox.App.Views.WorkflowView"
              x:DataType="vm:WorkflowViewModel">
   <!-- Sơ đồ workflow (T-404, R-41, §5.5): nút = task mise, cạnh = depends. Bấm nút thì bảng sửa nở bên dưới, không sidebar. -->
-  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,0,0,12">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,6,0,16">
     <Grid ColumnDefinitions="Auto,*,Auto">
       <Button x:Name="BackButton" Classes="ghost" Command="{Binding BackCommand}" ToolTip.Tip="Quay lại dự án (Esc)" VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -14,7 +14,7 @@
         </StackPanel>
       </Button>
       <StackPanel Grid.Column="1" Margin="8,0" VerticalAlignment="Center">
-        <TextBlock Classes="heading" Text="Workflow" />
+        <TextBlock Classes="screen" Text="Workflow" />
         <TextBlock Classes="meta num" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
       </StackPanel>
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">

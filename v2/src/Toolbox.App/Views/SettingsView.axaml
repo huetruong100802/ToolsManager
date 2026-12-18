@@ -4,13 +4,31 @@
              xmlns:c="using:Toolbox.App.Controls"
              x:Class="Toolbox.App.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
-  <!-- Cài đặt (T-306): lăng kính ẩn mở qua ⚙, không phải cửa sổ con (§5.8). -->
-  <ScrollViewer>
-    <StackPanel Spacing="10" Margin="0,0,4,16" MaxWidth="900" HorizontalAlignment="Left">
-      <TextBlock Classes="heading" Text="Cài đặt" />
+  <!-- Cài đặt (T-306): lăng kính ẩn mở qua nút cài đặt, không phải cửa sổ con (§5.8). Chỉnh 2026-12-18 (§11): header + cột mục bên trái
+       (bấm để cuộn tới mục), nội dung bên phải. -->
+  <Grid RowDefinitions="Auto,*">
+    <Grid Classes="header">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="screen" Text="Cài đặt" />
+        <TextBlock Classes="sub" Text="Agent, lệnh terminal, nguồn catalog, client, runtime và dữ liệu của Toolbox trên máy này." TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </Grid>
+    <Grid Grid.Row="1" ColumnDefinitions="200,16,*" Margin="0,0,0,16">
+      <Border Classes="surface" Padding="8" VerticalAlignment="Top">
+        <StackPanel x:Name="SectionNav" Spacing="2">
+          <Button Classes="row" Padding="12,8" Tag="Agent" Click="OnSection" Classes.on="True"><TextBlock Text="Agent" /></Button>
+          <Button Classes="row" Padding="12,8" Tag="Lệnh toolbox trong terminal" Click="OnSection"><TextBlock Text="Lệnh terminal" /></Button>
+          <Button Classes="row" Padding="12,8" Tag="Nguồn catalog" Click="OnSection"><TextBlock Text="Nguồn catalog" /></Button>
+          <Button Classes="row" Padding="12,8" Tag="Client" Click="OnSection"><TextBlock Text="Client" /></Button>
+          <Button Classes="row" Padding="12,8" Tag="Runtime" Click="OnSection"><TextBlock Text="Runtime" /></Button>
+          <Button Classes="row" Padding="12,8" Tag="Dữ liệu" Click="OnSection"><TextBlock Text="Dữ liệu" /></Button>
+        </StackPanel>
+      </Border>
+  <ScrollViewer x:Name="SettingsScroll" Grid.Column="2">
+    <StackPanel Spacing="10" Margin="0,0,8,0" MaxWidth="860" HorizontalAlignment="Left">
 
-      <TextBlock Classes="group" Text="Agent" Margin="0,8,0,0" />
-      <Border Classes="surface" Padding="16,12">
+      <TextBlock Classes="caps" Text="AGENT" Tag="Agent" Margin="4,0,0,0" />
+      <Border Classes="surface card" Padding="18,14">
         <StackPanel Spacing="10">
           <TextBlock Classes="sub" TextWrapping="Wrap"
                      Text="Mỗi agent (Claude Code, Codex…) gọi Toolbox bằng một tên. Agent chỉ chạy task theo chế độ bạn chọn và chỉ đề xuất cài; bạn duyệt ở Của tôi › Cần chú ý." />
@@ -53,8 +71,8 @@
         </StackPanel>
       </Border>
 
-      <TextBlock Classes="group" Text="Lệnh toolbox trong terminal" Margin="0,8,0,0" />
-      <Border Classes="surface" Padding="16,12">
+      <TextBlock Classes="caps" Text="LỆNH TOOLBOX TRONG TERMINAL" Tag="Lệnh toolbox trong terminal" Margin="4,14,0,0" />
+      <Border Classes="surface card" Padding="18,14">
         <StackPanel Spacing="10">
           <TextBlock Classes="sub" TextWrapping="Wrap"
                      Text="Cho agent và bạn gõ toolbox run test, toolbox logs, toolbox project trong terminal. Agent gọi kèm --agent &lt;tên&gt;." />
@@ -68,8 +86,8 @@
         </StackPanel>
       </Border>
 
-      <TextBlock Classes="group" Text="Nguồn catalog" Margin="0,8,0,0" />
-      <Border Classes="surface" Padding="16,12">
+      <TextBlock Classes="caps" Text="NGUỒN CATALOG" Tag="Nguồn catalog" Margin="4,14,0,0" />
+      <Border Classes="surface card" Padding="18,14">
         <StackPanel Spacing="10">
           <ItemsControl ItemsSource="{Binding Sources}">
             <ItemsControl.ItemTemplate>
@@ -94,8 +112,8 @@
         </StackPanel>
       </Border>
 
-      <TextBlock Classes="group" Text="Client" Margin="0,8,0,0" />
-      <Border Classes="surface" Padding="16,12">
+      <TextBlock Classes="caps" Text="CLIENT" Tag="Client" Margin="4,14,0,0" />
+      <Border Classes="surface card" Padding="18,14">
         <ItemsControl ItemsSource="{Binding Clients}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:ClientRow">
@@ -112,8 +130,8 @@
         </ItemsControl>
       </Border>
 
-      <TextBlock Classes="group" Text="Runtime" Margin="0,8,0,0" />
-      <Border Classes="surface" Padding="16,12">
+      <TextBlock Classes="caps" Text="RUNTIME" Tag="Runtime" Margin="4,14,0,0" />
+      <Border Classes="surface card" Padding="18,14">
         <ItemsControl ItemsSource="{Binding Runtimes}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:RuntimeRow">
@@ -131,8 +149,8 @@
         </ItemsControl>
       </Border>
 
-      <TextBlock Classes="group" Text="Dữ liệu" Margin="0,8,0,0" />
-      <Border Classes="surface" Padding="16,12">
+      <TextBlock Classes="caps" Text="DỮ LIỆU" Tag="Dữ liệu" Margin="4,14,0,0" />
+      <Border Classes="surface card" Padding="18,14">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel>
             <TextBlock Text="Thư mục dữ liệu" />
@@ -142,7 +160,7 @@
           <Button Grid.Column="1" Classes="ghost" Content="Mở thư mục" Command="{Binding OpenDataDirCommand}" VerticalAlignment="Top" />
         </Grid>
       </Border>
-      <Border Classes="surface" Padding="16,12">
+      <Border Classes="surface card" Padding="18,14">
         <StackPanel Spacing="10">
           <TextBlock Text="Nhập từ Toolbox v1" />
           <TextBlock Classes="sub" TextWrapping="Wrap"
@@ -160,4 +178,6 @@
       </Border>
     </StackPanel>
   </ScrollViewer>
+    </Grid>
+  </Grid>
 </UserControl>

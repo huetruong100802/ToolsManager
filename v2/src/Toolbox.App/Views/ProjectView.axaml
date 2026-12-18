@@ -5,148 +5,166 @@
              x:Class="Toolbox.App.Views.ProjectView"
              xmlns:v="using:Toolbox.App.Views"
              x:DataType="vm:ProjectViewModel">
-  <!-- Lăng kính Dự án (§5.2, T-401): công cụ dự án khai (project.toml + lock) so với máy này, tin dự án (R-33), Cài đủ (R-32, J4). -->
+  <!-- Lăng kính Dự án (§5.2, T-401; chỉnh 2026-12-18 theo §11): header (tên dự án, đường dẫn, hành động), cột chính là công cụ dự án khai
+       (project.toml + lock) so với máy này, tin dự án (R-33), Cài đủ (R-32, J4); bảng phải là workflow, stack phát hiện, lần chạy. -->
   <Panel>
   <Panel IsVisible="{Binding IsWorkflowOpen}"><v:WorkflowView DataContext="{Binding Workflow}" /></Panel>
-  <ScrollViewer IsVisible="{Binding !IsWorkflowOpen}">
-    <StackPanel Spacing="10" Margin="0,0,4,16">
-      <StackPanel IsVisible="{Binding !HasProject}">
-        <c:EmptyState Title="Chưa mở dự án"
-                      Body="Mở thư mục một dự án để nối công cụ chỉ cho dự án đó (file cấu hình nằm trong repo) và cài đủ những gì dự án khai."
-                      ActionText="Mở thư mục…" Command="{Binding PickCommand}" />
+  <Grid RowDefinitions="Auto,*" IsVisible="{Binding !IsWorkflowOpen}">
+    <Grid Classes="header" ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="screen" Text="{Binding HeaderTitle}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Classes="sub" Text="{Binding HeaderSub}" TextTrimming="CharacterEllipsis" />
       </StackPanel>
-      <StackPanel Spacing="4" IsVisible="{Binding HasProject}">
-        <Grid ColumnDefinitions="*,Auto">
-          <StackPanel>
-            <TextBlock Classes="heading" Text="{Binding Name}" />
-            <TextBlock Classes="meta" Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
-            <TextBlock Classes="meta" Text="{Binding ClientsText}" TextWrapping="Wrap" />
-          </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
-            <Button Classes="ghost" Content="Mở thư mục khác…" Command="{Binding PickCommand}" />
-            <Button Classes="ghost" Content="Đóng dự án" Command="{Binding CloseCommand}" />
-          </StackPanel>
-        </Grid>
-
-        <!-- R-33: dự án lạ phải được tin trước khi Toolbox cài hay chạy gì của nó -->
-        <Border Classes="surface" Padding="16,12" Margin="0,8,0,0" IsVisible="{Binding ShowTrustBanner}">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="2">
-              <TextBlock Classes="title" Text="Dự án này chưa được tin" />
-              <TextBlock Classes="sub" TextWrapping="Wrap"
-                         Text="Dự án khai công cụ để cài (có thể chạy lệnh trên máy bạn). Xem .toolbox/project.toml và lock.json trước; chỉ tin repo bạn biết nguồn." />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <Button Classes="ghost" Content="Xem project.toml" Command="{Binding OpenProjectFileCommand}" />
-              <Button x:Name="TrustButton" Classes="accent" Content="Tin dự án này" Command="{Binding TrustCommand}" />
-            </StackPanel>
-          </Grid>
-        </Border>
-
-        <Grid ColumnDefinitions="*,Auto" Margin="0,12,0,4">
-          <StackPanel VerticalAlignment="Center">
-            <TextBlock Classes="group" Text="Công cụ của dự án" />
-            <TextBlock Classes="meta" Text="{Binding Summary}" IsVisible="{Binding HasNeeds}" />
-          </StackPanel>
-          <Button x:Name="InstallAllButton" Grid.Column="1" Classes="accent" Content="Cài đủ cho dự án này"
-                  Command="{Binding InstallAllCommand}" IsEnabled="{Binding CanInstallAll}" IsVisible="{Binding HasNeeds}" />
-        </Grid>
-        <ItemsControl x:Name="NeedList" ItemsSource="{Binding Needs}" IsVisible="{Binding HasNeeds}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:ProjectNeedViewModel">
-              <Border Classes="surface" Padding="16,10">
-                <Grid ColumnDefinitions="*,Auto,Auto">
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Classes="meta" Text="{Binding Meta}" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <TextBlock Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Text="{Binding StateText}"
-                             Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
-                             Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
-                             Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
-                  <Button Grid.Column="2" Classes="ghost" Content="{Binding ActionText}" Command="{Binding ActCommand}"
-                          IsVisible="{Binding HasAction}" VerticalAlignment="Center" />
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <ItemsControl ItemsSource="{Binding Notes}" IsVisible="{Binding HasNotes}" Margin="0,4,0,0">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="x:String"><TextBlock Classes="meta" Text="{Binding}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <c:EmptyState IsVisible="{Binding !HasNeeds}" Margin="0,24,0,8" Title="Dự án chưa có công cụ nào"
-                      Body="Áp một bộ ở Của tôi, hoặc mở một thẻ ở Khám phá, rồi chọn phạm vi dự án. Toolbox ghi .toolbox/project.toml và lock.json để máy khác cài đủ bằng một nút; không chứa bí mật."
-                      ActionText="Mở Của tôi" Command="{Binding GoMineCommand}" />
-        <!-- Workflow (T-402): stack phát hiện, mẫu mise.toml; sơ đồ sửa được (T-404). Chạy task: T-405. -->
-        <Grid ColumnDefinitions="*,Auto" Margin="0,16,0,4">
-          <StackPanel VerticalAlignment="Center">
-            <TextBlock Classes="group" Text="Workflow" />
-            <TextBlock Classes="meta" Text="{Binding WorkflowText}" TextWrapping="Wrap" />
-          </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
-            <Button x:Name="CreateMiseButton" Classes="ghost" Content="Tạo mise.toml" Command="{Binding CreateMiseCommand}"
-                    IsVisible="{Binding CanCreateMise}" />
-            <Button x:Name="CreateCiButton" Classes="ghost" Content="Tạo CI GitHub Actions" Command="{Binding CreateCiCommand}"
-                    IsVisible="{Binding CanCreateCi}" ToolTip.Tip="Ghi .github/workflows/ci.yml chạy mise run ci (mẫu của mise), không ghi đè file có sẵn" />
-            <Button x:Name="OpenWorkflowButton" Classes="ghost" Content="Mở sơ đồ workflow" Command="{Binding OpenWorkflowCommand}"
-                    IsVisible="{Binding HasMise}" />
-          </StackPanel>
-        </Grid>
-        <ItemsControl ItemsSource="{Binding Stacks}" IsVisible="{Binding HasStacks}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:StackChip">
-              <Border Classes="surface" Padding="16,8">
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel VerticalAlignment="Center">
-                    <TextBlock Classes="title" Text="{Binding Text}" />
-                    <TextBlock Classes="meta" Text="{Binding Reason}" />
-                  </StackPanel>
-                  <Button Grid.Column="1" Classes="ghost" Content="{Binding FindText}" Command="{Binding FindCommand}" VerticalAlignment="Center" />
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <TextBlock Classes="group" Text="Lần chạy" Margin="0,16,0,4" IsVisible="{Binding HasRuns}" />
-        <ItemsControl x:Name="RunList" ItemsSource="{Binding Runs}" IsVisible="{Binding HasRuns}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:RunItem">
-              <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2">
-                <TextBlock Classes="meta num" Text="{Binding When}" Width="84" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Margin="12,0" Text="{Binding StatusText}" VerticalAlignment="Center"
-                           Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
-                           Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
-                           Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
-                <Button Grid.Column="3" Classes="ghost" Content="Log" Command="{Binding OpenLogCommand}" IsVisible="{Binding HasLog}" />
-              </Grid>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <Button Classes="ghost" Content="Thôi tin dự án này" Command="{Binding UntrustCommand}" IsVisible="{Binding Trusted}" HorizontalAlignment="Left" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Button Classes="seg" BorderBrush="{DynamicResource TbBorder}" Background="{DynamicResource TbSurface}"
+                Content="{Binding PickText}" Command="{Binding PickCommand}" />
+        <Button Classes="ghost" Content="Đóng dự án" Command="{Binding CloseCommand}" IsVisible="{Binding HasProject}" />
       </StackPanel>
-      <TextBlock Classes="group" Text="Gần đây" Margin="0,12,0,0" IsVisible="{Binding HasRecent}" />
-      <ItemsControl ItemsSource="{Binding Recent}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:RecentProject">
-            <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding OpenCommand}">
-              <StackPanel>
-                <TextBlock Text="{Binding Name}" />
-                <TextBlock Classes="meta" Text="{Binding Path}" />
+    </Grid>
+
+    <!-- Chưa mở dự án: trạng thái trống + gần đây -->
+    <Border Grid.Row="1" Classes="surface" Padding="14" Margin="0,0,0,16" IsVisible="{Binding !HasProject}">
+      <ScrollViewer>
+        <StackPanel Spacing="6">
+          <c:EmptyState Margin="0,32,0,16" Title="Chưa mở dự án"
+                        Body="Mở thư mục một dự án để nối công cụ chỉ cho dự án đó (file cấu hình nằm trong repo) và cài đủ những gì dự án khai."
+                        ActionText="Mở thư mục…" Command="{Binding PickCommand}" />
+          <TextBlock Classes="caps" Text="GẦN ĐÂY" Margin="10,8,0,2" IsVisible="{Binding HasRecent}" />
+          <ItemsControl ItemsSource="{Binding Recent}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:RecentProject">
+                <Button Classes="row" Command="{Binding OpenCommand}">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Border Classes="avatar"><TextBlock Text="{Binding Name, Converter={x:Static v:Conv.Monogram}}" /></Border>
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                      <TextBlock Classes="title" Text="{Binding Name}" />
+                      <TextBlock Classes="meta" Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,16,320" Margin="0,0,0,16" IsVisible="{Binding HasProject}">
+      <ScrollViewer>
+        <StackPanel Margin="0,0,6,0">
+          <TextBlock Classes="meta" Text="{Binding ClientsText}" TextWrapping="Wrap" Margin="4,0,0,10" />
+          <!-- R-33: dự án lạ phải được tin trước khi Toolbox cài hay chạy gì của nó -->
+          <Border Classes="surface card" Padding="16,12" Margin="0,0,0,12" IsVisible="{Binding ShowTrustBanner}" BorderBrush="{DynamicResource TbWarn}">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="title" Text="Dự án này chưa được tin" />
+                <TextBlock Classes="sub" TextWrapping="Wrap"
+                           Text="Dự án khai công cụ để cài (có thể chạy lệnh trên máy bạn). Xem .toolbox/project.toml và lock.json trước; chỉ tin repo bạn biết nguồn." />
               </StackPanel>
-            </Button>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </StackPanel>
-  </ScrollViewer>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button Classes="ghost" Content="Xem project.toml" Command="{Binding OpenProjectFileCommand}" />
+                <Button x:Name="TrustButton" Classes="accent" Content="Tin dự án này" Command="{Binding TrustCommand}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+          <Grid ColumnDefinitions="*,Auto" Margin="4,0,0,8">
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Classes="caps" Text="CÔNG CỤ CỦA DỰ ÁN" />
+              <TextBlock Classes="meta" Text="{Binding Summary}" IsVisible="{Binding HasNeeds}" />
+            </StackPanel>
+            <Button x:Name="InstallAllButton" Grid.Column="1" Classes="accent" Content="Cài đủ cho dự án này"
+                    Command="{Binding InstallAllCommand}" IsEnabled="{Binding CanInstallAll}" IsVisible="{Binding HasNeeds}" />
+          </Grid>
+          <ItemsControl x:Name="NeedList" ItemsSource="{Binding Needs}" IsVisible="{Binding HasNeeds}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ProjectNeedViewModel">
+                <Border Classes="surface card" Padding="12,10">
+                  <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                    <Border Classes="avatar"><TextBlock Text="{Binding Name, Converter={x:Static v:Conv.Monogram}}" /></Border>
+                    <StackPanel Grid.Column="1" Spacing="2" Margin="12,0,0,0" VerticalAlignment="Center">
+                      <TextBlock Classes="title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="meta" Text="{Binding Meta}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Margin="12,0" VerticalAlignment="Center" Text="{Binding StateText}"
+                               Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                               Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
+                               Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
+                    <Button Grid.Column="3" Classes="ghost" Content="{Binding ActionText}" Command="{Binding ActCommand}"
+                            IsVisible="{Binding HasAction}" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ItemsControl ItemsSource="{Binding Notes}" IsVisible="{Binding HasNotes}" Margin="0,4,0,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String"><TextBlock Classes="meta" Text="{Binding}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <c:EmptyState IsVisible="{Binding !HasNeeds}" Margin="0,24,0,8" Title="Dự án chưa có công cụ nào"
+                        Body="Áp một bộ ở Của tôi, hoặc mở một thẻ ở Khám phá, rồi chọn phạm vi dự án. Toolbox ghi .toolbox/project.toml và lock.json để máy khác cài đủ bằng một nút; không chứa bí mật."
+                        ActionText="Mở Của tôi" Command="{Binding GoMineCommand}" />
+        </StackPanel>
+      </ScrollViewer>
+
+      <Border Grid.Column="2" Classes="surface" Padding="18,16">
+        <ScrollViewer>
+          <StackPanel Spacing="12" Margin="0,0,6,0">
+            <!-- Workflow (T-402): stack phát hiện, mẫu mise.toml; sơ đồ sửa được (T-404). Chạy task: T-405. -->
+            <StackPanel Spacing="10">
+              <StackPanel Spacing="4">
+                <TextBlock Classes="caps" Text="WORKFLOW" />
+                <TextBlock Classes="sub" Text="{Binding WorkflowText}" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Spacing="6">
+                <Button x:Name="CreateMiseButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Tạo mise.toml" Command="{Binding CreateMiseCommand}"
+                        IsVisible="{Binding CanCreateMise}" />
+                <Button x:Name="CreateCiButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Tạo CI GitHub Actions" Command="{Binding CreateCiCommand}"
+                        IsVisible="{Binding CanCreateCi}" ToolTip.Tip="Ghi .github/workflows/ci.yml chạy mise run ci (mẫu của mise), không ghi đè file có sẵn" />
+                <Button x:Name="OpenWorkflowButton" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Mở sơ đồ workflow" Command="{Binding OpenWorkflowCommand}"
+                        IsVisible="{Binding HasMise}" />
+              </StackPanel>
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Stacks}" IsVisible="{Binding HasStacks}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:StackChip">
+                  <Border Classes="inset">
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="title" Text="{Binding Text}" />
+                      <TextBlock Classes="meta" Text="{Binding Reason}" TextWrapping="Wrap" />
+                      <Button Classes="ghost" Padding="0,4,0,0" Content="{Binding FindText}" Command="{Binding FindCommand}" Foreground="{DynamicResource TbAccentText}" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="caps" Text="LẦN CHẠY" Margin="0,8,0,0" IsVisible="{Binding HasRuns}" />
+            <ItemsControl x:Name="RunList" ItemsSource="{Binding Runs}" IsVisible="{Binding HasRuns}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:RunItem">
+                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2">
+                    <TextBlock Classes="meta num" Text="{Binding When}" Width="76" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Margin="12,0" Text="{Binding StatusText}" VerticalAlignment="Center"
+                               Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                               Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
+                               Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
+                    <Button Grid.Column="3" Classes="ghost" Content="Log" Command="{Binding OpenLogCommand}" IsVisible="{Binding HasLog}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Classes="ghost" Content="Thôi tin dự án này" Command="{Binding UntrustCommand}" IsVisible="{Binding Trusted}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </Grid>
   </Panel>
 </UserControl>

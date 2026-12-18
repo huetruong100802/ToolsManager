@@ -106,12 +106,15 @@ public sealed partial class ProjectViewModel : ObservableObject
 
     internal MainViewModel Main { get; }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasProject), nameof(Name), nameof(TitleText))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasProject), nameof(Name), nameof(TitleText), nameof(HeaderTitle), nameof(HeaderSub), nameof(PickText))]
     private string? _path;
 
     public bool HasProject => Path is not null;
     public string Name => Path is { } p ? System.IO.Path.GetFileName(p.TrimEnd('/', '\\')) : "";
     public string TitleText => Path is null ? "Chưa mở dự án" : "Dự án: " + Name;
+    public string PickText => Path is null ? "Mở thư mục…" : "Mở thư mục khác…";
+    public string HeaderTitle => Path is null ? "Dự án" : Name;
+    public string HeaderSub => Path ?? "Công cụ và workflow riêng cho một repo: khai trong repo, máy khác cài đủ bằng một nút.";
 
     public ObservableCollection<RecentProject> Recent { get; } = [];
     public ObservableCollection<ProjectNeedViewModel> Needs { get; } = [];

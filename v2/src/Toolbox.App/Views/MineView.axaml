@@ -2,22 +2,28 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Toolbox.App.ViewModels"
              xmlns:c="using:Toolbox.App.Controls"
+             xmlns:v="using:Toolbox.App.Views"
              x:Class="Toolbox.App.Views.MineView"
              x:DataType="vm:MineViewModel">
   <UserControl.DataTemplates>
     <!-- Thẻ một mục đã cài -->
     <DataTemplate x:DataType="vm:InstalledCardViewModel">
-      <Border Classes="surface" Margin="0,0,0,8" Padding="16,12">
+      <Border Classes="surface card" Margin="0,0,0,8" Padding="14,12">
         <StackPanel Spacing="10">
-          <Grid ColumnDefinitions="*,Auto">
-            <Button Classes="ghost" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Command="{Binding ToggleCommand}" Focusable="False">
-              <StackPanel Spacing="3">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Border Classes="avatar" VerticalAlignment="Top"><TextBlock Text="{Binding Title, Converter={x:Static v:Conv.Monogram}}" /></Border>
+            <Button Grid.Column="1" Classes="ghost" Padding="0" Margin="12,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Command="{Binding ToggleCommand}" Focusable="False">
+              <StackPanel Spacing="2">
                 <TextBlock Classes="title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Classes="sub" Text="{Binding ClientsText}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Classes="meta" Text="{Binding Meta}" />
               </StackPanel>
             </Button>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Top" Margin="12,0,0,0">
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Margin="12,0,0,0">
+              <Ellipse Classes="dot"
+                       Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                       Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
+                       Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
               <TextBlock Classes="meta" Text="{Binding StatusText}" VerticalAlignment="Center"
                          Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
                          Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
@@ -78,38 +84,68 @@
     </DataTemplate>
   </UserControl.DataTemplates>
 
-  <DockPanel>
-    <!-- Chip client đã phát hiện: bấm để lọc -->
-    <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding ClientChips}" Margin="0,0,0,10">
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate>
-        <DataTemplate x:DataType="vm:FilterChip">
-          <Button Classes="chip" Classes.on="{Binding IsChecked}" Margin="0,0,4,4" Content="{Binding Text}"
-                  Command="{Binding $parent[UserControl].((vm:MineViewModel)DataContext).SelectClientCommand}" CommandParameter="{Binding}" />
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+  <!-- Lăng kính Của tôi (§5.4, chỉnh 2026-12-18 theo §11): header + cột chính (cần chú ý, đang dùng, chưa quản lý)
+       + bảng phải (số liệu, bộ công cụ R-30). -->
+  <Grid RowDefinitions="Auto,*">
+    <Grid Classes="header" ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="screen" Text="Của tôi" />
+        <TextBlock Classes="sub" Text="Mọi thứ đã nối vào client của bạn: trạng thái, lệch cấu hình, bộ công cụ." TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <!-- Chip client đã phát hiện: bấm để lọc -->
+        <Border Classes="segmented">
+          <ItemsControl ItemsSource="{Binding ClientChips}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:FilterChip">
+                <Button Classes="seg" Classes.on="{Binding IsChecked}" Content="{Binding Text}"
+                        Command="{Binding $parent[UserControl].((vm:MineViewModel)DataContext).SelectClientCommand}" CommandParameter="{Binding}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+        <Button Classes="seg" BorderBrush="{DynamicResource TbBorder}" Background="{DynamicResource TbSurface}" Content="Kiểm tất cả"
+                Command="{Binding CheckAllCommand}"/>
+      </StackPanel>
+    </Grid>
 
-    <ScrollViewer>
-      <StackPanel Spacing="8" Margin="0,0,4,16">
-        <!-- Bộ công cụ: hàng thẻ ngang (R-30) -->
-        <TextBlock Classes="group" Text="Bộ" />
-        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+    <Grid Grid.Row="1" ColumnDefinitions="*,16,320" Margin="0,0,0,16">
+      <!-- Bảng phải: số liệu + bộ -->
+      <Border Grid.Column="2" Classes="surface" Padding="18,16">
+        <ScrollViewer>
+          <StackPanel Spacing="16" Margin="0,0,6,0">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="caps" Text="ĐANG QUẢN LÝ" />
+              <TextBlock Classes="stat" Text="{Binding ManagedCount}" />
+            </StackPanel>
+            <Grid ColumnDefinitions="*,*">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="caps" Text="CẦN CHÚ Ý" />
+                <TextBlock Classes="heading num" Text="{Binding AttentionCount}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock Classes="caps" Text="CHƯA QUẢN LÝ" />
+                <TextBlock Classes="heading num" Text="{Binding UnmanagedCount}" />
+              </StackPanel>
+            </Grid>
+            <Separator Margin="0" />
+            <!-- Bộ công cụ (R-30) -->
+            <TextBlock Classes="caps" Text="BỘ" />
             <ItemsControl ItemsSource="{Binding Bundles}">
-              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:BundleViewModel">
-                  <Border Classes="surface" Padding="14,10" Width="300" VerticalAlignment="Top">
+                  <Border Classes="inset" Padding="12,10">
                     <StackPanel Spacing="6">
                       <TextBlock Classes="title" Text="{Binding Name}" IsVisible="{Binding !IsRenaming}" TextTrimming="CharacterEllipsis" />
                       <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsRenaming}">
-                        <TextBox Text="{Binding NewName}" Width="180" />
+                        <TextBox Text="{Binding NewName}" Width="200" />
                         <Button Content="Lưu" Command="{Binding RenameCommand}" />
                       </StackPanel>
                       <TextBlock Classes="meta" Text="{Binding CountText}" TextWrapping="Wrap" />
                       <WrapPanel>
-                        <Button Classes="accent" Margin="0,0,4,0" Content="Áp…" Command="{Binding StartApplyCommand}" />
+                        <Button Margin="0,0,4,0" Content="Áp…" Command="{Binding StartApplyCommand}" />
                         <Button Classes="ghost" Content="Đổi tên" Command="{Binding StartRenameCommand}" />
                         <Button Classes="ghost" Content="Xoá" Command="{Binding DeleteCommand}" />
                       </WrapPanel>
@@ -134,7 +170,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Border Classes="surface" Padding="14,10" Width="240" VerticalAlignment="Top">
+            <Border Classes="inset" Padding="12,8">
               <StackPanel Spacing="6">
                 <Button Classes="ghost" Content="+ Bộ mới" Command="{Binding StartBundleCommand}" HorizontalAlignment="Left" />
                 <StackPanel Spacing="6" IsVisible="{Binding CreatingBundle}">
@@ -146,15 +182,19 @@
             </Border>
           </StackPanel>
         </ScrollViewer>
+      </Border>
 
+      <!-- Cột chính -->
+      <ScrollViewer>
+      <StackPanel Spacing="8" Margin="0,0,6,0">
         <c:EmptyState IsVisible="{Binding IsEmpty}" Title="Chưa có công cụ nào"
                       Body="Cài MCP server từ Khám phá. Server bạn tự thêm vào Claude Code, Codex, Cursor… sẽ hiện ở đây để nhận quản lý." />
 
-        <TextBlock Classes="group" Text="Cần chú ý" IsVisible="{Binding HasAttention}" />
+        <TextBlock Classes="caps" Text="CẦN CHÚ Ý" Margin="4,0,0,0" IsVisible="{Binding HasAttention}" />
         <ItemsControl x:Name="ProposalList" ItemsSource="{Binding Proposals}" IsVisible="{Binding HasProposals}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:ProposalItemViewModel">
-              <Border Classes="surface" Margin="0,0,0,8" Padding="16,12">
+              <Border Classes="surface card" Margin="0,0,0,8" Padding="14,12">
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="3">
                     <TextBlock Classes="title" Text="{Binding Title}" />
@@ -174,20 +214,21 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <ItemsControl ItemsSource="{Binding Attention}" IsVisible="{Binding HasAttention}" />
-        <TextBlock Classes="group" Text="Đang dùng" IsVisible="{Binding HasInUse}" />
+        <TextBlock Classes="caps" Text="ĐANG DÙNG" Margin="4,8,0,0" IsVisible="{Binding HasInUse}" />
         <ItemsControl ItemsSource="{Binding InUse}" IsVisible="{Binding HasInUse}" />
-        <TextBlock Classes="group" Text="Chưa quản lý" IsVisible="{Binding HasUnmanaged}" />
+        <TextBlock Classes="caps" Text="CHƯA QUẢN LÝ" Margin="4,8,0,0" IsVisible="{Binding HasUnmanaged}" />
         <ItemsControl ItemsSource="{Binding Unmanaged}" IsVisible="{Binding HasUnmanaged}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:UnmanagedViewModel">
-              <Border Classes="surface" Margin="0,0,0,8" Padding="16,12">
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Spacing="3">
+              <Border Classes="surface card" Margin="0,0,0,8" Padding="14,12">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <Border Classes="avatar" VerticalAlignment="Top"><TextBlock Text="{Binding Title, Converter={x:Static v:Conv.Monogram}}" /></Border>
+                  <StackPanel Grid.Column="1" Spacing="2" Margin="12,0">
                     <TextBlock Classes="title" Text="{Binding Title}" />
                     <TextBlock Classes="meta" Text="{Binding Meta}" />
                     <TextBlock Classes="mono" Text="{Binding CommandText}" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
-                  <Button Grid.Column="1" Content="Nhận quản lý" Command="{Binding AdoptCommand}" VerticalAlignment="Top"
+                  <Button Grid.Column="2" Content="Nhận quản lý" Command="{Binding AdoptCommand}" VerticalAlignment="Top"
                           ToolTip.Tip="Ghi vào lock để kiểm, phát hiện lệch và áp bộ; không sửa cấu hình client" />
                 </Grid>
               </Border>
@@ -195,6 +236,7 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </StackPanel>
-    </ScrollViewer>
-  </DockPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
 </UserControl>

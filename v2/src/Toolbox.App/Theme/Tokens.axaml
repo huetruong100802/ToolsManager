@@ -1,36 +1,64 @@
 <!--
-  Token hình thức (plan §5.7a). View chỉ dùng tên token, không viết mã màu trực tiếp.
-  Bộ màu tự làm (không lấy màu thương hiệu StellarHub). Tương phản chữ trên nền/bề mặt được đo bằng test TokenContrastTests (WCAG AA).
-  Màu nhấn lấy từ hệ điều hành qua SystemAccentColor của FluentTheme (§5.7).
+  Token hình thức (plan §5.7a, chỉnh 2026-12-18 theo §11). View chỉ dùng tên token, không viết mã màu trực tiếp.
+  Bộ màu tự làm (không lấy màu thương hiệu StellarHub). Tương phản chữ trên nền/bề mặt và chữ trên màu nhấn được đo bằng test
+  Token_dat_tuong_phan_AA (WCAG AA). Màu nhấn là màu riêng của Toolbox (chàm), ghi đè SystemAccentColor của FluentTheme.
 -->
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
-      <Color x:Key="TbBgColor">#F5F6F8</Color>
+      <Color x:Key="TbBgColor">#F2F3F8</Color>
+      <Color x:Key="TbBgTopColor">#E9EBF6</Color>
       <Color x:Key="TbSurfaceColor">#FFFFFF</Color>
-      <Color x:Key="TbSurfaceAltColor">#EDEFF3</Color>
-      <Color x:Key="TbBorderColor">#D9DDE4</Color>
-      <Color x:Key="TbText1Color">#15171C</Color>
-      <Color x:Key="TbText2Color">#454B57</Color>
-      <Color x:Key="TbText3Color">#5C6371</Color>
-      <Color x:Key="TbOkColor">#1C7036</Color>
-      <Color x:Key="TbWarnColor">#7E5300</Color>
-      <Color x:Key="TbBadColor">#B0261C</Color>
-      <Color x:Key="TbShadowColor">#1A0F172A</Color>
+      <Color x:Key="TbSurfaceAltColor">#F1F2F8</Color>
+      <Color x:Key="TbBorderColor">#DDE0EA</Color>
+      <Color x:Key="TbHighlightColor">#FFFFFFFF</Color>
+      <Color x:Key="TbText1Color">#11141D</Color>
+      <Color x:Key="TbText2Color">#434A5B</Color>
+      <Color x:Key="TbText3Color">#5A6174</Color>
+      <Color x:Key="TbOkColor">#1A6B34</Color>
+      <Color x:Key="TbWarnColor">#7A5000</Color>
+      <Color x:Key="TbBadColor">#AE2419</Color>
+      <Color x:Key="TbAccentColor">#4B42D6</Color>
+      <Color x:Key="TbAccentTextColor">#4B42D6</Color>
+      <Color x:Key="TbAccentSoftColor">#E7E5FB</Color>
+      <Color x:Key="TbOnAccentColor">#FFFFFF</Color>
+      <Color x:Key="TbShadowColor">#1A1B2440</Color>
+      <SolidColorBrush x:Key="ButtonBackground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#F1F2F8" />
+      <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#E6E8F1" />
+      <SolidColorBrush x:Key="ButtonBorderBrush" Color="#DDE0EA" />
+      <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#C9CDDA" />
+      <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#C9CDDA" />
+      <BoxShadows x:Key="TbPanelShadow">inset 0 1 0 0 #FFFFFFFF, 0 1 2 0 #0F1A1B24, 0 6 20 0 #0D1A1B24</BoxShadows>
+      <BoxShadows x:Key="TbRaisedShadow">0 1 2 0 #1F1A1B24</BoxShadows>
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
-      <Color x:Key="TbBgColor">#101217</Color>
-      <Color x:Key="TbSurfaceColor">#191C23</Color>
-      <Color x:Key="TbSurfaceAltColor">#22262F</Color>
-      <Color x:Key="TbBorderColor">#2F343E</Color>
-      <Color x:Key="TbText1Color">#ECEEF2</Color>
-      <Color x:Key="TbText2Color">#B6BCC7</Color>
-      <Color x:Key="TbText3Color">#9BA2AF</Color>
-      <Color x:Key="TbOkColor">#63C886</Color>
-      <Color x:Key="TbWarnColor">#E3B455</Color>
-      <Color x:Key="TbBadColor">#FF8D84</Color>
-      <Color x:Key="TbShadowColor">#66000000</Color>
+      <Color x:Key="TbBgColor">#0A0D16</Color>
+      <Color x:Key="TbBgTopColor">#121733</Color>
+      <Color x:Key="TbSurfaceColor">#111626</Color>
+      <Color x:Key="TbSurfaceAltColor">#182036</Color>
+      <Color x:Key="TbBorderColor">#232C45</Color>
+      <Color x:Key="TbHighlightColor">#1FFFFFFF</Color>
+      <Color x:Key="TbText1Color">#E9ECF5</Color>
+      <Color x:Key="TbText2Color">#AEB6C9</Color>
+      <Color x:Key="TbText3Color">#8E98AF</Color>
+      <Color x:Key="TbOkColor">#5FCB89</Color>
+      <Color x:Key="TbWarnColor">#E6B656</Color>
+      <Color x:Key="TbBadColor">#FF8A80</Color>
+      <Color x:Key="TbAccentColor">#5B50E8</Color>
+      <Color x:Key="TbAccentTextColor">#A79FFF</Color>
+      <Color x:Key="TbAccentSoftColor">#231F52</Color>
+      <Color x:Key="TbOnAccentColor">#FFFFFF</Color>
+      <Color x:Key="TbShadowColor">#80000000</Color>
+      <SolidColorBrush x:Key="ButtonBackground" Color="#182036" />
+      <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#1F2842" />
+      <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#141B2E" />
+      <SolidColorBrush x:Key="ButtonBorderBrush" Color="#2A3452" />
+      <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#36416A" />
+      <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#36416A" />
+      <BoxShadows x:Key="TbPanelShadow">inset 0 1 0 0 #14FFFFFF, 0 10 30 0 #66000000</BoxShadows>
+      <BoxShadows x:Key="TbRaisedShadow">inset 0 1 0 0 #1AFFFFFF, 0 1 2 0 #66000000</BoxShadows>
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 
@@ -38,26 +66,38 @@
   <SolidColorBrush x:Key="TbSurface" Color="{DynamicResource TbSurfaceColor}" />
   <SolidColorBrush x:Key="TbSurfaceAlt" Color="{DynamicResource TbSurfaceAltColor}" />
   <SolidColorBrush x:Key="TbBorder" Color="{DynamicResource TbBorderColor}" />
+  <SolidColorBrush x:Key="TbHighlight" Color="{DynamicResource TbHighlightColor}" />
   <SolidColorBrush x:Key="TbText1" Color="{DynamicResource TbText1Color}" />
   <SolidColorBrush x:Key="TbText2" Color="{DynamicResource TbText2Color}" />
   <SolidColorBrush x:Key="TbText3" Color="{DynamicResource TbText3Color}" />
   <SolidColorBrush x:Key="TbOk" Color="{DynamicResource TbOkColor}" />
   <SolidColorBrush x:Key="TbWarn" Color="{DynamicResource TbWarnColor}" />
   <SolidColorBrush x:Key="TbBad" Color="{DynamicResource TbBadColor}" />
+  <SolidColorBrush x:Key="TbAccent" Color="{DynamicResource TbAccentColor}" />
+  <SolidColorBrush x:Key="TbAccentText" Color="{DynamicResource TbAccentTextColor}" />
+  <SolidColorBrush x:Key="TbAccentSoft" Color="{DynamicResource TbAccentSoftColor}" />
+  <SolidColorBrush x:Key="TbOnAccent" Color="{DynamicResource TbOnAccentColor}" />
+  <!-- Nền cửa sổ: sáng nhẹ từ trên xuống (một lớp, không ảnh, không blur). -->
+  <LinearGradientBrush x:Key="TbBgGradient" StartPoint="50%,0%" EndPoint="50%,100%">
+    <GradientStop Offset="0" Color="{DynamicResource TbBgTopColor}" />
+    <GradientStop Offset="0.45" Color="{DynamicResource TbBgColor}" />
+  </LinearGradientBrush>
 
-  <!-- Bo góc: 4 chip nhỏ, 8 ô nhập/nút, 12 thẻ/bảng, viên thuốc. -->
-  <CornerRadius x:Key="TbRadiusS">4</CornerRadius>
-  <CornerRadius x:Key="TbRadiusM">8</CornerRadius>
-  <CornerRadius x:Key="TbRadiusL">12</CornerRadius>
+  <!-- Bo góc: 6 chip/huy hiệu, 10 ô nhập/nút, 16 hàng/thẻ con, 22 bảng lớn, viên thuốc. -->
+  <CornerRadius x:Key="TbRadiusS">6</CornerRadius>
+  <CornerRadius x:Key="TbRadiusM">10</CornerRadius>
+  <CornerRadius x:Key="TbRadiusL">16</CornerRadius>
+  <CornerRadius x:Key="TbRadiusXL">22</CornerRadius>
   <CornerRadius x:Key="TbRadiusPill">999</CornerRadius>
 
-  <!-- Cỡ chữ: 12 metadata / 13 phụ / 14 thân / 16 tiêu đề thẻ / 20 tiêu đề khối / 26 trạng thái trống. -->
+  <!-- Cỡ chữ: 12 metadata / 13 phụ / 14 thân / 15 tiêu đề hàng / 18 tiêu đề bảng / 28 tiêu đề màn hình / 40 số lớn. -->
   <x:Double x:Key="TbFontMeta">12</x:Double>
   <x:Double x:Key="TbFontSub">13</x:Double>
   <x:Double x:Key="TbFontBody">14</x:Double>
-  <x:Double x:Key="TbFontTitle">16</x:Double>
-  <x:Double x:Key="TbFontHeading">20</x:Double>
-  <x:Double x:Key="TbFontHero">26</x:Double>
+  <x:Double x:Key="TbFontTitle">15</x:Double>
+  <x:Double x:Key="TbFontHeading">18</x:Double>
+  <x:Double x:Key="TbFontHero">28</x:Double>
+  <x:Double x:Key="TbFontStat">40</x:Double>
 
   <FontFamily x:Key="TbMono">Cascadia Mono, Consolas, DejaVu Sans Mono, monospace</FontFamily>
 </ResourceDictionary>

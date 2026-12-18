@@ -201,6 +201,7 @@ public sealed partial class CardViewModel : ObservableObject
     partial void OnIsExpandedChanged(bool value)
     {
         OnPropertyChanged(nameof(Details));
+        _main.Discover.NotifyOpen();
         if (!value) { ConfirmRemove = false; return; }
         _main.Discover.CollapseOthers(this);
         if (IsMcp && Option is null) Option = Options.FirstOrDefault(o => o.Option.Supported && o.Option.RegistryType != "mcpb") ?? Options.FirstOrDefault();

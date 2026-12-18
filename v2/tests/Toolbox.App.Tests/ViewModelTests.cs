@@ -125,12 +125,18 @@ public sealed class ViewModelTests
         {
             var dict = doc.Descendants().Single(e => (string?)e.Attribute(x + "Key") == theme);
             var c = dict.Elements().ToDictionary(e => (string)e.Attribute(x + "Key")!, e => e.Value.Trim());
-            foreach (var fg in new[] { "Text1", "Text2", "Text3", "Ok", "Warn", "Bad" })
-                foreach (var bg in new[] { "Bg", "Surface", "SurfaceAlt" })
-                {
-                    var ratio = Contrast(c[$"Tb{fg}Color"], c[$"Tb{bg}Color"]);
-                    Assert.True(ratio >= 4.5, $"{theme}: {fg} trên {bg} = {ratio:0.00}:1 < 4,5:1");
-                }
+            // Hàng đang chọn nền AccentSoft; chữ nhấn (AccentText) trên mọi nền; chữ trên nút nhấn (OnAccent trên Accent).
+            var pairs = from fg in new[] { "Text1", "Text2", "Text3", "Ok", "Warn", "Bad", "AccentText" }
+                        from bg in new[] { "Bg", "BgTop", "Surface", "SurfaceAlt", "AccentSoft" }
+                        select (fg, bg);
+            foreach (var (fg, bg) in pairs.Append(("OnAccent", "Accent")))
+            {
+                var ratio = Contrast(c[$"Tb{fg}Color"], c[$"Tb{bg}Color"]);
+                Assert.True(ratio >= 4.5, $"{theme}: {fg} trên {bg} = {ratio:0.00}:1 < 4,5:1");
+            }
+            // Màu nhấn của FluentTheme (App.axaml) phải trùng token, để nút accent và chữ nhấn cùng một màu.
+            var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "App.axaml"));
+            Assert.Contains($"x:Key=\"{theme}\" Accent=\"{c["TbAccentColor"]}\"", app);
         }
     }
 

@@ -35,11 +35,11 @@ public sealed partial class MainWindow : Window, IUiHost
 
     private ItemsControl? CardList() => this.GetVisualDescendants().OfType<ItemsControl>().FirstOrDefault(i => i.Name == "CardList");
 
-    /// <summary>Đặt con trỏ vào ô nhập/ô chọn đầu tiên đang hiện của thẻ; thẻ không có ô thì vào nút chính.</summary>
+    /// <summary>Đặt con trỏ vào ô nhập/ô chọn đầu tiên đang hiện của bảng chi tiết; không có ô thì vào nút chính.</summary>
     private void FocusCard(CardViewModel card) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
     {
-        var list = CardList();
-        if (list?.ContainerFromItem(card) is not { } container) return;
+        var container = this.GetVisualDescendants().OfType<ContentControl>().FirstOrDefault(c => c.Name == "CardDetails");
+        if (container is null || !ReferenceEquals(container.Content, card)) return;
         var target = container.GetVisualDescendants().OfType<InputElement>()
             .FirstOrDefault(c => c.Classes.Contains("field") && c.IsEffectivelyVisible && c.IsEffectivelyEnabled)
             ?? container.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("accent") && b.IsEffectivelyVisible);
