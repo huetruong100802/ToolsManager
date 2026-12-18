@@ -445,11 +445,25 @@ Ký hiệu: **Lấy từ** xem §8. Mỗi giai đoạn kết thúc bằng một 
 | T-504 | Xong (Linux, Claude Code) | **Claude Code thật** (2.1.351) được nhờ "Chạy test của dự án này" (không nhắc Toolbox), tự mở skill `toolbox` do Toolbox ghi vào `.claude/skills/toolbox` của dự án, gọi `toolbox project` rồi `toolbox run test --agent claude-code`: lần 1 chờ duyệt (mã 4, báo người dùng đúng chỗ duyệt), lần 2 `go test ./...` mã 0 — `docs/evidence/v2-p5/claude-code-skill.md`. Test `ToolboxSkillTests` (4: frontmatter đọc được, mọi lệnh có `--agent`, phạm vi dự án/toàn máy theo agent, không chép thêm `.agents/skills` cho Claude Code, không ghi `skills-lock.json`, `.git/info/exclude`, agent khác cùng dự án, không ghi đè/xoá skill lạ, Claude Desktop không có thư mục skill); `FlowTests.Cai_skill_toolbox_cho_agent_o_cai_dat`; `verify.ps1` "T-504 skill toolbox cho agent (AOT)"; ảnh `cai-dat-*.png` | **Chưa thử Codex, Cursor, VS Code thật đọc skill; chưa chạy trên Windows; chưa bấm tay.** Nối MCP vào client vẫn chép lệnh tay. Lệch §11 P5 |
 | Cổng P5 | Đạt một phần | J6 với **Claude Code thật** trên Linux: agent chế độ tự chạy, nhờ "chạy build, test và smoke … và lo luôn MCP server trình duyệt": tự dùng skill, chạy ba task qua `toolbox run` (đều `succeeded`), phần cài chỉ thành đề xuất `pending`, `installed` = 0, repo không bị đổi ngoài file do chính `go build` sinh — `docs/evidence/v2-p5/j6-claude-code.md`. Cùng với bằng chứng MCP (T-502), CLI (T-503), skill (T-504). `verify.ps1` đạt trên container | **Chưa chạy trên Windows, chưa thử Codex/Cursor/VS Code thật, chưa bấm tay** |
 | T-601 | Xong (chỉ test tự động; chưa chạy trên dữ liệu v1 thật) | Test `V1ImportTests` (11: không sửa v1 và chỉ đọc bản chép, tool thành nguồn catalog `v1` nhập lại không nhân đôi, workspace thành dự án chưa tin, thư mục mất bỏ qua, workflow lô và đồ thị thành `mise.toml` + `flow.toml` với `depends`/`dir`/`timeout`/`ready_log`/quy tắc, bước không dựng được kèm lý do, không ghi đè `mise.toml` có sẵn, agent `none` → `deny` không nới phạm vi, báo cáo không lộ bản mã biến, JSON hỏng); `FlowTests.Nhap_du_lieu_v1_o_cai_dat`; `verify.ps1` "T-601 nhập dữ liệu v1 (AOT)"; chạy thật workflow vừa nhập bằng `toolbox run` + mise 2026.12.10: `dir` con, chờ dòng log rồi mới chạy bước sau — `docs/evidence/v2-p6/import-v1.md`; ảnh `cai-dat-nhap-v1-*` | Dữ liệu v1 trong test là JSON tự dựng theo khoá `[DataMember]` của v1, **chưa thử trên bản chép dữ liệu v1 thật** (tiêu chí của T-601 cần máy người dùng). Phạm vi chuyển và phần không chuyển: §11 P6 |
-| T-602 | Chưa làm | | Cần người dùng bấm tay trên Windows |
+| T-602 | Chưa làm | Bảng kiểm để điền: §9a | Cần người dùng bấm tay trên Windows |
 | T-603 | Đang làm (chưa phát hành) | Job `v2` trong `.github/workflows/release.yml`: cổng `verify.ps1`, publish win-x64 với số phiên bản từ tag `v2.*`, kiểm `Toolbox.exe --version` đúng tag, zip + sha256, bản thử khi tag có hậu tố; job v1 bỏ qua tag `v2.*`. `toolbox version` in đủ hậu tố (`2.0.0-beta.1`). `v2/README.md` mới có "Giới hạn đã biết"; README gốc trỏ tới. Chạy tay (workflow_dispatch) run 50188833518 ở commit e89d886: cổng verify đạt trên Windows, `Toolbox.exe --version` → `2.0.0-alpha.0`, artifact `Toolbox-v2-dev-win-x64.zip` 24,8 MB + sha256; thư mục publish Windows 58,5 MB (ngưỡng 60 MB) | **Chưa đẩy tag, chưa có Release**: đẩy tag là việc ra ngoài, chờ người dùng đồng ý. Tiêu chí "Release có exe + sha256" chưa đạt |
-| T-604 | Chưa làm | | Quyết định của người dùng |
+| T-604 | Chờ người dùng quyết | Bản nháp `docs/architecture/ADR/ADR-015-ngung-toolbox-v1.md` (Proposed) | Agent không tự chấp nhận ADR |
 
 Khi bắt đầu một giai đoạn, tách dòng gộp thành từng việc.
+
+### 9a. Bảng kiểm T-602 (người dùng bấm tay trên Windows, điền cột Thời gian và Kết quả)
+
+Dùng bản phát hành `v2.*` hoặc artifact `toolbox-v2-release` của CI; đặt `TOOLBOX2_DATA` sang thư mục tạm nếu không muốn đụng dữ liệu thật.
+
+| Mã | Làm gì | Đích (§1) | Thời gian | Kết quả |
+|---|---|---|---|---|
+| J1 | Khám phá → tìm một MCP server (ví dụ `filesystem`) → Cài & Nối vào Claude Code → mở Claude Code, gọi được tool | ≤ 60 s, ≤ 3 thao tác, không mở file cấu hình | | |
+| J2 | Của tôi → áp cùng bộ cho dự án thứ hai, thêm Codex | ≤ 3 thao tác | | |
+| J3 | Cài một server thiếu biến (ví dụ cần API key), xem thẻ báo lỗi, bấm nút sửa | Lỗi nói nguyên nhân + một nút sửa | | |
+| J4 | Clone một repo có `.toolbox/project.toml` sang thư mục mới → Tin → "Cài đủ cho dự án này" | Một nút | | |
+| J5 | Dự án → tạo `mise.toml` theo stack → chạy build/test → sinh GitHub Actions, đẩy lên, CI xanh | Một file; CI chỉ `mise run ci` | | |
+| J6 | Thêm agent Claude Code (chế độ hỏi), cài skill toolbox, nhờ agent "chạy test"; duyệt; nhờ agent cài thêm một server | Chạy task qua CLI/MCP; cài mới thành đề xuất | | |
+| J7 | Cài đặt › Nhập từ Toolbox v1 với **bản chép** `%APPDATA%\Toolbox` → đọc `report.md` → chạy một workflow đã nhập | Thư viện, workspace, workflow, agent được nhập; báo rõ phần không chuyển | | |
 
 ## 10. Đề xuất chờ duyệt
 
