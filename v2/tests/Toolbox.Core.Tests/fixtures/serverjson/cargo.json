@@ -1,0 +1,39 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ai.qompass/bloch",
+  "description": "Fleet memory MCP: cross-repo memory, trackers, idea register, lessons and roadmaps under lane law.",
+  "title": "Bloch",
+  "repository": {
+    "url": "https://github.com/qompassai/bloch",
+    "source": "github"
+  },
+  "version": "1.0.4",
+  "websiteUrl": "https://qompass.ai/solutions/bloch/",
+  "packages": [
+    {
+      "registryType": "cargo",
+      "identifier": "blochs",
+      "version": "1.0.4",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ],
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "ai.qompass/identity": {
+        "about": "https://qompass.ai/about",
+        "contact": "mailto:map@qompass.ai",
+        "cratesIoMaintainer": "https://crates.io/users/PhaedrusFlow",
+        "githubMaintainer": "https://github.com/PhaedrusFlow",
+        "githubOrganization": "https://github.com/qompassai",
+        "gitlabMaintainer": "https://gitlab.com/PhaedrusFlow",
+        "huggingFace": "https://huggingface.co/qompass",
+        "mcpCatalog": "https://qompass.ai/solutions/mcp-servers/",
+        "orcid": "https://orcid.org/0000-0002-0302-4812",
+        "publisher": "Qompass AI",
+        "zenodoCommunity": "https://zenodo.org/communities/qompassai"
+      }
+    }
+  }
+}

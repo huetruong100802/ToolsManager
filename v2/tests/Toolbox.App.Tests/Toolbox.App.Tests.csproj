@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Toolbox.App/Toolbox.App.csproj" />
+    <PackageReference Include="Avalonia.Headless.XUnit" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Dùng chung fixture server.json với Toolbox.Core.Tests; token màu đọc từ nguồn để test tương phản. -->
+    <None Include="../Toolbox.Core.Tests/fixtures/serverjson/*.json" Link="fixtures/serverjson/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Toolbox.App/Theme/Tokens.axaml" Link="Tokens.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Toolbox.App/App.axaml" Link="App.axaml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

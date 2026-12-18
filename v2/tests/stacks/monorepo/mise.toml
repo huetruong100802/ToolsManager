@@ -1,0 +1,45 @@
+# Sinh bởi Toolbox theo stack phát hiện: .NET (api/), Go (worker/)
+# Chạy: mise run build | test | smoke | ci. Task smoke chạy test có tên/nhãn "Smoke": sửa theo dự án.
+
+[tools]
+dotnet = "10"
+go = "1.24"
+
+[tasks."build:dotnet"]
+dir = "{{config_root}}/api"
+run = "dotnet build Api.csproj"
+
+[tasks."test:dotnet"]
+dir = "{{config_root}}/api"
+depends = ["build:dotnet"]
+run = "dotnet test Api.csproj --no-build"
+
+[tasks."smoke:dotnet"]
+dir = "{{config_root}}/api"
+depends = ["build:dotnet"]
+run = "dotnet test Api.csproj --no-build --filter \"Category=Smoke\""
+
+[tasks."build:go"]
+dir = "{{config_root}}/worker"
+run = "go build ./..."
+
+[tasks."test:go"]
+dir = "{{config_root}}/worker"
+run = "go test ./..."
+
+[tasks."smoke:go"]
+dir = "{{config_root}}/worker"
+run = "go test -run Smoke ./..."
+
+[tasks.build]
+depends = ["build:*"]
+
+[tasks.test]
+depends = ["test:*"]
+
+[tasks.smoke]
+depends = ["smoke:*"]
+
+[tasks.ci]
+description = "Việc CI chạy (mise run ci)"
+depends = ["build", "test"]

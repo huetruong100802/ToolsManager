@@ -1,0 +1,18 @@
+# Sinh bởi Toolbox theo stack phát hiện: Rust
+# Chạy: mise run build | test | smoke | ci. Task smoke chạy test có tên/nhãn "Smoke": sửa theo dự án.
+
+[tools]
+rust = "stable"
+
+[tasks.build]
+run = "cargo build"
+
+[tasks.test]
+run = "cargo test"
+
+[tasks.smoke]
+run = "cargo test smoke"
+
+[tasks.ci]
+description = "Việc CI chạy (mise run ci)"
+depends = ["build", "test"]

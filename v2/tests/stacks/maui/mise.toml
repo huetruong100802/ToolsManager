@@ -1,0 +1,24 @@
+# Sinh bởi Toolbox theo stack phát hiện: .NET MAUI
+# Chạy: mise run build | test | smoke | ci. Task smoke chạy test có tên/nhãn "Smoke": sửa theo dự án.
+# MAUI chỉ build/test trên Windows; máy khác task in thông báo và bỏ qua. Workload MAUI cài bằng `dotnet workload install maui`, mise không cài.
+
+[tools]
+dotnet = "10"
+
+[tasks.build]
+run = "echo \"MAUI: chỉ build trên Windows (R-44)\""
+run_windows = "dotnet build App.csproj"
+
+[tasks.test]
+depends = ["build"]
+run = "echo \"MAUI: chỉ test trên Windows (R-44)\""
+run_windows = "dotnet test App.csproj"
+
+[tasks.smoke]
+depends = ["build"]
+run = "echo \"MAUI: chỉ chạy trên Windows (R-44)\""
+run_windows = "dotnet test App.csproj --filter \"Category=Smoke\""
+
+[tasks.ci]
+description = "Việc CI chạy (mise run ci)"
+depends = ["build", "test"]

@@ -1,0 +1,32 @@
+<!--
+  Biểu tượng nét tự vẽ (lưới 24 × 24, chỉ nét, không tô), vẽ bằng Controls/Icon (nét 1,6 px ở mọi cỡ).
+  Không lấy từ bộ biểu tượng hay từ StellarHub; hình học đơn giản (tròn, đường, góc bo).
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StreamGeometry x:Key="IcDiscover">M12,3 A9,9 0 1 1 11.99,3 Z M15.5,8.5 L13.4,13.4 L8.5,15.5 L10.6,10.6 Z</StreamGeometry>
+  <StreamGeometry x:Key="IcMine">M12,3.5 L20.5,8 L12,12.5 L3.5,8 Z M3.5,12 L12,16.5 L20.5,12 M3.5,16 L12,20.5 L20.5,16</StreamGeometry>
+  <StreamGeometry x:Key="IcFolder">M3,7.5 A2,2 0 0 1 5,5.5 H9.5 L11.5,7.5 H19 A2,2 0 0 1 21,9.5 V17 A2,2 0 0 1 19,19 H5 A2,2 0 0 1 3,17 Z</StreamGeometry>
+  <StreamGeometry x:Key="IcLog">M5,4.5 H19 A2,2 0 0 1 21,6.5 V17.5 A2,2 0 0 1 19,19.5 H5 A2,2 0 0 1 3,17.5 V6.5 A2,2 0 0 1 5,4.5 Z M7,10 L10,12.5 L7,15 M12.5,15 H17</StreamGeometry>
+  <StreamGeometry x:Key="IcSettings">M4,7 H20 M4,12 H20 M4,17 H20 M9,4.8 V9.2 M15,9.8 V14.2 M11,14.8 V19.2</StreamGeometry>
+  <StreamGeometry x:Key="IcSearch">M10.5,4 A6.5,6.5 0 1 1 10.49,4 Z M15.3,15.3 L20,20</StreamGeometry>
+  <StreamGeometry x:Key="IcSync">M19.5,12 A7.5,7.5 0 1 1 17.3,6.7 M18,3 V7 H14</StreamGeometry>
+  <StreamGeometry x:Key="IcPulse">M3,12 H7 L9.5,6 L14,18 L16.5,12 H21</StreamGeometry>
+  <StreamGeometry x:Key="IcTrash">M4,7 H20 M9,7 V4.5 H15 V7 M6.5,7 L7.5,20 H16.5 L17.5,7 M10,11 V16 M14,11 V16</StreamGeometry>
+  <StreamGeometry x:Key="IcExternal">M14,4 H20 V10 M20,4 L11,13 M18,14 V18.5 A1.5,1.5 0 0 1 16.5,20 H5.5 A1.5,1.5 0 0 1 4,18.5 V7.5 A1.5,1.5 0 0 1 5.5,6 H10</StreamGeometry>
+  <StreamGeometry x:Key="IcCopy">M9,9 H18 A2,2 0 0 1 20,11 V18 A2,2 0 0 1 18,20 H11 A2,2 0 0 1 9,18 Z M15,9 V6 A2,2 0 0 0 13,4 H6 A2,2 0 0 0 4,6 V13 A2,2 0 0 0 6,15 H9</StreamGeometry>
+  <StreamGeometry x:Key="IcClose">M6.5,6.5 L17.5,17.5 M17.5,6.5 L6.5,17.5</StreamGeometry>
+  <StreamGeometry x:Key="IcFile">M6.5,3 H14 L19,8 V19.5 A1.5,1.5 0 0 1 17.5,21 H6.5 A1.5,1.5 0 0 1 5,19.5 V4.5 A1.5,1.5 0 0 1 6.5,3 Z M14,3 V8 H19</StreamGeometry>
+  <StreamGeometry x:Key="IcStop">M7.5,6 H16.5 A1.5,1.5 0 0 1 18,7.5 V16.5 A1.5,1.5 0 0 1 16.5,18 H7.5 A1.5,1.5 0 0 1 6,16.5 V7.5 A1.5,1.5 0 0 1 7.5,6 Z</StreamGeometry>
+  <StreamGeometry x:Key="IcPlay">M8,5 L19,12 L8,19 Z</StreamGeometry>
+  <StreamGeometry x:Key="IcBack">M14.5,5 L7.5,12 L14.5,19</StreamGeometry>
+  <StreamGeometry x:Key="IcPlus">M12,5 V19 M5,12 H19</StreamGeometry>
+  <StreamGeometry x:Key="IcChevron">M7,9.5 L12,14.5 L17,9.5</StreamGeometry>
+  <StreamGeometry x:Key="IcBundleAdd">M11,3.5 L19,7.5 L11,11.5 L3,7.5 Z M3,12 L11,16 L13,15 M17,13 V21 M13,17 H21</StreamGeometry>
+  <StreamGeometry x:Key="IcEdit">M4,20 H8 L19,9 L15,5 L4,16 Z M13,7 L17,11</StreamGeometry>
+  <StreamGeometry x:Key="IcShield">M12,3 L19.5,6 V11.5 C19.5,16 16,19.5 12,21 C8,19.5 4.5,16 4.5,11.5 V6 Z M9,12 L11.2,14.2 L15.5,9.8</StreamGeometry>
+  <StreamGeometry x:Key="IcGraph">M5,5 H10 V10 H5 Z M14,14 H19 V19 H14 Z M10,7.5 H13.5 A2,2 0 0 1 15.5,9.5 V14 M14,5 H19 V10 H14 Z</StreamGeometry>
+  <StreamGeometry x:Key="IcAll">M5,5 H10 V10 H5 Z M14,5 H19 V10 H14 Z M5,14 H10 V19 H5 Z M14,14 H19 V19 H14 Z</StreamGeometry>
+  <StreamGeometry x:Key="IcLocal">M4.5,5 H19.5 A1.5,1.5 0 0 1 21,6.5 V15.5 A1.5,1.5 0 0 1 19.5,17 H4.5 A1.5,1.5 0 0 1 3,15.5 V6.5 A1.5,1.5 0 0 1 4.5,5 Z M9,20.5 H15 M12,17 V20.5</StreamGeometry>
+  <StreamGeometry x:Key="IcCloud">M7.5,18.5 A4.5,4.5 0 0 1 7,9.5 A5.5,5.5 0 0 1 17.6,10.6 A4,4 0 0 1 17,18.5 Z</StreamGeometry>
+</ResourceDictionary>

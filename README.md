@@ -171,9 +171,13 @@ dotnet test tests/Toolbox.Tests/Toolbox.Tests.csproj    # 1122 test xUnit, dùng
 
 - Cần .NET SDK (đã build và test với .NET SDK 10.0.401) và .NET Framework 4.8 targeting pack.
 - App **không dùng NuGet**: chỉ assembly có sẵn trong .NET Framework 4.8, nên kết quả vẫn là một file exe.
-- Phát hành: đẩy tag `v*` (ví dụ `git tag v1.0.0; git push origin v1.0.0`), workflow `.github/workflows/release.yml` sẽ test, build và tạo Release.
+- Phát hành: đẩy tag `v*` (ví dụ `git tag v1.0.0; git push origin v1.0.0`), workflow `.github/workflows/release.yml` sẽ test, build và tạo Release. Tag `v2.*` dành cho Toolbox v2, không phát hành v1.
 - Chạy thử trên dữ liệu riêng: đặt `TOOLBOX_DATA=<thư mục>`, đừng trỏ vào `%APPDATA%\Toolbox` thật.
 - Kiến trúc, định dạng dữ liệu và cấu trúc mã nguồn: [docs/guide.md](docs/guide.md#kiến-trúc), thiết kế chi tiết ở [docs/design.md](docs/design.md).
+
+### Toolbox v2 (đang viết lại, bản thử)
+
+Thư mục [v2/](v2/README.md) là bản viết lại theo [ADR-014](docs/architecture/ADR/ADR-014-toolbox-v2-agent-toolkit.md): .NET 10 + Avalonia + NativeAOT, quản lý MCP server, skill, plugin và công cụ cho agent theo từng dự án, workflow nằm trong `mise.toml`, nhập được dữ liệu v1. Chưa thay v1: v1 vẫn là bản phát hành chính cho tới khi v2 qua cổng P6. Cách dùng, phát hành (tag `v2.*`) và giới hạn đã biết: [v2/README.md](v2/README.md); plan và trạng thái: [docs/plan-v2.md](docs/plan-v2.md).
 
 ### ToolBox Platform (preview)
 

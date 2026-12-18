@@ -1,0 +1,20 @@
+# Sinh bởi Toolbox theo stack phát hiện: .NET
+# Chạy: mise run build | test | smoke | ci. Task smoke chạy test có tên/nhãn "Smoke": sửa theo dự án.
+
+[tools]
+dotnet = "10"
+
+[tasks.build]
+run = "dotnet build Hello.csproj"
+
+[tasks.test]
+depends = ["build"]
+run = "dotnet test Hello.csproj --no-build"
+
+[tasks.smoke]
+depends = ["build"]
+run = "dotnet test Hello.csproj --no-build --filter \"Category=Smoke\""
+
+[tasks.ci]
+description = "Việc CI chạy (mise run ci)"
+depends = ["build", "test"]

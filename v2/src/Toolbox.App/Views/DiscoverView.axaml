@@ -1,0 +1,285 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Toolbox.App.ViewModels"
+             xmlns:v="using:Toolbox.App.Views"
+             xmlns:c="using:Toolbox.App.Controls"
+             x:Class="Toolbox.App.Views.DiscoverView"
+             x:DataType="vm:DiscoverViewModel">
+  <!-- Lăng kính Khám phá (§5.2, §5.4; chỉnh 2026-12-18 theo §11): header, danh sách gọn bên trái, bảng chi tiết của mục đang mở bên phải.
+       Chưa mở mục nào thì bảng phải là tóm tắt. Chỉ một mục mở một lúc (logic trong ViewModel giữ nguyên). -->
+  <Grid RowDefinitions="Auto,*">
+    <Grid Classes="header" ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="screen" Text="Khám phá" />
+        <TextBlock Classes="sub" Text="Tìm, cài và nối công cụ cho agent." TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="icon bordered" VerticalAlignment="Center" ToolTip.Tip="Đồng bộ registry" AutomationProperties.Name="Đồng bộ registry"
+              Command="{Binding SyncCommand}" IsEnabled="{Binding !Syncing}"><c:Icon Data="{StaticResource IcSync}" /></Button>
+    </Grid>
+
+    <c:SplitPane Grid.Row="1" PaneWidth="380" IsPaneActive="{Binding HasOpenCard}">
+      <!-- Danh sách -->
+      <Border Classes="surface" Padding="10">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Spacing="10" Margin="6,4,6,8" IsVisible="{Binding !IsEmptyCatalog}">
+            <WrapPanel>
+              <Border Classes="segmented" Margin="0,0,8,6">
+                <ItemsControl ItemsSource="{Binding Kinds}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FilterChip">
+                    <Button Classes="seg" Classes.on="{Binding IsChecked}" Content="{Binding Text}"
+                            Command="{Binding $parent[UserControl].((vm:DiscoverViewModel)DataContext).SelectKindCommand}" CommandParameter="{Binding}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              </Border>
+              <Border Classes="segmented" Margin="0,0,8,6">
+                <ItemsControl ItemsSource="{Binding Runs}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FilterChip">
+                    <Button Classes="seg" Classes.on="{Binding IsChecked}" Padding="10,5" ToolTip.Tip="{Binding Text}" AutomationProperties.Name="{Binding Text}"
+                            Command="{Binding $parent[UserControl].((vm:DiscoverViewModel)DataContext).SelectRunCommand}" CommandParameter="{Binding}">
+                      <c:Icon Data="{Binding Key, Converter={x:Static v:Conv.RunIcon}}" Width="16" Height="16" />
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              </Border>
+              <Border Classes="segmented" Margin="0,0,8,6" IsVisible="{Binding HasManySources}">
+                <ItemsControl ItemsSource="{Binding Sources}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FilterChip">
+                    <Button Classes="seg" Classes.on="{Binding IsChecked}" Content="{Binding Text}"
+                            Command="{Binding $parent[UserControl].((vm:DiscoverViewModel)DataContext).SelectSourceCommand}" CommandParameter="{Binding}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              </Border>
+            </WrapPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasResults}">
+              <TextBlock Classes="caps" Text="{Binding Heading}" />
+              <TextBlock Classes="caps num" Text="{Binding ShownCount}" />
+            </StackPanel>
+          </StackPanel>
+
+          <Panel>
+            <c:EmptyState IsVisible="{Binding IsEmptyCatalog}" Title="Danh mục đang trống"
+                          Body="Toolbox cần tải danh sách MCP server từ registry chính thức một lần (khoảng một phút), sau đó tìm được cả khi không có mạng."
+                          ActionText="Đồng bộ registry" Command="{Binding SyncCommand}" />
+            <c:EmptyState IsVisible="{Binding NoMatch}" Title="{Binding NoMatchText}"
+                          Body="Thử từ khác, bỏ bớt bộ lọc, hoặc đồng bộ để lấy mục mới nhất."
+                          ActionText="Đồng bộ registry" Command="{Binding SyncCommand}" />
+            <!-- Danh sách ảo hoá: chỉ hàng đang thấy được dựng. -->
+            <ItemsControl x:Name="CardList" ItemsSource="{Binding Cards}" IsVisible="{Binding HasResults}">
+              <ItemsControl.Template>
+                <ControlTemplate>
+                  <ScrollViewer x:Name="CardScroll"><ItemsPresenter Margin="0,0,4,4" /></ScrollViewer>
+                </ControlTemplate>
+              </ItemsControl.Template>
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CardViewModel">
+                  <Button Classes="row" Classes.on="{Binding IsSelected}" Margin="0,0,0,4" Command="{Binding ToggleCommand}" Focusable="False">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <Border Classes="avatar"><TextBlock Text="{Binding Title, Converter={x:Static v:Conv.Monogram}}" /></Border>
+                      <StackPanel Grid.Column="1" Spacing="2" Margin="12,0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Classes="title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                          <Border Classes="badge" VerticalAlignment="Center"><TextBlock Classes="meta" Text="{Binding KindText}" /></Border>
+                        </StackPanel>
+                        <TextBlock Classes="sub" Text="{Binding Description}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Ellipse Classes="dot" IsVisible="{Binding IsInstalled}"
+                                 Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                                 Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
+                                 Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
+                        <TextBlock Classes="meta" Text="{Binding StatusText}"
+                                   Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                                   Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
+                                   Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
+                      </StackPanel>
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Panel>
+        </DockPanel>
+      </Border>
+
+      <!-- Bảng phải: chi tiết mục đang mở, hoặc tóm tắt -->
+      <Border Classes="surface" Padding="22,20">
+        <Panel>
+          <StackPanel Spacing="18" IsVisible="{Binding !HasOpenCard}">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="caps" Text="DANH MỤC" />
+              <TextBlock Classes="stat" Text="{Binding CatalogCountText}" />
+              <TextBlock Classes="sub" Text="mục tìm được cả khi không có mạng" />
+            </StackPanel>
+            <Grid ColumnDefinitions="*,*">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="caps" Text="ĐANG HIỆN" />
+                <TextBlock Classes="heading num" Text="{Binding ShownCount}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock Classes="caps" Text="ĐÃ CÀI" />
+                <TextBlock Classes="heading num" Text="{Binding InstalledShown}" />
+              </StackPanel>
+            </Grid>
+            <Border Classes="inset">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="title" Text="Cài &amp; Nối trong một bước" />
+                <TextBlock Classes="sub" TextWrapping="Wrap"
+                           Text="Chọn một mục bên trái: chọn client, nhập biến cần thiết, xem lệnh sẽ chạy rồi bấm Cài &amp; Nối. Toolbox kiểm server ngay sau khi nối." />
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
+                  <Border Classes="keycap"><TextBlock Text="↑ ↓" /></Border>
+                  <TextBlock Classes="meta" Text="chọn" VerticalAlignment="Center" />
+                  <Border Classes="keycap" Margin="8,0,0,0"><TextBlock Text="Enter" /></Border>
+                  <TextBlock Classes="meta" Text="mở" VerticalAlignment="Center" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- Chỉ dựng khi có mục mở (OpenCard = null khi không): không mang theo form, ô chọn, danh sách (RAM, ADR-014 D7). -->
+          <ContentControl x:Name="CardDetails" Content="{Binding OpenCard}">
+            <ContentControl.ContentTemplate>
+              <DataTemplate x:DataType="vm:CardViewModel">
+                <DockPanel>
+                  <StackPanel DockPanel.Dock="Top" Spacing="12" Margin="0,0,0,14">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <Border Classes="avatar big"><TextBlock Text="{Binding Title, Converter={x:Static v:Conv.Monogram}}" /></Border>
+                      <StackPanel Grid.Column="1" Margin="12,0,0,0" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="heading" Text="{Binding Title}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="meta" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <Button Grid.Column="2" Classes="icon" VerticalAlignment="Top" Command="{Binding ToggleCommand}"
+                              ToolTip.Tip="Đóng (Esc)" AutomationProperties.Name="Đóng"><c:Icon Data="{StaticResource IcClose}" /></Button>
+                    </Grid>
+                    <TextBlock Classes="sub" Text="{Binding Description}" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" />
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Ellipse Classes="dot"
+                                 Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                                 Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
+                                 Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
+                        <TextBlock Classes="meta" Text="{Binding StatusText}" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="accent" Content="{Binding PrimaryText}" Command="{Binding PrimaryCommand}" IsEnabled="{Binding !Busy}"
+                              IsVisible="{Binding !ReenterMode}" />
+                    </Grid>
+                    <Separator Margin="0" />
+                  </StackPanel>
+                  <ScrollViewer>
+                    <StackPanel Classes="details" Spacing="12" Margin="0,0,14,0">
+                      <StackPanel Spacing="6" IsVisible="{Binding HasManyOptions}">
+                        <TextBlock Classes="group" Text="Cách chạy" />
+                        <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Option}" HorizontalAlignment="Stretch">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:OptionChoice"><TextBlock Text="{Binding Text}" /></DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                      </StackPanel>
+
+                      <StackPanel Spacing="6" IsVisible="{Binding HasClients}">
+                        <TextBlock Classes="group" Text="Nối tới" />
+                        <ItemsControl ItemsSource="{Binding Clients}">
+                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ClientChoice">
+                              <CheckBox Classes="chip" Margin="0,0,6,6" Content="{Binding Name}" IsChecked="{Binding IsChecked}"
+                                        IsEnabled="{Binding IsAvailable}" ToolTip.Tip="{Binding Reason}" />
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <WrapPanel ItemSpacing="10">
+                          <TextBlock Classes="sub" Text="Phạm vi:" VerticalAlignment="Center" />
+                          <RadioButton GroupName="{Binding Name}" Content="Toàn máy" IsChecked="{Binding !ProjectScope}" />
+                          <RadioButton GroupName="{Binding Name}" Content="{Binding ProjectScopeText}" IsChecked="{Binding ProjectScope}" IsEnabled="{Binding CanUseProject}" />
+                        </WrapPanel>
+                      </StackPanel>
+
+                      <StackPanel Spacing="8" IsVisible="{Binding HasInputs}">
+                        <TextBlock Classes="group" Text="Cần nhập" />
+                        <ItemsControl ItemsSource="{Binding Inputs}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:InputFieldViewModel">
+                              <StackPanel Spacing="4" Margin="0,0,0,8">
+                                <TextBlock Classes="mono" Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
+                                <StackPanel Spacing="2">
+                                  <TextBox Classes="field" Text="{Binding Value}" PasswordChar="{Binding PasswordChar}" PlaceholderText="{Binding Placeholder}" IsVisible="{Binding IsFreeText}" />
+                                  <ComboBox Classes="field" ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" IsVisible="{Binding HasChoices}" HorizontalAlignment="Stretch"
+                                            PlaceholderText="Chọn…" />
+                                  <TextBlock Classes="meta" Text="{Binding Description}" TextWrapping="Wrap" />
+                                </StackPanel>
+                              </StackPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+
+                      <StackPanel Spacing="6" IsVisible="{Binding IsMcp}">
+                        <TextBlock Classes="group" Text="Lệnh sẽ chạy" />
+                        <Border Classes="inset">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <SelectableTextBlock Classes="mono" Text="{Binding CommandText}" TextWrapping="Wrap" />
+                            <Button Grid.Column="1" Classes="icon" ToolTip.Tip="Chép lệnh" AutomationProperties.Name="Chép lệnh" Command="{Binding CopyCommandCommand}" VerticalAlignment="Top"><c:Icon Data="{StaticResource IcCopy}" Width="16" Height="16" /></Button>
+                          </Grid>
+                        </Border>
+                        <TextBlock Classes="meta" Text="Giá trị bí mật chỉ ghi vào client và lưu mã hoá; lệnh trên chỉ hiện tên biến." />
+                      </StackPanel>
+
+                      <TextBlock Classes="warn" Text="{Binding RuntimeMissing}" TextWrapping="Wrap" IsVisible="{Binding RuntimeMissing, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      <ItemsControl ItemsSource="{Binding Notices}" IsVisible="{Binding HasNotices}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="x:String"><TextBlock Classes="sub" Text="{Binding}" TextWrapping="Wrap" /></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+
+                      <!-- Kết quả kiểm gần nhất + nút sửa (J3) -->
+                      <Border Classes="inset" IsVisible="{Binding Health, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <StackPanel Spacing="6">
+                          <TextBlock Text="{Binding HealthText}" TextWrapping="Wrap"
+                                     Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                                     Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
+                                     Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
+                          <TextBlock Classes="sub" Text="{Binding FixHint}" TextWrapping="Wrap" IsVisible="{Binding HasHealthError}" />
+                          <Button Content="{Binding FixText}" Command="{Binding FixCommand}" IsVisible="{Binding HasHealthError}" />
+                          <Expander Header="Danh sách tool" IsVisible="{Binding HasTools}">
+                            <ItemsControl ItemsSource="{Binding ToolNames}">
+                              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                  <Border Classes="badge" Margin="0,0,4,4"><TextBlock Classes="mono" Text="{Binding}" /></Border>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </Expander>
+                        </StackPanel>
+                      </Border>
+
+                      <TextBlock Classes="bad" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                      <!-- Hành động phụ -->
+                      <WrapPanel>
+                        <Button Classes="accent" Margin="0,0,8,0" Content="Lưu và nối lại" Command="{Binding SaveValuesCommand}" IsVisible="{Binding ReenterMode}" />
+                        <Button Classes="icon" ToolTip.Tip="Kiểm server" AutomationProperties.Name="Kiểm" Command="{Binding CheckCommand}" IsVisible="{Binding IsInstalled}" IsEnabled="{Binding !Busy}"><c:Icon Data="{StaticResource IcPulse}" /></Button>
+                        <Button Classes="icon danger" ToolTip.Tip="Gỡ khỏi mọi client" AutomationProperties.Name="Gỡ" Command="{Binding RemoveCommand}" IsVisible="{Binding IsInstalled}" IsEnabled="{Binding !Busy}"><c:Icon Data="{StaticResource IcTrash}" /></Button>
+                        <TextBlock Classes="warn" Text="Bấm Gỡ lần nữa để gỡ khỏi mọi client đã nối." VerticalAlignment="Center" IsVisible="{Binding ConfirmRemove}" />
+                        <Button Classes="icon" ToolTip.Tip="Xem nguồn" AutomationProperties.Name="Xem nguồn" Command="{Binding OpenSourceCommand}" IsVisible="{Binding HasSource}"><c:Icon Data="{StaticResource IcExternal}" /></Button>
+                      </WrapPanel>
+                      </StackPanel>
+                  </ScrollViewer>
+                </DockPanel>
+              </DataTemplate>
+            </ContentControl.ContentTemplate>
+          </ContentControl>
+        </Panel>
+      </Border>
+    </c:SplitPane>
+  </Grid>
+</UserControl>

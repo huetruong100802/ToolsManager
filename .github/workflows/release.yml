@@ -1,7 +1,8 @@
 name: release
 
-# Đẩy tag dạng v1.2.3 để build và tạo GitHub Release kèm Toolbox.exe.
-# Chạy tay (workflow_dispatch) chỉ build + test, không tạo release.
+# Đẩy tag dạng v1.2.3 để build và tạo GitHub Release kèm Toolbox.exe (v1, .NET Framework 4.8).
+# Tag v2.* (ví dụ v2.0.0-beta.1) thì phát hành Toolbox v2 (job v2): cổng verify.ps1, publish NativeAOT win-x64, zip + sha256.
+# Chạy tay (workflow_dispatch) chỉ build + test cả hai, không tạo release.
 on:
   push:
     tags: ['v*']
@@ -12,6 +13,8 @@ permissions:
 
 jobs:
   build:
+    # Tag v2.* là của Toolbox v2, không phát hành v1 kèm.
+    if: ${{ !startsWith(github.ref, 'refs/tags/v2.') }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,3 +51,69 @@ jobs:
           files: |
             src/Toolbox/bin/Release/net48/Toolbox.exe
             src/Toolbox/bin/Release/net48/Toolbox.exe.sha256
+
+  v2:
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v2.') }}
+    runs-on: windows-latest
+    env:
+      AVALONIA_TELEMETRY_OPTOUT: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Cổng verify (test + AOT + đo)
+        shell: pwsh
+        run: pwsh -NoProfile -File v2/scripts/verify.ps1 -Rid win-x64 -Runs 2
+
+      - name: Publish NativeAOT win-x64
+        shell: pwsh
+        # Bản phát hành lấy số phiên bản từ tag (v2.0.0-beta.1 -> 2.0.0-beta.1); chạy tay thì giữ số trong Directory.Build.props.
+        run: |
+          $ver = if ($env:GITHUB_REF -like 'refs/tags/v2.*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '' }
+          $pub = @('publish', 'v2/src/Toolbox.App/Toolbox.App.csproj', '-c', 'Release', '-r', 'win-x64', '-o', 'v2/release/Toolbox', '-warnaserror')
+          if ($ver) { $pub += "-p:Version=$ver" }
+          dotnet @pub
+          if ($LASTEXITCODE -ne 0) { throw 'publish hỏng' }
+          Get-ChildItem v2/release/Toolbox -Include *.pdb, *.dbg -Recurse | Remove-Item
+          Copy-Item v2/THIRD_PARTY_NOTICES.md v2/release/Toolbox/
+          # Toolbox.exe là exe GUI: chạy qua đường ống để PowerShell chờ nó xong và lấy được mã thoát.
+          $v = & v2/release/Toolbox/Toolbox.exe --version 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0 -or -not $v.Trim()) { throw "Toolbox.exe --version hỏng: $v" }
+          if ($ver -and $v.Trim() -ne $ver) { throw "Toolbox.exe báo phiên bản $($v.Trim()), tag là $ver" }
+          "Toolbox.exe --version: $($v.Trim())"
+
+      - name: Zip + checksum
+        shell: pwsh
+        run: |
+          $name = if ($env:GITHUB_REF -like 'refs/tags/v2.*') { "Toolbox-$($env:GITHUB_REF_NAME)-win-x64.zip" } else { 'Toolbox-v2-dev-win-x64.zip' }
+          Compress-Archive -Path v2/release/Toolbox/* -DestinationPath "v2/release/$name"
+          (Get-FileHash "v2/release/$name" -Algorithm SHA256).Hash.ToLower() + "  $name" | Set-Content -Encoding ascii "v2/release/$name.sha256"
+          (Get-FileHash v2/release/Toolbox/Toolbox.exe -Algorithm SHA256).Hash.ToLower() + '  Toolbox.exe' | Set-Content -Encoding ascii v2/release/Toolbox.exe.sha256
+          Get-ChildItem v2/release -File | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: toolbox-v2-release
+          path: |
+            v2/release/*.zip
+            v2/release/*.sha256
+            v2/artifacts/win-x64/measure.md
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v2.')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          # Số phiên bản có hậu tố (-alpha, -beta, -rc) thì là bản thử.
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: |
+            v2/release/*.zip
+            v2/release/*.sha256

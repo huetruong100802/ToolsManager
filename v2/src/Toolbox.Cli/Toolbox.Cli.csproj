@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Lệnh CLI và MCP server. Là thư viện: Toolbox.App (một exe duy nhất) gọi vào khi có tham số dòng lệnh. -->
+  <PropertyGroup>
+    <RootNamespace>Toolbox.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Toolbox.Core/Toolbox.Core.csproj" />
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Toolbox.Core.Tests" />
+  </ItemGroup>
+</Project>

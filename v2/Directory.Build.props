@@ -1,0 +1,19 @@
+<Project>
+  <!-- Thiết lập chung cho mọi project v2 (ADR-014 D7). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <Company>Toolbox</Company>
+    <Product>Toolbox</Product>
+    <Version>2.0.0-alpha.0</Version>
+  </PropertyGroup>
+  <!-- Thư viện phải dùng được dưới NativeAOT: bật bộ phân tích trim/AOT. -->
+  <PropertyGroup Condition="'$(IsTestProject)' != 'true' and '$(OutputType)' != 'Exe'">
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,195 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Toolbox.App.ViewModels"
+             xmlns:c="using:Toolbox.App.Controls"
+             x:Class="Toolbox.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <!-- Cài đặt (T-306): lăng kính ẩn mở qua nút cài đặt, không phải cửa sổ con (§5.8). Chỉnh 2026-12-18 (§11): header + cột mục bên trái
+       (bấm để cuộn tới mục), nội dung bên phải. -->
+  <Grid RowDefinitions="Auto,*">
+    <Grid Classes="header">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="screen" Text="Cài đặt" />
+        <TextBlock Classes="sub" Text="Toolbox trên máy này." TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </Grid>
+    <Grid Grid.Row="1" ColumnDefinitions="200,20,*">
+      <Border Classes="surface" Padding="8" VerticalAlignment="Top">
+        <StackPanel x:Name="SectionNav" Spacing="2">
+          <Button Classes="row" Padding="12,8" Tag="Agent" Click="OnSection" Classes.on="True">
+            <StackPanel Orientation="Horizontal" Spacing="10"><c:Icon Data="{StaticResource IcShield}" Width="16" Height="16" /><TextBlock Text="Agent" /></StackPanel>
+          </Button>
+          <Button Classes="row" Padding="12,8" Tag="Lệnh toolbox trong terminal" Click="OnSection">
+            <StackPanel Orientation="Horizontal" Spacing="10"><c:Icon Data="{StaticResource IcLog}" Width="16" Height="16" /><TextBlock Text="Lệnh terminal" /></StackPanel>
+          </Button>
+          <Button Classes="row" Padding="12,8" Tag="Nguồn catalog" Click="OnSection">
+            <StackPanel Orientation="Horizontal" Spacing="10"><c:Icon Data="{StaticResource IcDiscover}" Width="16" Height="16" /><TextBlock Text="Nguồn catalog" /></StackPanel>
+          </Button>
+          <Button Classes="row" Padding="12,8" Tag="Client" Click="OnSection">
+            <StackPanel Orientation="Horizontal" Spacing="10"><c:Icon Data="{StaticResource IcMine}" Width="16" Height="16" /><TextBlock Text="Client" /></StackPanel>
+          </Button>
+          <Button Classes="row" Padding="12,8" Tag="Runtime" Click="OnSection">
+            <StackPanel Orientation="Horizontal" Spacing="10"><c:Icon Data="{StaticResource IcPulse}" Width="16" Height="16" /><TextBlock Text="Runtime" /></StackPanel>
+          </Button>
+          <Button Classes="row" Padding="12,8" Tag="Dữ liệu" Click="OnSection">
+            <StackPanel Orientation="Horizontal" Spacing="10"><c:Icon Data="{StaticResource IcFile}" Width="16" Height="16" /><TextBlock Text="Dữ liệu" /></StackPanel>
+          </Button>
+        </StackPanel>
+      </Border>
+  <ScrollViewer x:Name="SettingsScroll" Grid.Column="2">
+    <StackPanel Spacing="10" Margin="0,0,8,0" MaxWidth="860" HorizontalAlignment="Left">
+
+      <TextBlock Classes="caps" Text="AGENT" Tag="Agent" Margin="4,0,0,0" />
+      <Border Classes="surface card" Padding="18,14">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="sub" TextWrapping="Wrap"
+                     Text="Mỗi agent (Claude Code, Codex…) gọi Toolbox bằng một tên. Agent chỉ chạy task theo chế độ bạn chọn và chỉ đề xuất cài; bạn duyệt ở Của tôi › Cần chú ý." />
+          <ItemsControl x:Name="AgentList" ItemsSource="{Binding Agents}" IsVisible="{Binding HasAgents}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:AgentRowViewModel">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,8">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Name}" />
+                    <TextBlock Classes="meta" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
+                    <SelectableTextBlock Classes="mono meta" Text="{Binding McpCommand}" TextTrimming="CharacterEllipsis"
+                                         ToolTip.Tip="{Binding McpCommand}" />
+                    <Button Classes="ghost" Content="{Binding ForgetText}" Command="{Binding ForgetCommand}" IsVisible="{Binding HasAllowed}"
+                            HorizontalAlignment="Left" Padding="0,2" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                      <ComboBox x:Name="SkillClientBox" ItemsSource="{Binding SkillClients}" SelectedItem="{Binding SkillClient}" MinWidth="140" />
+                      <Button x:Name="InstallSkillButton" Content="{Binding SkillButtonText}" Command="{Binding InstallSkillCommand}" />
+                      <Button x:Name="RemoveSkillButton" Classes="ghost" Content="Gỡ skill" Command="{Binding RemoveSkillCommand}" IsVisible="{Binding SkillInstalled}" />
+                    </StackPanel>
+                    <TextBlock x:Name="SkillStatus" Classes="meta" Text="{Binding SkillText}" TextWrapping="Wrap" />
+                    <TextBlock Classes="bad" Text="{Binding SkillError}" TextWrapping="Wrap" IsVisible="{Binding SkillError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding Modes}"
+                            SelectedItem="{Binding Mode}" MinWidth="200" VerticalAlignment="Top" />
+                  <Button Grid.Column="2" Classes="icon danger" ToolTip.Tip="Gỡ agent" AutomationProperties.Name="Gỡ agent" Command="{Binding RemoveCommand}" VerticalAlignment="Top"><c:Icon Data="{StaticResource IcTrash}" /></Button>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBox x:Name="NewAgentBox" Text="{Binding NewAgentName}" PlaceholderText="Tên agent, ví dụ claude-code" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding AgentModes}" SelectedItem="{Binding NewAgentMode}" MinWidth="200" />
+            <Button Grid.Column="2" Content="Thêm agent" Command="{Binding AddAgentCommand}" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <RadioButton GroupName="agentScope" Content="Toàn máy" IsChecked="{Binding !NewAgentProjectScope}" />
+            <RadioButton GroupName="agentScope" Content="{Binding ProjectScopeText}" IsChecked="{Binding NewAgentProjectScope}" IsEnabled="{Binding CanScopeProject}" />
+          </StackPanel>
+          <TextBlock Classes="bad" Text="{Binding AgentError}" TextWrapping="Wrap" IsVisible="{Binding AgentError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+      </Border>
+
+      <TextBlock Classes="caps" Text="LỆNH TOOLBOX TRONG TERMINAL" Tag="Lệnh toolbox trong terminal" Margin="4,14,0,0" />
+      <Border Classes="surface card" Padding="18,14">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="sub" TextWrapping="Wrap"
+                     Text="Cho agent và bạn gõ toolbox run test, toolbox logs, toolbox project trong terminal. Agent gọi kèm --agent &lt;tên&gt;." />
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBlock x:Name="ShimStatus" Text="{Binding ShimText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button x:Name="InstallShimButton" Grid.Column="1" Content="{Binding ShimButtonText}" Command="{Binding InstallShimCommand}" />
+            <Button x:Name="RemoveShimButton" Grid.Column="2" Content="Gỡ" Command="{Binding RemoveShimCommand}" IsVisible="{Binding ShimInstalled}" />
+          </Grid>
+          <TextBlock Classes="meta" Text="{Binding ShimHint}" TextWrapping="Wrap" IsVisible="{Binding ShimHint, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <TextBlock Classes="bad" Text="{Binding ShimError}" TextWrapping="Wrap" IsVisible="{Binding ShimError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+      </Border>
+
+      <TextBlock Classes="caps" Text="NGUỒN CATALOG" Tag="Nguồn catalog" Margin="4,14,0,0" />
+      <Border Classes="surface card" Padding="18,14">
+        <StackPanel Spacing="10">
+          <ItemsControl ItemsSource="{Binding Sources}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SourceRow">
+                <StackPanel Margin="0,0,0,8">
+                  <TextBlock Text="{Binding Title}" />
+                  <TextBlock Classes="meta num" Text="{Binding Meta}" />
+                  <TextBlock Classes="meta" Text="{Binding Url}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Content="Đồng bộ registry" Command="{Binding SyncCommand}" HorizontalAlignment="Left" />
+          <Separator Margin="0" />
+          <TextBlock Classes="sub" TextWrapping="Wrap"
+                     Text="Thêm nguồn: catalog riêng (file hoặc URL theo định dạng server.json), repo git chứa skill, hoặc marketplace plugin Claude Code." />
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <ComboBox ItemsSource="{Binding SourceKinds}" SelectedItem="{Binding NewSourceKind}" MinWidth="130" />
+            <TextBox Grid.Column="1" Text="{Binding NewSource}" PlaceholderText="URL hoặc đường dẫn" />
+            <Button Grid.Column="2" Content="Thêm" Command="{Binding AddSourceCommand}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <TextBlock Classes="caps" Text="CLIENT" Tag="Client" Margin="4,14,0,0" />
+      <Border Classes="surface card" Padding="18,14">
+        <ItemsControl ItemsSource="{Binding Clients}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ClientRow">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                <StackPanel>
+                  <TextBlock Text="{Binding Name}" />
+                  <TextBlock Classes="meta" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="meta" Text="{Binding StateText}"
+                           Classes.ok="{Binding StateKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+
+      <TextBlock Classes="caps" Text="RUNTIME" Tag="Runtime" Margin="4,14,0,0" />
+      <Border Classes="surface card" Padding="18,14">
+        <ItemsControl ItemsSource="{Binding Runtimes}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:RuntimeRow">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                <StackPanel>
+                  <TextBlock Text="{Binding Name}" />
+                  <SelectableTextBlock Classes="mono meta" Text="{Binding Meta}" TextWrapping="Wrap" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="meta" Text="{Binding StateText}"
+                           Classes.ok="{Binding StateKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                           Classes.warn="{Binding StateKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+
+      <TextBlock Classes="caps" Text="DỮ LIỆU" Tag="Dữ liệu" Margin="4,14,0,0" />
+      <Border Classes="surface card" Padding="18,14">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Text="Thư mục dữ liệu" />
+            <SelectableTextBlock Classes="mono meta" Text="{Binding DataDir}" TextWrapping="Wrap" />
+            <TextBlock Classes="meta" Text="Đổi bằng biến môi trường TOOLBOX2_DATA trước khi mở Toolbox." />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="ghost" Content="Mở thư mục" Command="{Binding OpenDataDirCommand}" VerticalAlignment="Top" />
+        </Grid>
+      </Border>
+      <Border Classes="surface card" Padding="18,14">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Nhập từ Toolbox v1" />
+          <TextBlock Classes="sub" TextWrapping="Wrap"
+                     Text="Chép dữ liệu v1 rồi chuyển: workspace thành dự án (chưa tin), workflow thành mise.toml + flow.toml, agent, thư viện tool. Không sửa dữ liệu v1; bước nào không dựng lại được lệnh thì báo lý do." />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="V1DirBox" Classes="mono" Text="{Binding V1Dir}" PlaceholderText="Thư mục dữ liệu v1" />
+            <Button x:Name="ImportV1Button" Grid.Column="1" Content="Nhập" Command="{Binding ImportV1Command}" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding ImportV1Text, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock x:Name="ImportV1Status" Text="{Binding ImportV1Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="ghost" Content="Xem báo cáo" Command="{Binding OpenImportReportCommand}" />
+          </Grid>
+          <TextBlock x:Name="ImportV1Error" Classes="bad" Text="{Binding ImportV1Error}" TextWrapping="Wrap" IsVisible="{Binding ImportV1Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

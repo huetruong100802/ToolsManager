@@ -1,0 +1,234 @@
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Styling;
+using Toolbox.App.ViewModels;
+using Toolbox.Core.Clients;
+using Toolbox.Core.Health;
+using Toolbox.Core.Install;
+
+namespace Toolbox.App.Tests;
+
+/// <summary>
+/// Ảnh headless sáng/tối/trống cho mỗi lăng kính (§5.8, tiêu chí T-301, T-303, T-305, T-306). Ảnh ghi vào
+/// <c>TOOLBOX_SHOTS</c> hoặc <c>v2/artifacts/screens</c>. Ảnh là bằng chứng để người xem, test chỉ kiểm ảnh có nội dung.
+/// </summary>
+public sealed class ScreenshotTests
+{
+    private static string ShotsDir()
+    {
+        if (Environment.GetEnvironmentVariable("TOOLBOX_SHOTS") is { Length: > 0 } d) return Directory.CreateDirectory(d).FullName;
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Toolbox.slnx"))) dir = dir.Parent;
+        return Directory.CreateDirectory(Path.Combine(dir?.FullName ?? Path.GetTempPath(), "artifacts", "screens")).FullName;
+    }
+
+    private static void Shot(Harness h, string name)
+    {
+        Harness.Until(() => true);
+        using var frame = h.Window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Không chụp được khung hình.");
+        Assert.True(frame.PixelSize.Width >= 720);
+        frame.Save(Path.Combine(ShotsDir(), name + ".png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+    }
+
+    private static void Theme(string variant) =>
+        Application.Current!.RequestedThemeVariant = variant == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+
+    /// <summary>Một mục đã cài, một kết nối bị sửa tay, một bộ, một server tự thêm vào Codex, một lần kiểm lỗi 401.</summary>
+    private static void SeedMine(Harness h)
+    {
+        var card = h.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp");
+        card.IsExpanded = true;
+        card.Inputs.Single().Value = "api.eu.autorfp.ai";
+        Harness.Wait(card.PrimaryAsync());
+        File.WriteAllText(h.CursorConfig, File.ReadAllText(h.CursorConfig).Replace("api.eu.autorfp.ai", "api.us.autorfp.ai"));
+        File.AppendAllText(h.CodexConfig, "\n[mcp_servers.tu-them]\ncommand = \"uvx\"\nargs = [\"mcp-server-fetch\"]\n");
+        using var conn = h.Vm.Services.Open();
+        var item = new InstalledStore(conn).Find("mcp", "ai.autorfp/mcp")!;
+        new HealthStore(conn).Record(item.Id, new HealthResult(false, 0, [], 812, 0, "Server trả 401 Unauthorized.", HealthCode.Unauthorized, "Kiểm lại token rồi nhập lại."));
+        var b = new BundleStore(conn).Create("Web");
+        new BundleStore(conn).Add(b, item.Id);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void Chup_moi_lang_kinh(string theme)
+    {
+        Theme(theme);
+        try
+        {
+            using var h = new Harness();
+            h.Init();
+            Shot(h, $"kham-pha-{theme}");
+
+            h.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp").IsExpanded = true;
+            Shot(h, $"kham-pha-the-mo-{theme}");
+
+            h.Vm.Query = ">";
+            Harness.Until(() => h.Vm.Palette.IsOpen);
+            Shot(h, $"omnibar-lenh-{theme}");
+            h.Vm.Escape();
+
+            SeedMine(h);
+            h.Vm.Lens = Lens.Mine;
+            Harness.Wait(h.Vm.Mine.RefreshAsync());
+            foreach (var c in h.Vm.Mine.Attention) c.IsExpanded = true;
+            Shot(h, $"cua-toi-{theme}");
+
+            h.Vm.Activity.TogglePanelCommand.Execute(null);
+            Shot(h, $"nhat-ky-{theme}");
+            h.Vm.Activity.ClosePanelCommand.Execute(null);
+
+            h.Vm.Lens = Lens.Project;
+            Harness.Wait(h.Vm.Project.RefreshAsync());
+            Shot(h, $"du-an-trong-{theme}");
+
+            Harness.Wait(h.Vm.Project.OpenAsync(h.Dir));
+            h.Vm.Lens = Lens.Project;
+            Harness.Wait(h.Vm.Project.RefreshAsync());
+            Shot(h, $"du-an-{theme}");
+
+            // Repo mới clone (J4): chưa tin, một mục cần giá trị, một mục cài được, một skill không khôi phục tự động được.
+            var repo = Directory.CreateDirectory(Path.Combine(h.Dir, "repo-moi")).FullName;
+            var file = Toolbox.Core.Projects.ProjectFile.LoadOrNew(repo);
+            file.AddClients(["codex", "cursor"]);
+            file.PutMcp(new("ai.autorfp/mcp", "1.0.0", ["api_host"]));
+            file.PutMcp(new("io.github.brave/brave-search-mcp-server", "2.2.0", ["BRAVE_API_KEY"]));
+            file.Save(repo);
+            Directory.CreateDirectory(Path.Combine(repo, "api"));
+            File.WriteAllText(Path.Combine(repo, "api", "Api.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+            Directory.CreateDirectory(Path.Combine(repo, "web"));
+            File.WriteAllText(Path.Combine(repo, "web", "angular.json"), "{}");
+            h.Env["BRAVE_API_KEY"] = "gia-tri-thu";
+            Harness.Wait(h.Vm.Project.OpenAsync(repo));
+            Shot(h, $"du-an-moi-{theme}");
+            h.Env.Clear();
+
+            // Sơ đồ workflow (T-404): monorepo, một task đang chọn, bảng sửa nở bên dưới.
+            File.WriteAllText(Path.Combine(repo, "mise.toml"), FlowTests.WorkflowSample);
+            Harness.Wait(h.Vm.Project.RefreshAsync());
+            h.Vm.Project.OpenWorkflow();
+            FlowTests.Click(h, "build:web");
+            Shot(h, $"workflow-{theme}");
+            h.Vm.Project.Workflow.CloseEditorCommand.Execute(null);
+            Shot(h, $"workflow-them-{theme}");
+            h.Vm.Project.CloseWorkflow();
+
+            // Chạy (T-405): dự án đã tin, dịch vụ api sẵn sàng có cổng, smoke xong, lint không chạy; dấu "chỉ Toolbox" trên api.
+            var svc = Directory.CreateDirectory(Path.Combine(h.Dir, "svc")).FullName;
+            File.WriteAllText(Path.Combine(svc, "mise.toml"), FlowTests.RunSample);
+            Directory.CreateDirectory(Path.Combine(svc, ".toolbox"));
+            File.WriteAllText(Path.Combine(svc, ".toolbox", "flow.toml"), FlowTests.RunFlow);
+            Directory.CreateDirectory(Path.Combine(svc, ".git")); // repo git chưa có CI: hiện nút "Tạo CI GitHub Actions" (T-406)
+            File.WriteAllText(Path.Combine(svc, ".git", "HEAD"), "ref: refs/heads/main\n");
+            var started = new System.Collections.Concurrent.ConcurrentDictionary<string, FlowTests.FakeProcess>();
+            h.Vm.Services.Launcher = FlowTests.FakeLauncher(started);
+            Harness.Wait(h.Vm.Project.OpenAsync(svc));
+            Harness.Wait(h.Vm.Project.TrustAsync());
+            h.Vm.Project.OpenWorkflow();
+            FlowTests.Click(h, "smoke");
+            h.Vm.Project.Workflow.RunToCommand.Execute(null);
+            Harness.Until(() => !h.Vm.Project.Workflow.IsRunning && h.Vm.Project.Workflow.HasRunText);
+            h.Vm.Project.Workflow.CloseEditorCommand.Execute(null);
+            Shot(h, $"workflow-chay-{theme}");
+            h.Vm.Project.Workflow.StopCommand.Execute(null);
+            Harness.Until(() => !h.Vm.Project.Workflow.HasLiveProcesses);
+            h.Vm.Project.CloseWorkflow();
+            Harness.Wait(h.Vm.Project.RefreshAsync());
+            Shot(h, $"du-an-lan-chay-{theme}");
+            h.Vm.Services.Launcher = null;
+
+            // T-501: hai agent (một dự án, một toàn máy), một đề xuất chạy và một đề xuất cài đang chờ.
+            Harness.Wait(h.Vm.Services.Db(conn =>
+            {
+                var agents = new Toolbox.Core.Agents.AgentStore(conn);
+                var claude = agents.Add("claude-code", svc, Toolbox.Core.Agents.AgentMode.Ask);
+                agents.Touch(claude.Id, "claude-code", "2.1.0");
+                var codex = agents.Add("codex", null, Toolbox.Core.Agents.AgentMode.Auto);
+                Toolbox.Core.Agents.RunApprovals.Check(conn, claude, "run_task", new Dictionary<string, string?> { ["project"] = svc, ["task"] = "test" }, svc);
+                new Toolbox.Core.Agents.ProposalStore(conn).Add(codex, Toolbox.Core.Agents.ProposalKind.Install, "io.github.brave/brave-search-mcp-server",
+                    reason: "Cần tìm web để đọc tài liệu API mới.");
+                return 0;
+            }));
+            h.Vm.Lens = Lens.Mine;
+            Harness.Wait(h.Vm.Mine.RefreshAsync());
+            Shot(h, $"cua-toi-de-xuat-{theme}");
+
+            h.Vm.Lens = Lens.Settings;
+            Harness.Wait(h.Vm.Settings.RefreshAsync(), 60_000); // dò runtime có khi chậm trên máy CI lạnh
+            Shot(h, $"cai-dat-{theme}");
+
+            // T-503: đã cài lệnh toolbox (thư mục tạm của test, chưa có trong PATH nên có dòng nhắc).
+            h.Vm.Settings.InstallShim();
+            var status = FlowTests.Named<Avalonia.Controls.TextBlock>(h, "ShimStatus");
+            var scroll = Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<Avalonia.Controls.ScrollViewer>(status)!;
+            var at = status.TranslatePoint(new Avalonia.Point(0, 0), (Avalonia.Visual)scroll.Content!)!.Value;
+            scroll.Offset = new Avalonia.Vector(0, Math.Max(0, at.Y - 120));
+            Shot(h, $"cai-dat-lenh-toolbox-{theme}");
+
+            // T-601: đã nhập một thư mục v1 nhỏ (một workspace, một workflow một bước).
+            var v1 = Directory.CreateDirectory(Path.Combine(h.Dir, "v1")).FullName;
+            var webApp = Directory.CreateDirectory(Path.Combine(h.Dir, "web-app")).FullName;
+            File.WriteAllText(Path.Combine(v1, "workspaces.json"), "{\"workspaces\":[{\"id\":\"w1\",\"name\":\"Web app\",\"path\":" +
+                System.Text.Json.Nodes.JsonValue.Create(webApp).ToJsonString() +
+                ",\"bindings\":[],\"customs\":[{\"id\":\"c1\",\"label\":\"Build\",\"commandLine\":\"npm run build\"}]," +
+                "\"stacks\":[{\"id\":\"s1\",\"label\":\"Dev\",\"steps\":[{\"kind\":\"custom\",\"action\":\"c1\",\"wait\":\"exit\"}]}]}]}");
+            h.Vm.Settings.V1Dir = v1;
+            Harness.Wait(h.Vm.Settings.ImportV1Async(), 60_000);
+            var imported = FlowTests.Named<Avalonia.Controls.TextBlock>(h, "ImportV1Status");
+            Harness.Until(() => imported.IsEffectivelyVisible);
+            at = imported.TranslatePoint(new Avalonia.Point(0, 0), (Avalonia.Visual)scroll.Content!)!.Value;
+            scroll.Offset = new Avalonia.Vector(0, Math.Max(0, at.Y - 200));
+            Shot(h, $"cai-dat-nhap-v1-{theme}");
+        }
+        finally { Theme("default"); }
+    }
+
+    /// <summary>Cỡ giao diện tự động: cửa sổ hẹp 720 × 560 (thu 80 %, một cột, mục mở chiếm cả cột) và rộng 1600 × 960 (phóng 110 %).</summary>
+    [AvaloniaTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void Chup_co_cua_so(string theme)
+    {
+        Theme(theme);
+        try
+        {
+            using var h = new Harness();
+            h.Init();
+            h.Window.Width = 1600;
+            h.Window.Height = 960;
+            Harness.Until(() => Math.Abs(h.Window.Scale - 1.1) < 0.001);
+            Shot(h, $"khung-1600-{theme}");
+            h.Window.Width = 720;
+            h.Window.Height = 560;
+            Harness.Until(() => Math.Abs(h.Window.Scale - 0.8) < 0.001);
+            Shot(h, $"khung-720-{theme}");
+            h.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp").IsExpanded = true;
+            Shot(h, $"khung-720-mo-{theme}");
+        }
+        finally { Theme("default"); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void Chup_trang_thai_trong(string theme)
+    {
+        Theme(theme);
+        try
+        {
+            using var h = new Harness(seed: false);
+            // Không gọi InitializeAsync: nó sẽ đồng bộ registry thật khi danh mục trống.
+            Harness.Wait(h.Vm.RefreshInstalledAsync());
+            Harness.Wait(h.Vm.Discover.RefreshAsync());
+            Assert.True(h.Vm.Discover.IsEmptyCatalog);
+            Shot(h, $"kham-pha-trong-{theme}");
+            h.Vm.Lens = Lens.Mine;
+            Harness.Wait(h.Vm.Mine.RefreshAsync());
+            Assert.True(h.Vm.Mine.IsEmpty);
+            Shot(h, $"cua-toi-trong-{theme}");
+        }
+        finally { Theme("default"); }
+    }
+}

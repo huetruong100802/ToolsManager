@@ -1,0 +1,68 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.devart/mcp-mysql",
+  "description": "Schema-aware read/write access to MySQL through Devart dotConnect ADO.NET data provider.",
+  "title": "Devart MCP Server for MySQL (ADO.NET)",
+  "repository": {
+    "url": "https://github.com/devart-ai-connectivity/devart-mcp-server-mysql",
+    "source": "github"
+  },
+  "version": "1.1.0",
+  "packages": [
+    {
+      "registryType": "nuget",
+      "registryBaseUrl": "https://api.nuget.org/v3/index.json",
+      "identifier": "Devart.Mcp.MySql",
+      "version": "1.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "run"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "description": "A dotConnect for MySQL connection string.",
+          "isRequired": true,
+          "value": "Server={server};Port={port};Database={database};User Id={user};Password={password};License Key={license_key};",
+          "isSecret": true,
+          "variables": {
+            "database": {
+              "description": "Database to connect to.",
+              "isRequired": true
+            },
+            "license_key": {
+              "description": "Devart dotConnect for MySQL license key, from the Devart Customer Portal.",
+              "isRequired": true,
+              "isSecret": true
+            },
+            "password": {
+              "description": "Password for the account.",
+              "isRequired": true,
+              "isSecret": true
+            },
+            "port": {
+              "description": "Port the MySQL server listens on.",
+              "isRequired": true,
+              "default": "3306"
+            },
+            "server": {
+              "description": "MySQL host name or network address.",
+              "isRequired": true,
+              "default": "localhost"
+            },
+            "user": {
+              "description": "MySQL account to authenticate as.",
+              "isRequired": true,
+              "default": "root"
+            }
+          },
+          "name": "DEVART_MCP_MYSQL_CONNECTION"
+        }
+      ]
+    }
+  ]
+}
