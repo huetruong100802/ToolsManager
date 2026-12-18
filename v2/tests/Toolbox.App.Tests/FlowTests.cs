@@ -440,11 +440,14 @@ public sealed class FlowTests
         Assert.Null(Ask());
         Assert.Null(Ask());
 
-        // Cài: duyệt không cài, chỉ mở Khám phá ở mục đó.
+        // Cài: duyệt không cài, chỉ mở thẻ của mục ở Khám phá; agent của dự án → mở đúng dự án, chọn sẵn "Cài cho dự án".
         var install = h.Vm.Mine.Proposals.Single(p => !p.IsRun);
         Harness.Wait(install.ApproveCommand.ExecuteAsync(null));
         Assert.Equal(Lens.Discover, h.Vm.Lens);
-        Assert.Equal("ai.autorfp/mcp", h.Vm.Query);
+        Assert.Equal("ai.autorfp/mcp", h.Vm.Discover.OpenCard?.Name);
+        Assert.Equal(Path.GetFullPath(repo), h.Vm.Project.Path);
+        Assert.True(h.Vm.Discover.OpenCard!.ProjectScope);
+        Assert.True(h.Vm.Discover.ForProject);
         Assert.Empty(Harness.Wait(h.Vm.Services.Db(conn => new Toolbox.Core.Install.InstalledStore(conn).List())));
         Assert.Empty(h.Vm.Mine.Proposals);
 

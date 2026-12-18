@@ -15,6 +15,13 @@ public sealed partial class FilterChip(string key, string text) : ObservableObje
     private bool _isChecked;
 }
 
+/// <summary>Một nguồn mà ô tìm tìm trong (bảng tóm tắt của Khám phá): tên dễ đọc, loại file mô tả cách cài, số mục.</summary>
+public sealed record SourceInfo(string Id, string Title, string What, long Count, string Url)
+{
+    public string CountText => Count.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
+    public string Icon => Url.Contains("github", StringComparison.OrdinalIgnoreCase) ? "IcGithub" : Id == RegistrySync.OfficialSourceId ? "IcCloud" : "IcFile";
+}
+
 /// <summary>
 /// Lăng kính Khám phá (§5.2): kết quả catalog, chip lọc Loại / Chạy / Nguồn ngay dưới omnibar. Ô trống thì hiện "Mới cập nhật".
 /// Danh mục trống thì đồng bộ registry ở nền (R-01) và hiện trạng thái trống có nút.
@@ -37,6 +44,100 @@ public sealed partial class DiscoverViewModel : ObservableObject
     public ObservableCollection<FilterChip> Kinds { get; } = [];
     public ObservableCollection<FilterChip> Runs { get; } = [];
     public ObservableCollection<FilterChip> Sources { get; } = [];
+
+    /// <summary>Các nguồn đang tìm trong, cho câu hỏi "tìm dựa trên cái gì" (bảng tóm tắt).</summary>
+    public ObservableCollection<SourceInfo> SourceInfos { get; } = [];
+    private Dictionary<string, string> _sourceLabels = new(StringComparer.Ordinal);
+
+    /// <summary>Tên dễ đọc của nguồn (id là băm của link): <c>owner/repo</c> với GitHub, tên file với đường dẫn, máy chủ với link khác.</summary>
+    public string SourceLabel(string id) => _sourceLabels.GetValueOrDefault(id) ?? (id == RegistrySync.OfficialSourceId ? "Registry MCP chính thức" : id);
+
+    internal static string LabelFor(CatalogSource s)
+    {
+        if (s.Id == RegistrySync.OfficialSourceId) return "Registry MCP chính thức";
+        if (Uri.TryCreate(s.Url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp))
+        {
+            var parts = u.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (u.Host is "github.com" or "www.github.com" or "raw.githubusercontent.com" && parts.Length >= 2)
+                return $"{parts[0]}/{(parts[1].EndsWith(".git", StringComparison.OrdinalIgnoreCase) ? parts[1][..^4] : parts[1])}";
+            return parts.Length > 0 ? $"{u.Host}/{parts[^1]}" : u.Host;
+        }
+        var name = Path.GetFileName(s.Url.TrimEnd('/', '\\'));
+        return name.Length > 0 ? name : s.Url;
+    }
+
+    internal static string WhatFor(SourceKind k) => k switch
+    {
+        SourceKind.Registry => "MCP server · server.json trên registry",
+        SourceKind.Custom => "MCP server · server.json",
+        SourceKind.GitSkill => "Skill · thư mục có SKILL.md",
+        _ => "Plugin · .claude-plugin/marketplace.json",
+    };
+
+    // ---------------- thêm từ link (§11, 2026-12-18 lần 4) ----------------
+
+    /// <summary>Link GitHub (hoặc link/đường dẫn file) người dùng dán để thêm nguồn; Toolbox xem repo có file mô tả cách cài nào.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanAddLink))]
+    private string _linkText = "";
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanAddLink))]
+    private bool _addingLink;
+
+    [ObservableProperty]
+    private string? _linkResult;
+
+    [ObservableProperty]
+    private bool _linkFailed;
+
+    public bool CanAddLink => !AddingLink && LinkText.Trim().Length > 0;
+
+    [RelayCommand]
+    public async Task AddLinkAsync()
+    {
+        var location = LinkText.Trim();
+        if (location.Length == 0 || AddingLink) return;
+        AddingLink = true;
+        LinkResult = null;
+        LinkFailed = false;
+        var cache = _main.Services.Paths.Cache;
+        var http = _main.Services.Http;
+        IReadOnlyList<AddedSource>? added = null;
+        string? error = null;
+        var job = _main.Activity.Run($"Thêm nguồn {location}", async (job, ct) =>
+        {
+            try { added = await _main.Services.DbAsync(conn => SourceAdder.AddAsync(new CatalogStore(conn), location, cache, http, ct)); }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException or HttpRequestException or InvalidDataException
+                                          or System.Text.Json.JsonException or IOException)
+            {
+                error = e.Message;
+                job.Write(e.Message);
+                job.Fail($"Không thêm được {location}");
+                return;
+            }
+            foreach (var a in added) job.Write($"{WhatFor(a.Kind)}: {a.Count} mục từ {a.Location}");
+            job.Summary = $"Đã thêm {added.Sum(a => a.Count)} mục từ {location}";
+        });
+        await job.Completion;
+        AddingLink = false;
+        if (job.State == JobState.Done && added is not null)
+        {
+            LinkResult = "Đã thêm " + string.Join(", ", added.Select(a => $"{a.Count} {KindWord(a.Kind)}")) + ". Gõ tên vào ô tìm để thấy.";
+            LinkText = "";
+        }
+        else
+        {
+            LinkFailed = true;
+            LinkResult = error ?? "Không thêm được: xem dải hoạt động.";
+        }
+        await RefreshAsync();
+    }
+
+    private static string KindWord(SourceKind k) => k switch
+    {
+        SourceKind.GitSkill => "skill",
+        SourceKind.Marketplace => "plugin",
+        _ => "MCP server",
+    };
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEmptyCatalog), nameof(HasResults), nameof(NoMatch), nameof(CatalogCountText), nameof(SearchPlaceholder))]
     private long _catalogCount = -1;
@@ -168,6 +269,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
     public bool HasOpenCard => OpenCard is not null;
     public int ShownCount => Cards.Count;
     public int InstalledShown => Cards.Count(c => c.IsInstalled);
+    public string CatalogSub => $"mục · đang hiện {ShownCount} · đã cài {InstalledShown} · tìm được cả khi không có mạng";
     public string CatalogCountText => CatalogCount < 0 ? "…" : CatalogCount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
 
     internal void NotifyOpen()
@@ -193,21 +295,28 @@ public sealed partial class DiscoverViewModel : ObservableObject
         CatalogKind? kind = kindKey == "" ? null : CatalogStore.ParseKind(kindKey);
         var run = Runs.First(c => c.IsChecked).Key;
         var source = Sources.FirstOrDefault(c => c.IsChecked)?.Key ?? "";
-        var (count, sources, rows) = await _main.Services.Db(conn =>
+        var (count, infos, rows) = await _main.Services.Db(conn =>
         {
             var store = new CatalogStore(conn);
             var hits = store.Search(query, kind, 60).Where(h => source == "" || h.SourceId == source).ToList();
             var payloads = hits.Select(h => (h, store.GetPayload(h.SourceId, h.Kind, h.Name))).ToList();
-            return (store.Count(), store.Sources().Select(s => s.Id).ToList(), payloads);
+            var infos = store.Sources().Select(s => new SourceInfo(s.Id, LabelFor(s), WhatFor(s.Kind), store.Count(s.Id), s.Url)).ToList();
+            return (store.Count(), infos, payloads);
         });
         if (gen != _generation) return;
 
+        _sourceLabels = infos.ToDictionary(i => i.Id, i => i.Title, StringComparer.Ordinal);
+        if (!SourceInfos.SequenceEqual(infos))
+        {
+            SourceInfos.Clear();
+            foreach (var i in infos) SourceInfos.Add(i);
+        }
+        var sources = infos.Select(i => i.Id).ToList();
         if (Sources.Count != sources.Count + 1 || !Sources.Skip(1).Select(s => s.Key).SequenceEqual(sources))
         {
             Sources.Clear();
             Sources.Add(new FilterChip("", "Mọi nguồn") { IsChecked = source == "" });
-            foreach (var s in sources)
-                Sources.Add(new FilterChip(s, s == RegistrySync.OfficialSourceId ? "Registry chính thức" : s) { IsChecked = s == source });
+            foreach (var i in infos) Sources.Add(new FilterChip(i.Id, i.Title) { IsChecked = i.Id == source });
         }
 
         // Giữ nguyên thẻ cũ cùng tên (giữ chữ đang nhập, thẻ đang mở, chế độ nhập lại) khi kết quả làm mới.
@@ -232,6 +341,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
         OnPropertyChanged(nameof(NoMatchText));
         OnPropertyChanged(nameof(ShownCount));
         OnPropertyChanged(nameof(InstalledShown));
+        OnPropertyChanged(nameof(CatalogSub));
         NotifyOpen();
     }
 

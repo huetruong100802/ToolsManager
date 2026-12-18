@@ -1,8 +1,11 @@
 # ADR-016: Phiên bản công cụ theo nơi dùng (máy này, từng dự án), học cách của pnpm
 
 - Trạng thái: **Proposed** (2026-12-18). Bản nháp do agent soạn theo câu hỏi của người dùng: "có bản cập nhật thì sao, muốn đổi version thì sao,
-  hai dự án dùng chung nhưng khác version, chung version, máy này; nên tham khảo kiểu pnpm". **Người dùng quyết định**; chưa được chấp nhận,
-  chưa có dòng mã nào theo ADR này.
+  hai dự án dùng chung nhưng khác version, chung version, máy này; nên tham khảo kiểu pnpm". **Người dùng quyết định**; chưa được chấp nhận.
+  Cập nhật 2026-12-18 (plan §11 "lần 4"): người dùng giao giải quyết "có phiên bản mới", nên **bước 1 và 2** của "Thứ tự làm" đã làm trong
+  giới hạn một bản mỗi máy (D2 chưa làm): kiểm/hiện/áp cập nhật ở Khám phá và Của tôi; "Cài đủ" lấy đúng bản lock qua `/versions/{version}`
+  (không đệm vào catalog); trạng thái "Khác bản" với nút "Đổi bản" khi bản đang cài còn dùng chung. D1, D2, D3 (khoảng), D5 CLI, D6 phạm vi,
+  D7–D9 chưa làm.
 - Liên quan: ADR-014 (Toolbox v2), `docs/plan-v2.md` R-16, R-17, R-21, R-30, R-32, §4.2, §4.4, §11 P4 (mục "Phiên bản"),
   `docs/research-v2-prior-art.md` §1 (API registry), §9 (pnpm).
 

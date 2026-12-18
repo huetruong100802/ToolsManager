@@ -29,6 +29,8 @@
                          Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
                          Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
               <Button Classes="accent" Content="{Binding FixText}" Command="{Binding FixCommand}" IsVisible="{Binding HasError}" IsEnabled="{Binding !Busy}" />
+              <Button Classes="icon install" ToolTip.Tip="{Binding UpdateTip}" AutomationProperties.Name="{Binding UpdateText}" Command="{Binding UpdateCommand}"
+                      IsVisible="{Binding HasUpdate}" IsEnabled="{Binding !Busy}"><c:Icon Data="{StaticResource IcUpgrade}" /></Button>
               <Button Classes="icon" ToolTip.Tip="Kiểm server" AutomationProperties.Name="Kiểm" Command="{Binding CheckCommand}" IsVisible="{Binding !HasError}" IsEnabled="{Binding !Busy}"><c:Icon Data="{StaticResource IcPulse}" /></Button>
             </StackPanel>
           </Grid>

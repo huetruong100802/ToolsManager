@@ -38,4 +38,18 @@ public sealed class RegistryClient(HttpClient http)
         var page = await http.GetFromJsonAsync("v0.1/servers?" + string.Join('&', q), CatalogJson.Default.ServerList, ct);
         return page ?? throw new InvalidDataException("Registry trả về rỗng.");
     }
+
+    /// <summary>
+    /// <c>server.json</c> của đúng một bản: <c>GET /v0.1/servers/{name}/versions/{version}</c> (openapi.yaml; gọi thật 2026-12-18, research §9).
+    /// Dùng khi lock dự án ghim bản khác bản mới nhất trong catalog. Trả <c>null</c> khi registry không có bản đó (404).
+    /// </summary>
+    public async Task<System.Text.Json.JsonElement?> GetVersionAsync(string name, string version, CancellationToken ct = default)
+    {
+        using var resp = await http.GetAsync($"v0.1/servers/{Uri.EscapeDataString(name)}/versions/{Uri.EscapeDataString(version)}", ct);
+        if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        resp.EnsureSuccessStatusCode();
+        var r = await resp.Content.ReadFromJsonAsync(CatalogJson.Default.ServerResponse, ct)
+            ?? throw new InvalidDataException("Registry trả về rỗng.");
+        return r.Server.Clone();
+    }
 }

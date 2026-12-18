@@ -68,6 +68,22 @@ public sealed class AppServices(ToolboxPaths paths, IReadOnlyDictionary<string, 
 
     public McpSetup Setup(SqliteConnection conn) => new(conn, Adapters);
 
+    /// <summary>
+    /// Lấy <c>server.json</c> của đúng một bản từ registry (<c>/v0.1/servers/{name}/versions/{v}</c>, research §9): "Cài đủ" cài đúng bản lock
+    /// của repo. Null: gọi registry thật qua <see cref="Http"/>. Test thay bằng hàm giả.
+    /// </summary>
+    public Func<string, string, CancellationToken, Task<System.Text.Json.JsonElement?>>? FetchVersion { get; set; }
+
+    private async Task<System.Text.Json.JsonElement?> FetchFromRegistryAsync(string name, string version, CancellationToken ct)
+    {
+        using var own = Http is null ? Toolbox.Core.Catalog.RegistryClient.CreateHttpClient() : null;
+        return await new Toolbox.Core.Catalog.RegistryClient(Http ?? own!).GetVersionAsync(name, version, ct);
+    }
+
+    /// <summary>Bộ đồng bộ dự án (R-32) có tải đúng bản lock.</summary>
+    public Toolbox.Core.Projects.ProjectSync ProjectSync(SqliteConnection conn) =>
+        new(conn, Adapters, Env, FetchVersion ?? FetchFromRegistryAsync, Paths);
+
     public Lifecycle Lifecycle(SqliteConnection conn) =>
         new(new InstalledStore(conn), new Connections(conn), SecretStore.IsSupported ? new SecretStore(conn) : null, Adapters, Paths, new ClaudePluginClient());
 

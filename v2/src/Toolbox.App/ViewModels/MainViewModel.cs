@@ -84,7 +84,45 @@ public sealed partial class MainViewModel : ObservableObject
         _proposalTimer.Start();
         await RefreshInstalledAsync();
         await Discover.RefreshAsync();
-        if (Discover.IsEmptyCatalog) _ = Discover.SyncAsync();
+        if (Discover.IsEmptyCatalog || AutoSync && await RegistryIsStaleAsync()) _ = Discover.SyncAsync();
+    }
+
+    /// <summary>Đồng bộ registry ở nền khi lần trước đã quá một ngày, để biết bản mới (R-17). Test tắt.</summary>
+    public bool AutoSync { get; set; } = true;
+
+    private Task<bool> RegistryIsStaleAsync() => Services.Db(conn =>
+        new Toolbox.Core.Catalog.CatalogStore(conn).GetSource(Toolbox.Core.Catalog.RegistrySync.OfficialSourceId) is { LastSync: { } t }
+        && DateTimeOffset.UtcNow - t > TimeSpan.FromHours(24));
+
+    /// <summary>
+    /// Cập nhật một MCP server lên bản trong catalog (R-17, ADR-016 bước 1), dùng chung cho Khám phá và Của tôi. Máy giữ một bản mỗi tên,
+    /// nên mọi client đã nối (máy này và các dự án) được ghi lại; dự án có <c>.toolbox/lock.json</c> được ghi bản mới để commit.
+    /// Biến mới bắt buộc chưa có giá trị thì dừng và nói mở thẻ để nhập.
+    /// </summary>
+    public async Task<bool> UpdateAsync(InstalledItem item, string title)
+    {
+        var env = Services.Env;
+        var job = Activity.Run($"Cập nhật {title}", async (job, ct) =>
+        {
+            var (u, applied) = await Services.DbAsync(async conn =>
+            {
+                var u = Updates.Plan(conn, item, null, env);
+                if (u.Error is not null || u.MissingValues.Count > 0) return (u, (UpdateApplied?)null);
+                var values = u.Plan!.Plan.Inputs.Where(i => env(i.Id) is { Length: > 0 })
+                    .ToDictionary(i => i.Id, i => env(i.Id)!, StringComparer.Ordinal);
+                return (u, await Updates.ApplyAsync(conn, Services.Lifecycle(conn), u, values, ct));
+            });
+            if (u.Error is not null) { job.Fail($"{title}: {u.Error}"); return; }
+            if (u.MissingValues.Count > 0) { job.Fail($"{title} {u.To} cần nhập {string.Join(", ", u.MissingValues)}: mở thẻ, bấm Nhập lại giá trị."); return; }
+            foreach (var c in u.Changes) job.Write(c);
+            if (applied!.Missing.Count > 0) { job.Fail($"{title}: thiếu giá trị {string.Join(", ", applied.Missing)}."); return; }
+            foreach (var p in applied.ProjectsTouched)
+                job.Write($"Ghi bản {u.To} vào .toolbox/lock.json của {p}: commit để máy khác Cài đủ đúng bản này.");
+            job.Summary = $"{title}: {u.From} → {u.To}" + (applied.ProjectsTouched.Count > 0 ? $" · ghi lock {applied.ProjectsTouched.Count} dự án" : "");
+        });
+        await job.Completion;
+        await RefreshInstalledAsync();
+        return job.State == JobState.Done;
     }
 
     private long _lastProposal;

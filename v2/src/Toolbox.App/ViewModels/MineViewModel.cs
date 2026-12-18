@@ -34,8 +34,14 @@ public sealed partial class ConnectionLineViewModel(MineViewModel mine, Installe
 }
 
 /// <summary>Thẻ một mục đã cài trong "Của tôi".</summary>
-public sealed partial class InstalledCardViewModel(MineViewModel mine, InstalledItem item, string? catalogTitle = null) : ObservableObject
+public sealed partial class InstalledCardViewModel(MineViewModel mine, InstalledItem item, string? catalogTitle = null, string? latest = null) : ObservableObject
 {
+    /// <summary>Bản mới hơn trong catalog (R-17), null nếu đang là bản mới nhất.</summary>
+    public string? Latest => latest;
+    public bool HasUpdate => latest is not null;
+    public string UpdateText => latest is null ? "" : $"Cập nhật lên {latest}";
+    public string UpdateTip => latest is null ? "" :
+        $"Đang dùng {item.Version}. Cập nhật ghi lại mọi client đã nối và .toolbox/lock.json của các dự án đang dùng (máy giữ một bản mỗi tên).";
     public InstalledItem Item => item;
     public string Name => item.Name;
     public string Title => catalogTitle is { Length: > 0 } t ? t : CardViewModel.ShortName(item.Name);
@@ -58,11 +64,11 @@ public sealed partial class InstalledCardViewModel(MineViewModel mine, Installed
     [ObservableProperty]
     private bool _busy;
 
-    public bool NeedsAttention => Health is { Ok: false } || Connections.Any(c => c.NeedsChoice);
+    public bool NeedsAttention => Health is { Ok: false } || Connections.Any(c => c.NeedsChoice) || HasUpdate;
     public bool HasError => Health is { Ok: false };
-    public string StatusKind => Health is { Ok: false } ? "bad" : Connections.Any(c => c.NeedsChoice) ? "warn" : Health is { Ok: true } ? "ok" : "none";
+    public string StatusKind => Health is { Ok: false } ? "bad" : Connections.Any(c => c.NeedsChoice) || HasUpdate ? "warn" : Health is { Ok: true } ? "ok" : "none";
     public string StatusText => Health is { Ok: false } ? "Lỗi" : Connections.Any(c => c.IsDrifted) ? "Lệch" : Connections.Any(c => c.IsMissing) ? "Mất"
-        : Health is { Ok: true } ? "Chạy được" : "Chưa kiểm";
+        : HasUpdate ? $"Có bản {latest}" : Health is { Ok: true } ? "Chạy được" : "Chưa kiểm";
     public string HealthText => Health is null ? "Chưa kiểm lần nào." : Health.Ok
         ? $"Chạy được · {Health.ToolCount} tool · khởi động {Health.StartupMs} ms"
         : $"{CardViewModel.HealthCodeText(Health.Code)}: {Health.Error}";
@@ -87,6 +93,15 @@ public sealed partial class InstalledCardViewModel(MineViewModel mine, Installed
 
     [RelayCommand]
     private Task CheckAsync() => mine.CheckAsync(this);
+
+    [RelayCommand]
+    private async Task UpdateAsync()
+    {
+        if (!HasUpdate) return;
+        Busy = true;
+        try { await mine.Main.UpdateAsync(item, Title); }
+        finally { Busy = false; }
+    }
 
     [RelayCommand]
     private async Task FixAsync()
@@ -274,9 +289,10 @@ public sealed partial class MineViewModel : ObservableObject
             var bundles = new BundleStore(conn).List();
             var unmanaged = Discovery.FindUnmanaged(services.Adapters, rows, projectDir);
             var titles = items.ToDictionary(i => i.Id, i => CatalogTitle(conn, i.Name));
+            var latest = items.ToDictionary(i => i.Id, i => Updates.LatestFor(conn, i));
             var clients = services.Adapters.Values.Where(a => a.Detect().Installed).Select(a => (a.Id, a.DisplayName)).ToList();
             var proposals = new Toolbox.Core.Agents.ProposalStore(conn).Pending();
-            return (items, drift, health, bundles, unmanaged, clients, titles, proposals);
+            return (items, drift, health, bundles, unmanaged, clients, titles, proposals, latest);
         });
 
         Proposals.Clear();
@@ -290,7 +306,7 @@ public sealed partial class MineViewModel : ObservableObject
         var names = services.Adapters.ToDictionary(a => a.Key, a => a.Value.DisplayName);
         _all = data.items.Select(i =>
         {
-            var card = new InstalledCardViewModel(this, i, data.titles.GetValueOrDefault(i.Id)) { Health = data.health.GetValueOrDefault(i.Id) };
+            var card = new InstalledCardViewModel(this, i, data.titles.GetValueOrDefault(i.Id), data.latest.GetValueOrDefault(i.Id)) { Health = data.health.GetValueOrDefault(i.Id) };
             foreach (var d in data.drift.Where(d => d.Connection.InstalledId == i.Id))
                 card.Connections.Add(new ConnectionLineViewModel(this, card, d, names.GetValueOrDefault(d.Connection.Client, d.Connection.Client)));
             card.Refresh();
@@ -342,8 +358,12 @@ public sealed partial class MineViewModel : ObservableObject
         await RefreshAsync();
         if (approve && !item.IsRun)
         {
-            Main.Lens = Lens.Discover;
-            Main.Query = item.Proposal.Target;
+            // Agent đề xuất cho một dự án (vd. sau khi clone): mở đúng dự án đó và chọn sẵn "Cài cho dự án", để cài xong
+            // .toolbox/project.toml + lock của repo có mục này (commit lên, máy khác "Cài đủ").
+            if (item.Proposal.ProjectPath is { } dir && Directory.Exists(dir) && !string.Equals(Main.Project.Path, Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase))
+                await Main.Project.OpenAsync(dir);
+            await Main.OpenCardAsync(item.Proposal.Target, reenter: false, projectScope: item.Proposal.ProjectPath is not null);
+            if (Main.Discover.OpenCard is null) { Main.Lens = Lens.Discover; Main.Query = item.Proposal.Target; }
         }
     }
 

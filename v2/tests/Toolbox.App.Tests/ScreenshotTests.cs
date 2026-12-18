@@ -238,4 +238,56 @@ public sealed class ScreenshotTests
         }
         finally { Theme("default"); }
     }
+    /// <summary>§11, 2026-12-18 lần 4: bản mới ở Khám phá, nguồn "Tìm trong" + dán link, dự án khác bản sau git pull.</summary>
+    [AvaloniaTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void Chup_ban_moi_nguon_va_repo_doi(string theme)
+    {
+        Theme(theme);
+        try
+        {
+            using var h = new Harness();
+            h.Init();
+            var card = h.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp");
+            card.IsExpanded = true;
+            card.Inputs.Single().Value = "api.autorfp.ai";
+            Harness.Wait(card.PrimaryAsync());
+            Harness.Until(() => card.IsInstalled && !card.Busy);
+            card.IsExpanded = false;
+            UpdateSourceTests.Publish(h, UpdateSourceTests.Autorfp110);
+            Harness.Wait(h.Vm.Discover.RefreshAsync());
+            card = h.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp");
+            card.IsExpanded = true;
+            Harness.Until(() => card.UpdateChanges.Count > 0);
+            Shot(h, $"kham-pha-ban-moi-{theme}");
+
+            h.Vm.Lens = Lens.Mine;
+            Harness.Wait(h.Vm.Mine.RefreshAsync());
+            Shot(h, $"cua-toi-ban-moi-{theme}");
+
+            h.Vm.Lens = Lens.Discover;
+            h.Vm.Escape();
+            var skills = UpdateSourceTests.GitRepo(Path.Combine(h.Dir, "team-skills"),
+                ("skills/release-notes/SKILL.md", "---\nname: release-notes\ndescription: Viết ghi chú phát hành từ commit.\n---\n# r\n"));
+            h.Vm.Discover.LinkText = "file://" + skills;
+            Harness.Wait(h.Vm.Discover.AddLinkCommand.ExecuteAsync(null), 30_000);
+            Shot(h, $"kham-pha-nguon-{theme}");
+
+            // Cập nhật lên 1.1.0 cho cả máy; rồi git pull đem về project.toml ghi 1.0.0: dòng "Khác bản", nút "Đổi bản", chip "Repo đổi".
+            card.IsExpanded = true;
+            Harness.Wait(card.UpdateCommand.ExecuteAsync(null));
+            Harness.Until(() => !card.HasUpdate && !card.Busy);
+            var project = Directory.CreateDirectory(Path.Combine(h.Dir, "shop-api")).FullName;
+            Harness.Wait(h.Vm.Project.OpenAsync(project));
+            h.Vm.Lens = Lens.Project;
+            Harness.Wait(h.Vm.Project.TrustCommand.ExecuteAsync(null));
+            var file = Toolbox.Core.Projects.ProjectFile.LoadOrNew(project);
+            file.PutMcp(new Toolbox.Core.Projects.ProjectMcp("ai.autorfp/mcp", "1.0.0", ["api_host"]));
+            file.Save(project);
+            Harness.Until(() => h.Vm.Project.Needs.Count == 1 && h.Vm.Activity.Jobs.Any(j => j.ChipText.StartsWith("Repo đổi", StringComparison.Ordinal)));
+            Shot(h, $"du-an-khac-ban-{theme}");
+        }
+        finally { Theme("default"); }
+    }
 }

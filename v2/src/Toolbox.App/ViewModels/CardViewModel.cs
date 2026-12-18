@@ -130,14 +130,23 @@ public sealed partial class CardViewModel : ObservableObject
     public string Description => Hit.Description ?? "";
     public string KindText => Hit.Kind switch { CatalogKind.Mcp => "MCP", CatalogKind.Skill => "Skill", CatalogKind.Plugin => "Plugin", _ => "Tool" };
     public string RunText => Hit.Kind != CatalogKind.Mcp ? "" : IsRemote ? "từ xa" : Options.FirstOrDefault(o => o.Option.Supported)?.Option.RegistryType ?? "cục bộ";
-    public string SourceText => Hit.SourceId == RegistrySync.OfficialSourceId ? "registry chính thức" : Hit.SourceId;
+    public string SourceText => _main.Discover.SourceLabel(Hit.SourceId);
+
+    /// <summary>Huy hiệu trên hàng: loại và cách chạy ("MCP · npm", "MCP · từ xa"), để biết trước nó tải từ đâu.</summary>
+    public string BadgeText => RunText.Length > 0 ? $"{KindText} · {RunText}" : KindText;
     public string Meta => string.Join(" · ", new[] { KindText, RunText, Hit.Version is { } v ? "v" + v : null, SourceText }.Where(x => !string.IsNullOrEmpty(x)));
     public bool IsMcp => Hit.Kind == CatalogKind.Mcp;
 
     // ---------------- trạng thái ----------------
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(RowStatus), nameof(PrimaryText), nameof(PrimaryIcon), nameof(CanInstall), nameof(ShowStatus), nameof(IsInstalled), nameof(HasHealthError), nameof(HealthText), nameof(StatusKind))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(RowStatus), nameof(PrimaryText), nameof(PrimaryIcon), nameof(CanInstall), nameof(ShowStatus), nameof(IsInstalled), nameof(HasHealthError), nameof(HealthText), nameof(StatusKind),
+        nameof(HasUpdate), nameof(UpdateTitle), nameof(UpdateSub))]
     private InstalledItem? _installed;
+
+    partial void OnInstalledChanged(InstalledItem? value)
+    {
+        if (IsExpanded && HasUpdate) _ = LoadUpdateAsync();
+    }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(RowStatus), nameof(HasHealthError), nameof(HealthText), nameof(FixText), nameof(StatusKind), nameof(ToolNames), nameof(HasTools))]
     private HealthResult? _health;
@@ -146,13 +155,52 @@ public sealed partial class CardViewModel : ObservableObject
     public bool HasHealthError => Health is { Ok: false };
 
     /// <summary>ok / warn / bad / none: chọn màu trạng thái (§5.7a: màu trạng thái chỉ khi mang nghĩa).</summary>
-    public string StatusKind => Installed is null ? "none" : Health is null ? "none" : Health.Ok ? (Health.Code == HealthCode.Ok ? "ok" : "warn") : "bad";
+    public string StatusKind => Installed is null ? "none" : Health is { Ok: false } ? "bad" : HasUpdate ? "warn"
+        : Health is null ? "none" : Health.Code == HealthCode.Ok ? "ok" : "warn";
 
     public string StatusText => Installed is null ? (Hit.Deprecated ? "Ngừng phát triển" : "Chưa cài")
-        : Health is null ? "Đã cài" : Health.Ok ? "Chạy được" : "Lỗi";
+        : Health is { Ok: false } ? "Lỗi" : HasUpdate ? $"Có bản {Hit.Version}" : Health is null ? "Đã cài" : "Chạy được";
+
+    // ---------------- bản mới (R-17, ADR-016 bước 1) ----------------
+
+    /// <summary>Catalog (registry đồng bộ giữ bản <c>isLatest</c>) có bản mới hơn bản đang cài.</summary>
+    public bool HasUpdate => Installed is { Version: { } cur } && VersionOrder.IsNewer(Hit.Version, cur);
+    public string UpdateTitle => HasUpdate ? $"Có bản {Hit.Version}" : "";
+    public string UpdateSub => Installed is not { } i ? "" : $"Đang dùng {i.Version}" + (InstalledWhere is { } w ? $" ở {w}" : "") +
+        ". Cập nhật đổi mọi nơi đang nối (máy giữ một bản mỗi công cụ) và ghi bản mới vào lock của dự án để commit.";
+
+    /// <summary>Khác biệt giữa bản đang dùng và bản mới (lệnh, tham số, biến mới), đọc khi mở thẻ.</summary>
+    public ObservableCollection<string> UpdateChanges { get; } = [];
+
+    [ObservableProperty]
+    private string? _updateProblem;
+
+    private async Task LoadUpdateAsync()
+    {
+        if (Installed is not { } item) return;
+        var env = _main.Services.Env;
+        var u = await _main.Services.Db(conn => Updates.Plan(conn, item, Server, env));
+        UpdateChanges.Clear();
+        foreach (var c in u.Changes.Where(c => !c.StartsWith("Phiên bản:", StringComparison.Ordinal))) UpdateChanges.Add(c);
+        UpdateProblem = u.Error ?? (u.MissingValues.Count > 0 ? $"Bản mới cần {string.Join(", ", u.MissingValues)}: đặt biến môi trường cùng tên hoặc nhập lại giá trị sau khi cập nhật." : null);
+    }
+
+    /// <summary>Nút cập nhật (hàng và bảng chi tiết): lần đầu mở thẻ để xem khác biệt, lần sau áp.</summary>
+    [RelayCommand]
+    private async Task UpdateAsync()
+    {
+        if (Installed is not { } item || !HasUpdate) return;
+        if (!IsExpanded) { IsExpanded = true; return; }
+        Busy = true;
+        try
+        {
+            if (await _main.UpdateAsync(item, Title) && _main.Services.CheckAfterInstall) await CheckAsync();
+        }
+        finally { Busy = false; }
+    }
 
     /// <summary>Đã nối ở đâu ("máy này", "dự án này"…), do <see cref="MainViewModel.ApplyInstalled"/> đặt theo bảng kết nối.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(RowStatus))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RowStatus), nameof(UpdateSub))]
     private string? _installedWhere;
 
     /// <summary>Trạng thái trên hàng: kèm nơi đã nối, để phân biệt cài cho máy hay cho dự án.</summary>
@@ -211,8 +259,41 @@ public sealed partial class CardViewModel : ObservableObject
     [ObservableProperty]
     private bool _isSelected;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CommandText))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CommandText), nameof(InstallHow))]
     private OptionChoice? _option;
+
+    /// <summary>
+    /// Tải từ đâu, theo cách chạy đang chọn (máy chủ lấy từ <c>registryBaseUrl</c> của <c>server.json</c>; không ghi thì nói "mặc định của" công cụ) (câu hỏi "tải thế nào"): Toolbox không tải mã của server, client tải gói khi bật server bằng
+    /// trình quản lý gói của <c>registryType</c> (npx/uvx/dnx/docker, giữ trong cache của chúng); chỉ <c>.mcpb</c> do Toolbox tải và kiểm SHA-256.
+    /// </summary>
+    public string InstallHow => Server is { } srv && Option is { } o ? InstallHowFor(srv, o.Option) : "";
+
+    internal static string InstallHowFor(JsonElement server, InstallOption o)
+    {
+        static string? Str(JsonElement e, string p) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(p, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        static string Host(string? url, string fallback) => url is not null && Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : fallback;
+        if (o.IsRemote)
+        {
+            var url = server.TryGetProperty("remotes", out var r) && r.GetArrayLength() > o.Index ? Str(r[o.Index], "url") : null;
+            return $"Không tải gì về máy: client gọi thẳng {Host(url, "máy chủ của server")} qua mạng.";
+        }
+        if (!server.TryGetProperty("packages", out var ps) || ps.GetArrayLength() <= o.Index) return "";
+        var pkg = ps[o.Index];
+        var id = Str(pkg, "identifier") ?? "?";
+        var ver = Str(pkg, "version");
+        var at = ver is null ? id : $"{id}@{ver}";
+        var baseUrl = Str(pkg, "registryBaseUrl");
+        const string Later = " khi client bật server; giữ trong cache, bản đã ghim nên không tự lên bản.";
+        return o.RegistryType switch
+        {
+            "npm" => $"npx tải gói npm {at} từ {Host(baseUrl, "registry mặc định của npm")}{Later}",
+            "pypi" => $"uvx tải gói PyPI {at} từ {Host(baseUrl, "chỉ mục mặc định của uv")}{Later}",
+            "nuget" => $"dnx tải gói NuGet {at} từ {Host(baseUrl, "nguồn mặc định của dotnet")}{Later}",
+            "oci" => $"docker kéo image {(ver is null ? id : $"{id}:{ver}")} từ {(baseUrl is not null ? Host(baseUrl, baseUrl) : id.Split('/')[0].Contains('.') ? id.Split('/')[0] : "registry mặc định của docker")}{Later}",
+            "mcpb" => $"Toolbox tải file .mcpb từ {Host(id, "nguồn của gói")}, so SHA-256 với server.json rồi giải nén.",
+            _ => "",
+        };
+    }
 
     public ObservableCollection<ClientChoice> Clients { get; } = [];
     public ObservableCollection<InputFieldViewModel> Inputs { get; } = [];
@@ -302,6 +383,7 @@ public sealed partial class CardViewModel : ObservableObject
         if (!value) { ConfirmRemove = false; return; }
         _main.Discover.CollapseOthers(this);
         ProjectScope = _main.Discover.ForProject && CanUseProject;
+        if (HasUpdate) _ = LoadUpdateAsync();
         ProjectTextsChanged();
         if (IsMcp && Option is null) Option = Options.FirstOrDefault(o => o.Option.Supported && o.Option.RegistryType != "mcpb") ?? Options.FirstOrDefault();
     }
