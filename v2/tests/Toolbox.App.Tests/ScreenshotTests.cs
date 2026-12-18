@@ -156,7 +156,7 @@ public sealed class ScreenshotTests
             Shot(h, $"cua-toi-de-xuat-{theme}");
 
             h.Vm.Lens = Lens.Settings;
-            Harness.Wait(h.Vm.Settings.RefreshAsync());
+            Harness.Wait(h.Vm.Settings.RefreshAsync(), 60_000); // dò runtime có khi chậm trên máy CI lạnh
             Shot(h, $"cai-dat-{theme}");
 
             // T-503: đã cài lệnh toolbox (thư mục tạm của test, chưa có trong PATH nên có dòng nhắc).
@@ -175,7 +175,7 @@ public sealed class ScreenshotTests
                 ",\"bindings\":[],\"customs\":[{\"id\":\"c1\",\"label\":\"Build\",\"commandLine\":\"npm run build\"}]," +
                 "\"stacks\":[{\"id\":\"s1\",\"label\":\"Dev\",\"steps\":[{\"kind\":\"custom\",\"action\":\"c1\",\"wait\":\"exit\"}]}]}]}");
             h.Vm.Settings.V1Dir = v1;
-            Harness.Wait(h.Vm.Settings.ImportV1Async());
+            Harness.Wait(h.Vm.Settings.ImportV1Async(), 60_000);
             var imported = FlowTests.Named<Avalonia.Controls.TextBlock>(h, "ImportV1Status");
             Harness.Until(() => imported.IsEffectivelyVisible);
             at = imported.TranslatePoint(new Avalonia.Point(0, 0), (Avalonia.Visual)scroll.Content!)!.Value;

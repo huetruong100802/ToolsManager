@@ -297,7 +297,7 @@ public sealed class FlowTests
         var repo = Directory.CreateDirectory(Path.Combine(h.Dir, "repo")).FullName;
         Harness.Wait(h.Vm.Services.Db(conn => new Toolbox.Core.Agents.AgentStore(conn).Add("claude-code", repo, Toolbox.Core.Agents.AgentMode.Ask)));
         h.Vm.Lens = Lens.Settings;
-        Harness.Wait(h.Vm.Settings.RefreshAsync());
+        Harness.Wait(h.Vm.Settings.RefreshAsync(), 60_000); // dò runtime có khi chậm trên máy CI lạnh
         var row = Assert.Single(h.Vm.Settings.Agents);
         Assert.Equal("Claude Code", Named<ComboBox>(h, "SkillClientBox").SelectedItem);
         Assert.StartsWith("Chưa cài skill toolbox cho Claude Code", Named<TextBlock>(h, "SkillStatus").Text);
@@ -327,7 +327,7 @@ public sealed class FlowTests
         var repo = Directory.CreateDirectory(Path.Combine(h.Dir, "repo")).FullName;
         var v1 = Directory.CreateDirectory(Path.Combine(h.Dir, "v1")).FullName;
         h.Vm.Lens = Lens.Settings;
-        Harness.Wait(h.Vm.Settings.RefreshAsync());
+        Harness.Wait(h.Vm.Settings.RefreshAsync(), 60_000); // dò runtime có khi chậm trên máy CI lạnh
         Named<TextBox>(h, "V1DirBox").Text = v1;
         Named<Button>(h, "ImportV1Button").Command!.Execute(null);
         Harness.Until(() => h.Vm.Settings.ImportV1Error is not null);
@@ -363,7 +363,7 @@ public sealed class FlowTests
         h.Init();
         var bin = Path.Combine(h.Dir, "bin");
         h.Vm.Lens = Lens.Settings;
-        Harness.Wait(h.Vm.Settings.RefreshAsync());
+        Harness.Wait(h.Vm.Settings.RefreshAsync(), 60_000); // dò runtime có khi chậm trên máy CI lạnh
         Assert.False(h.Vm.Settings.ShimInstalled);
         Assert.StartsWith("Chưa cài", Named<TextBlock>(h, "ShimStatus").Text);
         Assert.False(Named<Button>(h, "RemoveShimButton").IsVisible);
@@ -395,7 +395,7 @@ public sealed class FlowTests
         Harness.Wait(h.Vm.Project.OpenAsync(repo));
 
         h.Vm.Lens = Lens.Settings;
-        Harness.Wait(h.Vm.Settings.RefreshAsync());
+        Harness.Wait(h.Vm.Settings.RefreshAsync(), 60_000); // dò runtime có khi chậm trên máy CI lạnh
         Assert.True(h.Vm.Settings.NewAgentProjectScope);
         h.Vm.Settings.NewAgentName = "claude-code";
         Harness.Wait(h.Vm.Settings.AddAgentAsync());
@@ -450,7 +450,7 @@ public sealed class FlowTests
 
         // Cài đặt: lệnh đã cho luôn, đổi chế độ sang cấm, quên, gỡ.
         h.Vm.Lens = Lens.Settings;
-        Harness.Wait(h.Vm.Settings.RefreshAsync());
+        Harness.Wait(h.Vm.Settings.RefreshAsync(), 60_000); // dò runtime có khi chậm trên máy CI lạnh
         row = h.Vm.Settings.Agents.Single();
         Assert.Equal(1, row.Allowed);
         row.Mode = h.Vm.Settings.AgentModes[(int)Toolbox.Core.Agents.AgentMode.Deny];
@@ -716,7 +716,9 @@ public sealed class FlowTests
         Assert.Contains("ready_log = \"Application started\"", flow);
         Assert.StartsWith("# phần chỉ Toolbox", flow);
 
-        // Lần chạy ghi vào cơ sở dữ liệu, hiện ở lăng kính Dự án; log có tên task.
+        // Lần chạy ghi vào cơ sở dữ liệu, hiện ở lăng kính Dự án; log có tên task. Trạng thái cuối được ghi ở nền sau khi
+        // sơ đồ báo xong, nên chờ việc ở dải hoạt động kết thúc rồi mới mở lăng kính Dự án.
+        Harness.Until(() => job.State != JobState.Running);
         h.Vm.Escape();
         h.Vm.Escape();
         Assert.False(h.Vm.Project.IsWorkflowOpen);

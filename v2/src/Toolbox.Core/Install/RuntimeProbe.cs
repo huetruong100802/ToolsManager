@@ -63,8 +63,9 @@ public static class RuntimeProbe
         return new RuntimeInfo(r, def.Command, path is not null, path, version, hint);
     }
 
+    /// <summary>Dò mọi runtime cùng lúc (mỗi lần dò chạy <c>--version</c>, có cái chậm vài giây khi máy lạnh), giữ thứ tự.</summary>
     public static IReadOnlyList<RuntimeInfo> ProbeAll(string? pathEnv = null, string? pathExt = null) =>
-        Enum.GetValues<Runtime>().Select(r => Probe(r, pathEnv, pathExt)).ToList();
+        Enum.GetValues<Runtime>().AsParallel().AsOrdered().Select(r => Probe(r, pathEnv, pathExt)).ToList();
 
     /// <summary>Tìm file chạy theo PATH như shell: trên Windows thử từng đuôi trong PATHEXT, nơi khác cần quyền chạy.</summary>
     public static string? FindExecutable(string name, string pathEnv, string? pathExt, bool isWindows)
