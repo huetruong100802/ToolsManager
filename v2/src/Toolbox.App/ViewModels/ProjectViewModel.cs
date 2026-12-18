@@ -176,7 +176,9 @@ public sealed partial class ProjectViewModel : ObservableObject
         });
         var scan = path is null ? null : await Task.Run(() => StackDetector.Detect(path));
         if (path != Path) return;
-        _lastMissing = status?.MissingCount ?? 0;
+        // Mốc "số mục thiếu" của watcher: làm mới chỉ được hạ (sau khi cài); tăng thì chỉ watcher ghi, kèm chip "Repo đổi". Nếu làm mới
+        // cũng nâng mốc thì khi nó đọc file mới trước watcher (máy chậm), watcher thấy không tăng và không báo.
+        _lastMissing = Math.Min(_lastMissing, status?.MissingCount ?? 0);
         Recent.Clear();
         foreach (var r in recent.Where(r => r != path)) Recent.Add(new RecentProject(this, r));
         Needs.Clear();
@@ -228,6 +230,7 @@ public sealed partial class ProjectViewModel : ObservableObject
         await Main.Services.Db(conn => new ProjectStore(conn).Touch(full));
         IsWorkflowOpen = false;
         Path = full;
+        _lastMissing = int.MaxValue; // lần làm mới đầu đặt mốc cho dự án vừa mở, không báo những gì đã thiếu sẵn
         Watch(full);
         Main.OnProjectChanged();
         await RefreshAsync();
@@ -280,7 +283,7 @@ public sealed partial class ProjectViewModel : ObservableObject
     private FileSystemWatcher? _rootWatcher;
     private FileSystemWatcher? _toolboxWatcher;
     private CancellationTokenSource? _watchDebounce;
-    private int _lastMissing;
+    private int _lastMissing = int.MaxValue;
 
     /// <summary>
     /// Theo dõi file khai công cụ của dự án đang mở (<c>.toolbox/project.toml</c>, <c>.toolbox/lock.json</c>, <c>skills-lock.json</c>): sau

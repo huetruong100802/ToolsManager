@@ -198,4 +198,26 @@ public sealed class UpdateSourceTests
         Harness.Until(() => h.Vm.Project.Needs.All(n => n.Need.State == NeedState.Ok));
         Assert.Equal("1.0.0", Harness.Wait(h.Vm.Services.Db(conn => new InstalledStore(conn).Find("mcp", Autorfp)!.Version)));
     }
+
+    /// <summary>
+    /// Lăng kính Dự án tự làm mới và đọc file mới trước khi watcher kịp báo (máy chậm, CI Windows): vẫn phải có chip "Repo đổi".
+    /// Trước đây lần làm mới đặt luôn mốc "số mục thiếu", watcher thấy không tăng nên im.
+    /// </summary>
+    [AvaloniaFact]
+    public void Lam_moi_doc_file_truoc_watcher_van_bao_repo_doi()
+    {
+        using var h = new Harness();
+        h.Init();
+        var project = Directory.CreateDirectory(Path.Combine(h.Dir, "shop-api")).FullName;
+        Harness.Wait(h.Vm.Project.OpenAsync(project));
+        h.Vm.Lens = Lens.Project;
+        Harness.Wait(h.Vm.Project.RefreshAsync());
+        var file = ProjectFile.LoadOrNew(project);
+        file.PutMcp(new ProjectMcp(Autorfp, "1.0.0", ["api_host"]));
+        file.Save(project);
+        Harness.Wait(h.Vm.Project.RefreshAsync()); // làm mới đọc file mới trước
+        Assert.Single(h.Vm.Project.Needs);
+        Harness.Wait(h.Vm.Project.OnRepoChangedAsync()); // rồi watcher mới báo
+        Assert.Contains(h.Vm.Activity.Jobs, j => j.ChipText == "Repo đổi · shop-api: 1 mục cần cài");
+    }
 }
