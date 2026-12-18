@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Toolbox.App.Services;
+using Toolbox.Core.Clients;
 using Toolbox.Core.Health;
 using Toolbox.Core.Install;
 
@@ -18,6 +19,7 @@ public sealed partial class MainViewModel : ObservableObject
     private CancellationTokenSource? _debounce;
     private Dictionary<string, InstalledItem> _installed = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<long, HealthResult> _health = new Dictionary<long, HealthResult>();
+    private Dictionary<long, IReadOnlyList<ClientScope>> _scopes = [];
 
     public MainViewModel() : this(AppServices.Default(), new NullUiHost()) { }
 
@@ -140,6 +142,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnQueryChanged(string value)
     {
+        Discover.QueryChanged();
         _ = Palette.UpdateAsync(value);
         if (value.Length > 0 && value[0] is '>' or '@' or '#') return;
         _debounce?.Cancel();
@@ -157,9 +160,10 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Đọc lại lock + lần kiểm gần nhất, áp vào thẻ Khám phá, làm mới Của tôi và Dự án.</summary>
     public async Task RefreshInstalledAsync()
     {
-        var (items, health) = await Services.Db(conn => (new InstalledStore(conn).List(), new HealthStore(conn).Latest()));
+        var (items, health, connections) = await Services.Db(conn => (new InstalledStore(conn).List(), new HealthStore(conn).Latest(), new Connections(conn).List()));
         _installed = items.Where(i => i.Kind == "mcp").GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         _health = health;
+        _scopes = connections.GroupBy(c => c.InstalledId).ToDictionary(g => g.Key, g => (IReadOnlyList<ClientScope>)g.Select(c => c.Scope).Distinct().ToList());
         ApplyInstalledToCards();
         if (Mine.Loaded || Lens == Lens.Mine) await Mine.RefreshAsync();
         if (Lens == Lens.Project) await Project.RefreshAsync();
@@ -199,11 +203,26 @@ public sealed partial class MainViewModel : ObservableObject
         var item = card.IsMcp ? _installed.GetValueOrDefault(card.Name) : null;
         card.Installed = item;
         card.Health = item is null ? null : _health.GetValueOrDefault(item.Id) ?? card.Health;
+        card.InstalledWhere = item is null ? null : WhereText(_scopes.GetValueOrDefault(item.Id) ?? [], Project.Path);
+    }
+
+    /// <summary>Đã nối ở đâu, theo dự án đang mở: "máy này", "dự án này", "dự án khác" (cho thấy rõ cài cho máy hay cho dự án).</summary>
+    internal static string? WhereText(IReadOnlyList<ClientScope> scopes, string? project)
+    {
+        var parts = new List<string>();
+        if (scopes.Any(s => s.Kind == ScopeKind.User)) parts.Add("máy này");
+        var projects = scopes.Where(s => s.Kind == ScopeKind.Project).ToList();
+        var here = project is not null && projects.Any(s => string.Equals(s.ProjectDir, Path.GetFullPath(project), StringComparison.OrdinalIgnoreCase));
+        if (here) parts.Add("dự án này");
+        if (projects.Count > (here ? 1 : 0)) parts.Add(here ? "dự án khác" : projects.Count == 1 ? "một dự án" : $"{projects.Count} dự án");
+        return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 
     internal void OnProjectChanged()
     {
+        ApplyInstalledToCards();
         OnPropertyChanged(nameof(ProjectButtonText));
+        Discover.ProjectChanged();
         if (Mine.Loaded) _ = Mine.RefreshAsync();
     }
 

@@ -8,13 +8,35 @@
   <!-- Lăng kính Khám phá (§5.2, §5.4; chỉnh 2026-12-18 theo §11): header, danh sách gọn bên trái, bảng chi tiết của mục đang mở bên phải.
        Chưa mở mục nào thì bảng phải là tóm tắt. Chỉ một mục mở một lúc (logic trong ViewModel giữ nguyên). -->
   <Grid RowDefinitions="Auto,*">
+    <!-- Header: "Cài cho" máy này hay dự án đang mở (§11, 2026-12-18 lần 3); dòng mô tả nói rõ Toolbox ghi vào đâu. -->
     <Grid Classes="header" ColumnDefinitions="*,Auto">
-      <StackPanel Spacing="4">
+      <StackPanel Spacing="4" Margin="0,0,16,0">
         <TextBlock Classes="screen" Text="Khám phá" />
-        <TextBlock Classes="sub" Text="Tìm, cài và nối công cụ cho agent." TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="ScopeHint" Classes="sub" Text="{Binding ScopeHint}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
       </StackPanel>
-      <Button Grid.Column="1" Classes="icon bordered" VerticalAlignment="Center" ToolTip.Tip="Đồng bộ registry" AutomationProperties.Name="Đồng bộ registry"
-              Command="{Binding SyncCommand}" IsEnabled="{Binding !Syncing}"><c:Icon Data="{StaticResource IcSync}" /></Button>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <TextBlock Classes="sub" Text="Cài cho" VerticalAlignment="Center" />
+        <Border Classes="segmented">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button x:Name="TargetMachine" Classes="seg" Classes.on="{Binding ForMachine}" Command="{Binding TargetMachineCommand}"
+                    ToolTip.Tip="Cài cho máy này: mọi dự án trên máy đều dùng được" AutomationProperties.Name="Cài cho máy này">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <c:Icon Data="{StaticResource IcLocal}" Width="16" Height="16" />
+                <TextBlock Text="Máy này" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="TargetProject" Classes="seg" Classes.on="{Binding ForProject}" Command="{Binding TargetProjectCommand}"
+                    ToolTip.Tip="{Binding ProjectTargetTip}" AutomationProperties.Name="Cài cho dự án">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <c:Icon Data="{StaticResource IcFolder}" Width="16" Height="16" />
+                <TextBlock Text="{Binding ProjectTargetText}" MaxWidth="160" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Border>
+        <Button Classes="icon bordered" VerticalAlignment="Center" ToolTip.Tip="Đồng bộ registry" AutomationProperties.Name="Đồng bộ registry"
+                Command="{Binding SyncCommand}" IsEnabled="{Binding !Syncing}"><c:Icon Data="{StaticResource IcSync}" /></Button>
+      </StackPanel>
     </Grid>
 
     <c:SplitPane Grid.Row="1" PaneWidth="380" IsPaneActive="{Binding HasOpenCard}">
@@ -22,6 +44,19 @@
       <Border Classes="surface" Padding="10">
         <DockPanel>
           <StackPanel DockPanel.Dock="Top" Spacing="10" Margin="6,4,6,8" IsVisible="{Binding !IsEmptyCatalog}">
+            <!-- Ô tìm của Khám phá: cùng chữ với ô tìm ở thanh trên (một trạng thái). -->
+            <TextBox x:Name="DiscoverSearch" Classes="search big" Text="{Binding SearchText}" PlaceholderText="{Binding SearchPlaceholder}"
+                     AutomationProperties.Name="Tìm công cụ">
+              <TextBox.InnerLeftContent>
+                <c:Icon Data="{StaticResource IcSearch}" Width="18" Height="18" Margin="12,0,0,0" Foreground="{DynamicResource TbText3}" />
+              </TextBox.InnerLeftContent>
+              <TextBox.InnerRightContent>
+                <Button Classes="icon small" Margin="0,0,4,0" Command="{Binding ClearSearchCommand}" IsVisible="{Binding HasSearch}"
+                        ToolTip.Tip="Xoá chữ tìm (Esc)" AutomationProperties.Name="Xoá chữ tìm" Focusable="False">
+                  <c:Icon Data="{StaticResource IcClose}" Width="14" Height="14" />
+                </Button>
+              </TextBox.InnerRightContent>
+            </TextBox>
             <WrapPanel>
               <Border Classes="segmented" Margin="0,0,8,6">
                 <ItemsControl ItemsSource="{Binding Kinds}">
@@ -92,15 +127,26 @@
                         </StackPanel>
                         <TextBlock Classes="sub" Text="{Binding Description}" TextTrimming="CharacterEllipsis" />
                       </StackPanel>
-                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Ellipse Classes="dot" IsVisible="{Binding IsInstalled}"
-                                 Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
-                                 Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
-                                 Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
-                        <TextBlock Classes="meta" Text="{Binding StatusText}"
+                      <!-- Trạng thái (khi đã cài) · mở repo/nguồn · tải và cài. Nút trong hàng không nhận tiêu điểm: bàn phím đi theo hàng (↑↓, Ctrl+Enter). -->
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,6,0" VerticalAlignment="Center" IsVisible="{Binding ShowStatus}">
+                          <Ellipse Classes="dot" IsVisible="{Binding IsInstalled}"
                                    Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
                                    Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
                                    Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
+                          <TextBlock Classes="meta" Text="{Binding RowStatus}"
+                                     Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                                     Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
+                                     Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
+                        </StackPanel>
+                        <Button Classes="icon small" Focusable="False" IsVisible="{Binding HasSource}" Command="{Binding OpenSourceCommand}"
+                                ToolTip.Tip="{Binding SourceTip}" AutomationProperties.Name="{Binding SourceTip}">
+                          <c:Icon Data="{Binding SourceIcon, Converter={x:Static v:Conv.IconKey}}" Width="18" Height="18" />
+                        </Button>
+                        <Button Classes="icon small install" Focusable="False" IsVisible="{Binding CanInstall}" Command="{Binding PrimaryCommand}"
+                                ToolTip.Tip="{Binding InstallTip}" AutomationProperties.Name="Cài và nối">
+                          <c:Icon Data="{StaticResource IcDownload}" Width="18" Height="18" />
+                        </Button>
                       </StackPanel>
                     </Grid>
                   </Button>
@@ -134,7 +180,7 @@
               <StackPanel Spacing="6">
                 <TextBlock Classes="title" Text="Cài &amp; Nối trong một bước" />
                 <TextBlock Classes="sub" TextWrapping="Wrap"
-                           Text="Chọn một mục bên trái: chọn client, nhập biến cần thiết, xem lệnh sẽ chạy rồi bấm Cài &amp; Nối. Toolbox kiểm server ngay sau khi nối." />
+                           Text="Bấm một mục hoặc nút tải bên phải nó: chọn cài cho máy này hay cho dự án, chọn client, xem lệnh sẽ chạy rồi bấm Cài &amp; Nối. Toolbox kiểm server ngay sau khi nối. Biểu tượng GitHub mở repo của mục." />
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
                   <Border Classes="keycap"><TextBlock Text="↑ ↓" /></Border>
                   <TextBlock Classes="meta" Text="chọn" VerticalAlignment="Center" />
@@ -157,8 +203,14 @@
                         <TextBlock Classes="heading" Text="{Binding Title}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
                         <TextBlock Classes="meta" Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
                       </StackPanel>
-                      <Button Grid.Column="2" Classes="icon" VerticalAlignment="Top" Command="{Binding ToggleCommand}"
-                              ToolTip.Tip="Đóng (Esc)" AutomationProperties.Name="Đóng"><c:Icon Data="{StaticResource IcClose}" /></Button>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top">
+                        <Button Classes="icon" IsVisible="{Binding HasSource}" Command="{Binding OpenSourceCommand}"
+                                ToolTip.Tip="{Binding SourceTip}" AutomationProperties.Name="{Binding SourceTip}">
+                          <c:Icon Data="{Binding SourceIcon, Converter={x:Static v:Conv.IconKey}}" />
+                        </Button>
+                        <Button Classes="icon" Command="{Binding ToggleCommand}"
+                                ToolTip.Tip="Đóng (Esc)" AutomationProperties.Name="Đóng"><c:Icon Data="{StaticResource IcClose}" /></Button>
+                      </StackPanel>
                     </Grid>
                     <TextBlock Classes="sub" Text="{Binding Description}" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" />
                     <Grid ColumnDefinitions="*,Auto">
@@ -169,8 +221,13 @@
                                  Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
                         <TextBlock Classes="meta" Text="{Binding StatusText}" />
                       </StackPanel>
-                      <Button Grid.Column="1" Classes="accent" Content="{Binding PrimaryText}" Command="{Binding PrimaryCommand}" IsEnabled="{Binding !Busy}"
-                              IsVisible="{Binding !ReenterMode}" />
+                      <Button Grid.Column="1" Classes="accent" Command="{Binding PrimaryCommand}" IsEnabled="{Binding !Busy}"
+                              IsVisible="{Binding ShowPrimary}" AutomationProperties.Name="{Binding PrimaryText}" ToolTip.Tip="Ctrl+Enter">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <c:Icon Data="{Binding PrimaryIcon, Converter={x:Static v:Conv.IconKey}}" Width="16" Height="16" />
+                          <TextBlock Text="{Binding PrimaryText}" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
                     </Grid>
                     <Separator Margin="0" />
                   </StackPanel>
@@ -185,6 +242,33 @@
                         </ComboBox>
                       </StackPanel>
 
+                      <!-- Cài cho: hai ô chọn có giải thích (thay hai nút radio). Cùng trạng thái với "Cài cho" ở header. -->
+                      <StackPanel Spacing="6" IsVisible="{Binding IsMcp}">
+                        <TextBlock Classes="group" Text="Cài cho" />
+                        <Grid ColumnDefinitions="*,8,*">
+                          <Button x:Name="ScopeMachine" Classes="tile" Classes.on="{Binding !ProjectScope}" Command="{Binding UseMachineCommand}"
+                                  AutomationProperties.Name="Cài cho máy này">
+                            <StackPanel Spacing="2">
+                              <StackPanel Orientation="Horizontal" Spacing="6">
+                                <c:Icon Data="{StaticResource IcLocal}" Width="16" Height="16" />
+                                <TextBlock Classes="title" Text="Máy này" />
+                              </StackPanel>
+                              <TextBlock Classes="meta" Text="Mọi dự án trên máy dùng được" TextWrapping="Wrap" />
+                            </StackPanel>
+                          </Button>
+                          <Button x:Name="ScopeProject" Grid.Column="2" Classes="tile" Classes.on="{Binding ProjectScope}" Command="{Binding UseProjectCommand}"
+                                  AutomationProperties.Name="Cài cho dự án">
+                            <StackPanel Spacing="2">
+                              <StackPanel Orientation="Horizontal" Spacing="6">
+                                <c:Icon Data="{StaticResource IcFolder}" Width="16" Height="16" />
+                                <TextBlock Classes="title" Text="{Binding ProjectScopeText}" TextTrimming="CharacterEllipsis" />
+                              </StackPanel>
+                              <TextBlock Classes="meta" Text="{Binding ProjectTileSub}" TextWrapping="Wrap" />
+                            </StackPanel>
+                          </Button>
+                        </Grid>
+                      </StackPanel>
+
                       <StackPanel Spacing="6" IsVisible="{Binding HasClients}">
                         <TextBlock Classes="group" Text="Nối tới" />
                         <ItemsControl ItemsSource="{Binding Clients}">
@@ -196,11 +280,16 @@
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <WrapPanel ItemSpacing="10">
-                          <TextBlock Classes="sub" Text="Phạm vi:" VerticalAlignment="Center" />
-                          <RadioButton GroupName="{Binding Name}" Content="Toàn máy" IsChecked="{Binding !ProjectScope}" />
-                          <RadioButton GroupName="{Binding Name}" Content="{Binding ProjectScopeText}" IsChecked="{Binding ProjectScope}" IsEnabled="{Binding CanUseProject}" />
-                        </WrapPanel>
+                        <StackPanel Spacing="2" IsVisible="{Binding HasWriteTargets}">
+                          <TextBlock Classes="meta" Text="Sẽ ghi vào (sao lưu file cũ trước khi ghi):" />
+                          <ItemsControl ItemsSource="{Binding WriteTargets}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="x:String">
+                                <TextBlock Classes="mono meta" Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
                       </StackPanel>
 
                       <StackPanel Spacing="8" IsVisible="{Binding HasInputs}">
@@ -270,7 +359,6 @@
                         <Button Classes="icon" ToolTip.Tip="Kiểm server" AutomationProperties.Name="Kiểm" Command="{Binding CheckCommand}" IsVisible="{Binding IsInstalled}" IsEnabled="{Binding !Busy}"><c:Icon Data="{StaticResource IcPulse}" /></Button>
                         <Button Classes="icon danger" ToolTip.Tip="Gỡ khỏi mọi client" AutomationProperties.Name="Gỡ" Command="{Binding RemoveCommand}" IsVisible="{Binding IsInstalled}" IsEnabled="{Binding !Busy}"><c:Icon Data="{StaticResource IcTrash}" /></Button>
                         <TextBlock Classes="warn" Text="Bấm Gỡ lần nữa để gỡ khỏi mọi client đã nối." VerticalAlignment="Center" IsVisible="{Binding ConfirmRemove}" />
-                        <Button Classes="icon" ToolTip.Tip="Xem nguồn" AutomationProperties.Name="Xem nguồn" Command="{Binding OpenSourceCommand}" IsVisible="{Binding HasSource}"><c:Icon Data="{StaticResource IcExternal}" /></Button>
                       </WrapPanel>
                       </StackPanel>
                   </ScrollViewer>

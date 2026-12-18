@@ -89,6 +89,13 @@ public sealed class ScreenshotTests
             Harness.Wait(h.Vm.Project.RefreshAsync());
             Shot(h, $"du-an-{theme}");
 
+            // Khám phá khi đã mở dự án (§11, 2026-12-18 lần 3): "Cài cho" chọn sẵn dự án, bảng chi tiết hiện file sẽ ghi trong dự án.
+            h.Vm.Lens = Lens.Discover;
+            h.Vm.Discover.Cards.First(c => c.Name == "io.github.brave/brave-search-mcp-server").IsExpanded = true;
+            Shot(h, $"kham-pha-du-an-{theme}");
+            h.Vm.Escape();
+            h.Vm.Lens = Lens.Project;
+
             // Repo mới clone (J4): chưa tin, một mục cần giá trị, một mục cài được, một skill không khôi phục tự động được.
             var repo = Directory.CreateDirectory(Path.Combine(h.Dir, "repo-moi")).FullName;
             var file = Toolbox.Core.Projects.ProjectFile.LoadOrNew(repo);

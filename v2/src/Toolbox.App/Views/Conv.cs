@@ -13,6 +13,10 @@ public static class Conv
         Avalonia.Application.Current is { } app && app.TryGetResource(k switch { "local" => "IcLocal", "remote" => "IcCloud", _ => "IcAll" }, null, out var g)
             ? g as Geometry : null);
 
+    /// <summary>Biểu tượng theo tên khoá trong <c>Theme/Icons.axaml</c> (ViewModel chỉ biết tên, không biết hình).</summary>
+    public static readonly IValueConverter IconKey = new FuncValueConverter<string?, Geometry?>(k =>
+        k is { Length: > 0 } && Avalonia.Application.Current is { } app && app.TryGetResource(k, null, out var g) ? g as Geometry : null);
+
     /// <summary>Chữ cái đầu làm biểu tượng hàng ("github-mcp" → "GM", "Playwright" → "P").</summary>
     public static readonly IValueConverter Monogram = new FuncValueConverter<string?, string>(Initials);
 

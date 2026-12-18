@@ -77,8 +77,9 @@ public sealed partial class MainWindow : Window, IUiHost
     {
         if (Vm is not { } vm) return;
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
-        var inOmnibar = Omnibar.IsFocused;
         var focused = FocusManager?.GetFocusedElement();
+        // Ô tìm của Khám phá cư xử như omnibar: ↑↓ chọn hàng, Enter mở mục đầu.
+        var inOmnibar = Omnibar.IsFocused || focused is TextBox { Name: "DiscoverSearch" };
         var inText = focused is TextBox or ComboBox;
         switch (e.Key)
         {

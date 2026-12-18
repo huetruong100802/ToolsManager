@@ -38,7 +38,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
     public ObservableCollection<FilterChip> Runs { get; } = [];
     public ObservableCollection<FilterChip> Sources { get; } = [];
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEmptyCatalog), nameof(HasResults), nameof(NoMatch), nameof(CatalogCountText))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEmptyCatalog), nameof(HasResults), nameof(NoMatch), nameof(CatalogCountText), nameof(SearchPlaceholder))]
     private long _catalogCount = -1;
 
     [ObservableProperty]
@@ -54,6 +54,80 @@ public sealed partial class DiscoverViewModel : ObservableObject
     public bool HasResults => Cards.Count > 0;
     public bool NoMatch => CatalogCount > 0 && Cards.Count == 0;
     public string NoMatchText => $"Không có kết quả cho \"{_main.Query.Trim()}\"";
+
+    // ---------------- nơi cài: máy này hay dự án (§11, 2026-12-18 lần 3) ----------------
+
+    /// <summary>
+    /// "Cài cho" ở header: <c>false</c> = máy này, <c>true</c> = dự án đang mở. Mở dự án thì chọn sẵn dự án; đóng thì về máy này.
+    /// Thẻ đang mở theo cùng giá trị (một trạng thái, hai chỗ hiện).
+    /// </summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ScopeHint), nameof(ForMachine))]
+    private bool _forProject;
+
+    partial void OnForProjectChanged(bool value)
+    {
+        if (value && !HasProject) { ForProject = false; return; }
+        if (OpenCard is { } open) open.ProjectScope = value;
+    }
+
+    public bool ForMachine => !ForProject;
+    public bool HasProject => _main.Project.Path is not null;
+    public string ProjectTargetText => HasProject ? _main.Project.Name : "Dự án…";
+    public string ProjectTargetTip => HasProject
+        ? $"Cài riêng cho dự án {_main.Project.Name}: ghi vào cấu hình trong thư mục dự án và .toolbox/project.toml"
+        : "Cài riêng cho một dự án: chọn thư mục dự án trước";
+    public string ScopeHint => ScopeHintFor(ForProject && HasProject, _main.Project.Name);
+
+    internal static string ScopeHintFor(bool project, string name) => project
+        ? $"Cài riêng cho dự án {name}: ghi vào cấu hình trong thư mục dự án và .toolbox/project.toml, máy khác mở dự án bấm \"Cài đủ\" là có."
+        : "Cài cho máy này: ghi vào cấu hình chung của từng client, mọi dự án trên máy đều dùng được.";
+
+    internal void ProjectChanged()
+    {
+        OpenCard?.ProjectTextsChanged();
+        ForProject = HasProject;
+        OnPropertyChanged(nameof(HasProject));
+        OnPropertyChanged(nameof(ProjectTargetText));
+        OnPropertyChanged(nameof(ProjectTargetTip));
+        OnPropertyChanged(nameof(ScopeHint));
+    }
+
+    [RelayCommand]
+    private void TargetMachine() => ForProject = false;
+
+    /// <summary>Chọn "dự án"; chưa mở dự án thì mở hộp chọn thư mục trước.</summary>
+    [RelayCommand]
+    private async Task TargetProjectAsync()
+    {
+        if (!HasProject) await PickProjectAsync();
+        if (HasProject) ForProject = true;
+    }
+
+    internal Task PickProjectAsync() => _main.Project.PickAsync();
+
+    // ---------------- tìm ----------------
+
+    /// <summary>Ô tìm ngay trong Khám phá: cùng chữ với omnibar (một trạng thái), không nhận tiền tố lệnh.</summary>
+    public string SearchText
+    {
+        get => _main.Query is { Length: > 0 } q && q[0] is '>' or '@' or '#' ? "" : _main.Query;
+        set => _main.Query = value ?? "";
+    }
+
+    public bool HasSearch => SearchText.Length > 0;
+
+    internal void QueryChanged()
+    {
+        OnPropertyChanged(nameof(SearchText));
+        OnPropertyChanged(nameof(HasSearch));
+    }
+
+    [RelayCommand]
+    private void ClearSearch() => SearchText = "";
+
+    public string SearchPlaceholder => CatalogCount > 0
+        ? $"Tìm trong {CatalogCountText} MCP server, skill, plugin: tên, mô tả, tag…"
+        : "Tìm MCP server, skill, plugin: tên, mô tả, tag…";
 
     [RelayCommand]
     private Task SelectKindAsync(FilterChip chip) => Pick(Kinds, chip);

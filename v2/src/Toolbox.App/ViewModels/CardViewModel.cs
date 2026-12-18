@@ -74,11 +74,41 @@ public sealed partial class CardViewModel : ObservableObject
                 Options = RunSpecBuilder.Options(Server.Value).Select(o => new OptionChoice(o)).ToList();
                 IsRemote = Options.Count > 0 && Options.All(o => o.Option.IsRemote);
             }
-            if (Server.Value.TryGetProperty("repository", out var repo) && repo.ValueKind == JsonValueKind.Object &&
-                repo.TryGetProperty("url", out var url) && url.ValueKind == JsonValueKind.String)
-                RepositoryUrl = url.GetString();
+            RepositoryUrl = SourceUrlOf(hit.Kind, Server.Value);
         }
     }
+
+    /// <summary>
+    /// Trang nguồn của mục: MCP lấy <c>repository.url</c> của <c>server.json</c>; skill lấy repo git đã quét (trên GitHub thì trỏ thẳng
+    /// thư mục skill ở đúng commit); plugin lấy <c>homepage</c> của marketplace (research §5). Chỉ nhận http/https: dữ liệu registry là
+    /// của người khác, không mở <c>file:</c> hay giao thức lạ.
+    /// </summary>
+    internal static string? SourceUrlOf(CatalogKind kind, JsonElement payload)
+    {
+        static string? Str(JsonElement e, string prop) =>
+            e.ValueKind == JsonValueKind.Object && e.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        string? url = kind switch
+        {
+            CatalogKind.Mcp => payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("repository", out var repo) ? Str(repo, "url") : null,
+            CatalogKind.Skill => SkillUrl(Str(payload, "repo"), Str(payload, "commit"), Str(payload, "path")),
+            CatalogKind.Plugin => payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("plugin", out var pl) ? Str(pl, "homepage") : null,
+            _ => null,
+        };
+        return url is not null && Uri.TryCreate(url.Trim(), UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp)
+            ? u.AbsoluteUri : null;
+    }
+
+    private static string? SkillUrl(string? repo, string? commit, string? path)
+    {
+        if (repo is null) return null;
+        var baseUrl = repo.EndsWith(".git", StringComparison.OrdinalIgnoreCase) ? repo[..^4] : repo;
+        return IsGitHubUrl(baseUrl) && commit is { Length: > 0 } && path is { Length: > 0 } && path != "."
+            ? $"{baseUrl.TrimEnd('/')}/tree/{commit}/{path.Replace('\\', '/').Trim('/')}"
+            : baseUrl;
+    }
+
+    internal static bool IsGitHubUrl(string? url) =>
+        url is not null && Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Host is "github.com" or "www.github.com";
 
     public CatalogHit Hit { get; }
     public JsonElement? Server { get; }
@@ -106,10 +136,10 @@ public sealed partial class CardViewModel : ObservableObject
 
     // ---------------- trạng thái ----------------
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(PrimaryText), nameof(IsInstalled), nameof(HasHealthError), nameof(HealthText), nameof(StatusKind))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(RowStatus), nameof(PrimaryText), nameof(PrimaryIcon), nameof(CanInstall), nameof(ShowStatus), nameof(IsInstalled), nameof(HasHealthError), nameof(HealthText), nameof(StatusKind))]
     private InstalledItem? _installed;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(HasHealthError), nameof(HealthText), nameof(FixText), nameof(StatusKind), nameof(ToolNames), nameof(HasTools))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(RowStatus), nameof(HasHealthError), nameof(HealthText), nameof(FixText), nameof(StatusKind), nameof(ToolNames), nameof(HasTools))]
     private HealthResult? _health;
 
     public bool IsInstalled => Installed is not null;
@@ -120,6 +150,13 @@ public sealed partial class CardViewModel : ObservableObject
 
     public string StatusText => Installed is null ? (Hit.Deprecated ? "Ngừng phát triển" : "Chưa cài")
         : Health is null ? "Đã cài" : Health.Ok ? "Chạy được" : "Lỗi";
+
+    /// <summary>Đã nối ở đâu ("máy này", "dự án này"…), do <see cref="MainViewModel.ApplyInstalled"/> đặt theo bảng kết nối.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RowStatus))]
+    private string? _installedWhere;
+
+    /// <summary>Trạng thái trên hàng: kèm nơi đã nối, để phân biệt cài cho máy hay cho dự án.</summary>
+    public string RowStatus => InstalledWhere is { } w && Installed is not null ? $"{StatusText} · {w}" : StatusText;
 
     public string HealthText => Health is null ? "" : Health.Ok
         ? $"Chạy được · {Health.ToolCount} tool · ~{Health.TokenEstimate} token · khởi động {Health.StartupMs} ms"
@@ -138,7 +175,20 @@ public sealed partial class CardViewModel : ObservableObject
 
     public string? FixHint => Health?.Fix;
 
-    public string PrimaryText => !IsMcp ? "Xem nguồn" : Installed is null ? "Cài & Nối" : "Nối";
+    public string PrimaryText => !IsMcp ? (IsGitHub ? "Mở GitHub" : "Xem nguồn") : Installed is null ? "Cài & Nối" : "Nối";
+
+    /// <summary>Biểu tượng đi cùng chữ của nút chính: tải về (cài), nối, hoặc mở nguồn.</summary>
+    public string PrimaryIcon => !IsMcp ? SourceIcon : Installed is null ? "IcDownload" : "IcLink";
+
+    /// <summary>Nút chính ở bảng chi tiết: ẩn khi đang nhập lại giá trị, và ở skill/plugin không có trang nguồn.</summary>
+    public bool ShowPrimary => !ReenterMode && (IsMcp || HasSource);
+
+    /// <summary>Chữ trạng thái trên hàng chỉ khi có nghĩa (đã cài, ngừng phát triển); chưa cài thì nút tải đã nói lên điều đó.</summary>
+    public bool ShowStatus => IsInstalled || Hit.Deprecated;
+
+    /// <summary>Nút tải trên hàng: MCP chưa cài. Bấm lần đầu mở bảng chi tiết (luôn xem lệnh trước khi cài, §4.3).</summary>
+    public bool CanInstall => IsMcp && Installed is null;
+    public string InstallTip => IsExpanded ? "Cài & Nối (Ctrl+Enter)" : "Cài & Nối: mở bảng để xem lệnh, chọn client và nơi cài";
 
     internal static string HealthCodeText(string code) => code switch
     {
@@ -168,11 +218,57 @@ public sealed partial class CardViewModel : ObservableObject
     public ObservableCollection<InputFieldViewModel> Inputs { get; } = [];
     public ObservableCollection<string> Notices { get; } = [];
 
-    [ObservableProperty]
+    /// <summary>
+    /// Nơi cài (§11, 2026-12-18 lần 3): <c>false</c> = máy này (cấu hình chung của client, mọi dự án dùng được); <c>true</c> = dự án đang mở
+    /// (cấu hình trong thư mục dự án, ghi thêm <c>.toolbox/project.toml</c> để máy khác "Cài đủ"). Cùng trạng thái với "Cài cho" ở header Khám phá.
+    /// </summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ScopeHint))]
     private bool _projectScope;
 
+    partial void OnProjectScopeChanged(bool value)
+    {
+        if (IsExpanded) _main.Discover.ForProject = value;
+        RefreshClients();
+    }
+
     public bool CanUseProject => _main.Project.Path is not null;
-    public string ProjectScopeText => _main.Project.Path is { } p ? "Dự án: " + Path.GetFileName(p) : "Dự án (chưa mở)";
+    public string ProjectScopeText => _main.Project.Path is not null ? "Dự án " + _main.Project.Name : "Một dự án";
+    public string ProjectTileSub => CanUseProject ? "Chỉ dự án này; máy khác cài đủ theo repo" : "Chọn thư mục dự án…";
+    public string ScopeHint => DiscoverViewModel.ScopeHintFor(ProjectScope && CanUseProject, _main.Project.Name);
+
+    /// <summary>File sẽ được ghi khi bấm Cài &amp; Nối, theo client đang chọn và nơi cài: người dùng thấy trước Toolbox đụng vào đâu.</summary>
+    public IReadOnlyList<string> WriteTargets
+    {
+        get
+        {
+            if (_plan is null) return [];
+            var scope = Scope();
+            var list = new List<string>();
+            foreach (var c in Clients.Where(c => c.IsChecked && c.IsAvailable))
+                if (_main.Services.Adapters.TryGetValue(c.Id, out var a) && a.ConfigPath(scope) is { } path)
+                    list.Add($"{c.Name}: {ShowPath(path, scope)}");
+            if (scope.Kind == ScopeKind.Project) list.Add("Toolbox: .toolbox/project.toml, .toolbox/lock.json");
+            return list;
+        }
+    }
+
+    public bool HasWriteTargets => WriteTargets.Count > 0;
+
+    /// <summary>Đường dẫn ngắn: trong dự án thì tương đối, trong thư mục người dùng thì <c>~</c>. File chung nhưng phạm vi dự án (Claude Code ghi
+    /// <c>projects[&lt;thư mục&gt;]</c> của <c>~/.claude.json</c>) thì ghi rõ "mục của dự án".</summary>
+    internal static string ShowPath(string path, ClientScope scope)
+    {
+        var full = Path.GetFullPath(path);
+        if (scope.ProjectDir is { } dir)
+        {
+            var rel = Path.GetRelativePath(Path.GetFullPath(dir), full);
+            if (!rel.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(rel)) return rel.Replace('\\', '/');
+        }
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var shown = home.Length > 0 && full.StartsWith(home + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            ? "~" + full[home.Length..].Replace('\\', '/') : full;
+        return scope.Kind == ScopeKind.Project ? shown + " (mục của dự án)" : shown;
+    }
 
     [ObservableProperty]
     private string _commandText = "";
@@ -202,8 +298,11 @@ public sealed partial class CardViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(Details));
         _main.Discover.NotifyOpen();
+        OnPropertyChanged(nameof(InstallTip));
         if (!value) { ConfirmRemove = false; return; }
         _main.Discover.CollapseOthers(this);
+        ProjectScope = _main.Discover.ForProject && CanUseProject;
+        ProjectTextsChanged();
         if (IsMcp && Option is null) Option = Options.FirstOrDefault(o => o.Option.Supported && o.Option.RegistryType != "mcpb") ?? Options.FirstOrDefault();
     }
 
@@ -230,16 +329,68 @@ public sealed partial class CardViewModel : ObservableObject
         foreach (var i in plan.Plan.Inputs) Inputs.Add(new InputFieldViewModel(i));
         foreach (var n in plan.Plan.Notices) Notices.Add(n);
         if (plan.MissingRuntime is { } rt) RuntimeMissing = $"Chưa có {rt.Runtime} trên máy. Cài bằng: {rt.InstallHint}";
-        foreach (var a in _main.Services.Adapters.Values)
-        {
-            var installed = a.Detect().Installed;
-            var supports = a.Supports(plan.Plan.Spec.Type);
-            var reason = !installed ? "chưa cài" : !supports ? $"không hỗ trợ {plan.Plan.Spec.Type}" : null;
-            Clients.Add(new ClientChoice(a.Id, a.DisplayName, reason is null, reason) { IsChecked = reason is null });
-        }
+        RefreshClients();
         OnPropertyChanged(nameof(HasInputs));
         OnPropertyChanged(nameof(HasNotices));
+    }
+
+    /// <summary>Client nối được theo cách chạy và nơi cài (client không có cấu hình dự án thì tắt khi cài cho dự án); giữ lựa chọn cũ.</summary>
+    private void RefreshClients()
+    {
+        var before = Clients.Where(c => c.IsAvailable).ToDictionary(c => c.Id, c => c.IsChecked);
+        foreach (var c in Clients) c.PropertyChanged -= OnClientChanged;
+        Clients.Clear();
+        if (_plan is { } plan)
+        {
+            var type = plan.Plan.Spec.Type;
+            var project = ProjectScope && CanUseProject;
+            foreach (var a in _main.Services.Adapters.Values)
+            {
+                var reason = !a.Detect().Installed ? "chưa cài" : !a.Supports(type) ? $"không hỗ trợ {type}"
+                    : project && !a.SupportsProject ? "không có cấu hình theo dự án" : null;
+                var choice = new ClientChoice(a.Id, a.DisplayName, reason is null, reason)
+                {
+                    IsChecked = reason is null && before.GetValueOrDefault(a.Id, true),
+                };
+                choice.PropertyChanged += OnClientChanged;
+                Clients.Add(choice);
+            }
+        }
         OnPropertyChanged(nameof(HasClients));
+        OnWriteTargetsChanged();
+    }
+
+    private void OnClientChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ClientChoice.IsChecked)) OnWriteTargetsChanged();
+    }
+
+    private void OnWriteTargetsChanged()
+    {
+        OnPropertyChanged(nameof(WriteTargets));
+        OnPropertyChanged(nameof(HasWriteTargets));
+    }
+
+    [RelayCommand]
+    private void UseMachine() => ProjectScope = false;
+
+    /// <summary>Dự án đang mở đổi: chữ của ô "Dự án" và dòng giải thích.</summary>
+    internal void ProjectTextsChanged()
+    {
+        OnPropertyChanged(nameof(CanUseProject));
+        OnPropertyChanged(nameof(ProjectScopeText));
+        OnPropertyChanged(nameof(ProjectTileSub));
+        OnPropertyChanged(nameof(ScopeHint));
+        OnWriteTargetsChanged();
+    }
+
+    /// <summary>Chọn "dự án": chưa mở dự án thì mở hộp chọn thư mục trước.</summary>
+    [RelayCommand]
+    private async Task UseProjectAsync()
+    {
+        if (!CanUseProject) await _main.Discover.PickProjectAsync();
+        ProjectTextsChanged();
+        if (CanUseProject) ProjectScope = true;
     }
 
     [RelayCommand]
@@ -258,8 +409,8 @@ public sealed partial class CardViewModel : ObservableObject
     private Dictionary<string, string> Values() =>
         Inputs.Where(i => i.Value.Length > 0).ToDictionary(i => i.Id, i => i.Value, StringComparer.Ordinal);
 
-    private Toolbox.Core.Clients.ClientScope Scope() =>
-        ProjectScope && _main.Project.Path is { } p ? Toolbox.Core.Clients.ClientScope.Project(p) : Toolbox.Core.Clients.ClientScope.User;
+    private ClientScope Scope() =>
+        ProjectScope && _main.Project.Path is { } p ? ClientScope.Project(p) : ClientScope.User;
 
     private async Task InstallAsync()
     {
@@ -365,7 +516,7 @@ public sealed partial class CardViewModel : ObservableObject
     }
 
     /// <summary>Đang nhập lại giá trị (sau lỗi thiếu biến / 401): nút chính thành "Lưu và nối lại".</summary>
-    [ObservableProperty]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPrimary))]
     private bool _reenterMode;
 
     [RelayCommand]
@@ -417,4 +568,9 @@ public sealed partial class CardViewModel : ObservableObject
     }
 
     public bool HasSource => RepositoryUrl is not null;
+    public bool IsGitHub => IsGitHubUrl(RepositoryUrl);
+
+    /// <summary>Tên biểu tượng (khoá trong <c>Theme/Icons.axaml</c>) của nút mở nguồn.</summary>
+    public string SourceIcon => IsGitHub ? "IcGithub" : "IcExternal";
+    public string SourceTip => IsGitHub ? "Mở repo trên GitHub" : "Mở trang nguồn";
 }

@@ -28,5 +28,9 @@
   <StreamGeometry x:Key="IcGraph">M5,5 H10 V10 H5 Z M14,14 H19 V19 H14 Z M10,7.5 H13.5 A2,2 0 0 1 15.5,9.5 V14 M14,5 H19 V10 H14 Z</StreamGeometry>
   <StreamGeometry x:Key="IcAll">M5,5 H10 V10 H5 Z M14,5 H19 V10 H14 Z M5,14 H10 V19 H5 Z M14,14 H19 V19 H14 Z</StreamGeometry>
   <StreamGeometry x:Key="IcLocal">M4.5,5 H19.5 A1.5,1.5 0 0 1 21,6.5 V15.5 A1.5,1.5 0 0 1 19.5,17 H4.5 A1.5,1.5 0 0 1 3,15.5 V6.5 A1.5,1.5 0 0 1 4.5,5 Z M9,20.5 H15 M12,17 V20.5</StreamGeometry>
+  <StreamGeometry x:Key="IcDownload">M12,4 V15 M7.5,10.5 L12,15 L16.5,10.5 M5,19.5 H19</StreamGeometry>
+  <StreamGeometry x:Key="IcLink">M10,14 L14,10 M8.5,11.5 L6.8,13.2 A3.2,3.2 0 0 0 11.3,17.7 L13,16 M15.5,12.5 L17.2,10.8 A3.2,3.2 0 0 0 12.7,6.3 L11,8</StreamGeometry>
+  <!-- Repo trên GitHub: đầu mèo (tai, má) và đuôi, vẽ nét theo lưới 24; không chép logo dạng tô của GitHub. -->
+  <StreamGeometry x:Key="IcGithub">M9.5,20.5 V17.6 C6.3,17 4,14.9 4,11.6 C4,10.3 4.5,9.1 5.3,8.2 L5,4.5 L8.6,6.1 C10.8,5.5 13.2,5.5 15.4,6.1 L19,4.5 L18.7,8.2 C19.5,9.1 20,10.3 20,11.6 C20,14.9 17.7,17 14.5,17.6 V20.5 M9.5,18.6 C6.8,19.3 6,17.2 4.5,16.6</StreamGeometry>
   <StreamGeometry x:Key="IcCloud">M7.5,18.5 A4.5,4.5 0 0 1 7,9.5 A5.5,5.5 0 0 1 17.6,10.6 A4,4 0 0 1 17,18.5 Z</StreamGeometry>
 </ResourceDictionary>
