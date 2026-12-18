@@ -271,12 +271,41 @@
   <Style Selector="TextBox, ComboBox">
     <Setter Property="CornerRadius" Value="{StaticResource TbRadiusM}" />
   </Style>
+  <!-- Ô chọn có giải thích (Cài cho: máy này / dự án): viền mảnh; đang chọn thì viền và nền nhấn nhạt. -->
+  <Style Selector="Button.tile">
+    <Setter Property="Background" Value="{DynamicResource TbSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TbBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource TbRadiusM}" />
+    <Setter Property="Padding" Value="10,8" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="VerticalContentAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Button.tile:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TbSurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TbBorder}" />
+  </Style>
+  <Style Selector="Button.tile.on /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TbAccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TbAccent}" />
+  </Style>
+  <Style Selector="Button.tile:pressed">
+    <Setter Property="RenderTransform" Value="none" />
+  </Style>
   <!-- Ô tìm trong khung: nền phụ, không viền đậm. -->
   <Style Selector="TextBox.search">
     <Setter Property="Background" Value="{DynamicResource TbSurfaceAlt}" />
     <Setter Property="BorderBrush" Value="{DynamicResource TbBorder}" />
     <Setter Property="MinHeight" Value="34" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <!-- Ô tìm lớn của Khám phá. -->
+  <Style Selector="TextBox.search.big">
+    <Setter Property="MinHeight" Value="42" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="FontSize" Value="{StaticResource TbFontBody}" />
   </Style>
 
   <!-- Nút sơ đồ workflow (§5.5): cùng công thức bề mặt, chọn thì viền màu nhấn, lỗi (task không có, vòng) viền đỏ. -->
@@ -338,6 +367,20 @@
   <Style Selector="Button.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter, DropDownButton.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource TbSurfaceAlt}" />
     <Setter Property="Foreground" Value="{DynamicResource TbText1}" />
+  </Style>
+  <!-- Nút biểu tượng nhỏ trong hàng danh sách. -->
+  <Style Selector="Button.icon.small">
+    <Setter Property="Padding" Value="6" />
+    <Setter Property="MinWidth" Value="32" />
+    <Setter Property="MinHeight" Value="32" />
+  </Style>
+  <!-- Nút tải/cài: màu nhấn (hành động chính của hàng, §5.7a). -->
+  <Style Selector="Button.icon.install">
+    <Setter Property="Foreground" Value="{DynamicResource TbAccentText}" />
+  </Style>
+  <Style Selector="Button.icon.install:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TbAccentSoft}" />
+    <Setter Property="Foreground" Value="{DynamicResource TbAccentText}" />
   </Style>
   <Style Selector="Button.icon.bordered">
     <Setter Property="BorderThickness" Value="1" />

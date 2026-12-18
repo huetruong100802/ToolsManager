@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using Toolbox.App.ViewModels;
 using Toolbox.Core.Clients;
 using Toolbox.Core.Health;
@@ -88,6 +89,13 @@ public sealed class ScreenshotTests
             h.Vm.Lens = Lens.Project;
             Harness.Wait(h.Vm.Project.RefreshAsync());
             Shot(h, $"du-an-{theme}");
+
+            // Khám phá khi đã mở dự án (§11, 2026-12-18 lần 3): "Cài cho" chọn sẵn dự án, bảng chi tiết hiện file sẽ ghi trong dự án.
+            h.Vm.Lens = Lens.Discover;
+            h.Vm.Discover.Cards.First(c => c.Name == "io.github.brave/brave-search-mcp-server").IsExpanded = true;
+            Shot(h, $"kham-pha-du-an-{theme}");
+            h.Vm.Escape();
+            h.Vm.Lens = Lens.Project;
 
             // Repo mới clone (J4): chưa tin, một mục cần giá trị, một mục cài được, một skill không khôi phục tự động được.
             var repo = Directory.CreateDirectory(Path.Combine(h.Dir, "repo-moi")).FullName;
@@ -228,6 +236,181 @@ public sealed class ScreenshotTests
             Harness.Wait(h.Vm.Mine.RefreshAsync());
             Assert.True(h.Vm.Mine.IsEmpty);
             Shot(h, $"cua-toi-trong-{theme}");
+        }
+        finally { Theme("default"); }
+    }
+    /// <summary>§11, 2026-12-18 lần 4: bản mới ở Khám phá, nguồn "Tìm trong" + dán link, dự án khác bản sau git pull.</summary>
+    [AvaloniaTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void Chup_ban_moi_nguon_va_repo_doi(string theme)
+    {
+        Theme(theme);
+        try
+        {
+            using var h = new Harness();
+            h.Init();
+            var card = h.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp");
+            card.IsExpanded = true;
+            card.Inputs.Single().Value = "api.autorfp.ai";
+            Harness.Wait(card.PrimaryAsync());
+            Harness.Until(() => card.IsInstalled && !card.Busy);
+            card.IsExpanded = false;
+            UpdateSourceTests.Publish(h, UpdateSourceTests.Autorfp110);
+            Harness.Wait(h.Vm.Discover.RefreshAsync());
+            card = h.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp");
+            card.IsExpanded = true;
+            Harness.Until(() => card.UpdateChanges.Count > 0);
+            Shot(h, $"kham-pha-ban-moi-{theme}");
+
+            h.Vm.Lens = Lens.Mine;
+            Harness.Wait(h.Vm.Mine.RefreshAsync());
+            Shot(h, $"cua-toi-ban-moi-{theme}");
+
+            h.Vm.Lens = Lens.Discover;
+            h.Vm.Escape();
+            var skills = UpdateSourceTests.GitRepo(Path.Combine(h.Dir, "team-skills"),
+                ("skills/release-notes/SKILL.md", "---\nname: release-notes\ndescription: Viết ghi chú phát hành từ commit.\n---\n# r\n"));
+            h.Vm.Discover.LinkText = "file://" + skills;
+            Harness.Wait(h.Vm.Discover.AddLinkCommand.ExecuteAsync(null), 30_000);
+            Shot(h, $"kham-pha-nguon-{theme}");
+
+            // Cập nhật lên 1.1.0 cho cả máy; rồi git pull đem về project.toml ghi 1.0.0: dự án cần bản riêng 1.0.0 (máy giữ 1.1.0), chip "Repo đổi".
+            card.IsExpanded = true;
+            Harness.Wait(card.UpdateCommand.ExecuteAsync(null));
+            Harness.Until(() => !card.HasUpdate && !card.Busy);
+            var project = Directory.CreateDirectory(Path.Combine(h.Dir, "shop-api")).FullName;
+            Harness.Wait(h.Vm.Project.OpenAsync(project));
+            h.Vm.Lens = Lens.Project;
+            Harness.Wait(h.Vm.Project.TrustCommand.ExecuteAsync(null));
+            var file = Toolbox.Core.Projects.ProjectFile.LoadOrNew(project);
+            file.PutMcp(new Toolbox.Core.Projects.ProjectMcp("ai.autorfp/mcp", "1.0.0", ["api_host"]));
+            file.Save(project);
+            Harness.Until(() => h.Vm.Project.Needs.Count == 1 && h.Vm.Activity.Jobs.Any(j => j.ChipText.StartsWith("Repo đổi", StringComparison.Ordinal)));
+            Shot(h, $"du-an-khac-ban-{theme}");
+        }
+        finally { Theme("default"); }
+    }
+
+    /// <summary>§11, 2026-12-18 lần 5: mỗi nơi một bản, ô "Phiên bản" kiểu IDE, dùng chung bản đã cài, đổi riêng dự án.</summary>
+    [AvaloniaTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void Chup_moi_noi_mot_ban(string theme)
+    {
+        Theme(theme);
+        try
+        {
+            using var h = new Harness();
+            h.Versions[("ai.autorfp/mcp", "1.0.0")] = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "serverjson", "remote-url-variables.json"));
+            h.Versions[("ai.autorfp/mcp", "1.1.0")] = UpdateSourceTests.Autorfp110;
+            h.Init();
+            UpdateSourceTests.Publish(h, UpdateSourceTests.Autorfp110);
+            Harness.Wait(h.Vm.Discover.RefreshAsync());
+            var card = h.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp");
+            card.IsExpanded = true;
+            Harness.Until(() => card.HasVersions);
+            card.Inputs.Single().Value = "api.autorfp.ai";
+            card.SelectedVersion = card.Versions.Single(v => v.Version == "1.0.0");
+            Shot(h, $"kham-pha-phien-ban-{theme}");
+            Harness.Wait(card.PrimaryAsync());
+            Harness.Until(() => card.IsInstalled && !card.Busy);
+
+            var web = Directory.CreateDirectory(Path.Combine(h.Dir, "web")).FullName;
+            h.Host.NextFolder = web;
+            Harness.Wait(h.Vm.Discover.TargetProjectCommand.ExecuteAsync(null));
+            card.IsExpanded = true;
+            Harness.Until(() => card.ProjectScope && card.HasVersions);
+            card.SelectedVersion = card.Versions.Single(v => v.Version == "1.0.0");
+            Shot(h, $"kham-pha-dung-chung-{theme}");
+            Harness.Wait(card.PrimaryAsync());
+            Harness.Until(() => card.IsInstalled && !card.Busy);
+
+            card.SelectedVersion = card.Versions.Single(v => v.Version == "1.1.0");
+            Harness.Wait(card.PrimaryAsync());
+            Harness.Until(() => card.Installed?.Version == "1.1.0" && !card.Busy);
+            card.IsExpanded = true;
+            Harness.Until(() => card.PrecedenceNote is not null);
+            h.Window.Height = 900; // thấy cả "Đang dùng ở" và lưu ý client nào dùng bản nào
+            Shot(h, $"kham-pha-moi-noi-mot-ban-{theme}");
+            h.Window.Height = 720;
+
+            // Repo lùi về 1.0.0 (git pull): dòng "Khác bản" của Dự án, Cài đủ đổi riêng dự án, máy này giữ bản của mình.
+            Toolbox.Core.Install.ProjectLock.Put(web, Toolbox.Core.Install.ProjectLock.Read(web).Single() with { Version = "1.0.0" });
+            h.Vm.Lens = Lens.Project;
+            Harness.Wait(h.Vm.Project.TrustCommand.ExecuteAsync(null));
+            Harness.Wait(h.Vm.Project.RefreshAsync());
+            Harness.Until(() => h.Vm.Project.Needs.Count == 1);
+            Shot(h, $"du-an-doi-rieng-{theme}");
+        }
+        finally { Theme("default"); }
+    }
+
+    /// <summary>§11, 2026-12-18 lần 6: cập nhật theo nơi ("Chỉ dự án web", "Mọi nơi"), gỡ theo nơi, dọn kho, cập nhật bộ, kiểm skill.</summary>
+    [AvaloniaTheory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void Chup_cap_nhat_theo_noi(string theme)
+    {
+        Theme(theme);
+        try
+        {
+            using var h = new Harness();
+            h.Versions[("ai.autorfp/mcp", "1.0.0")] = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "serverjson", "remote-url-variables.json"));
+            h.Versions[("ai.autorfp/mcp", "1.1.0")] = UpdateSourceTests.Autorfp110;
+            h.Init();
+            var card = h.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp");
+            card.IsExpanded = true;
+            card.Inputs.Single().Value = "api.autorfp.ai";
+            Harness.Wait(card.PrimaryAsync());
+            Harness.Until(() => card.IsInstalled && !card.Busy);
+            UpdateSourceTests.Publish(h, UpdateSourceTests.Autorfp110);
+            Harness.Wait(h.Vm.Discover.RefreshAsync());
+            card = h.Vm.Discover.Cards.First(c => c.Name == "ai.autorfp/mcp");
+
+            var web = Directory.CreateDirectory(Path.Combine(h.Dir, "web")).FullName;
+            h.Host.NextFolder = web;
+            Harness.Wait(h.Vm.Discover.TargetProjectCommand.ExecuteAsync(null));
+            card.IsExpanded = true;
+            Harness.Until(() => card.ProjectScope && card.HasVersions);
+            card.SelectedVersion = card.Versions.Single(v => v.Version == "1.0.0");
+            Harness.Wait(card.PrimaryAsync());
+            Harness.Until(() => card.IsInstalled && !card.Busy);
+            card.IsExpanded = true;
+            Harness.Until(() => card.CanUpdateOnlyHere);
+            Shot(h, $"kham-pha-cap-nhat-theo-noi-{theme}");
+
+            h.Window.Height = 900;
+            Harness.Wait(card.RemoveCommand.ExecuteAsync(null));
+            Harness.Until(() => true);
+            h.Window.GetVisualDescendants().OfType<Avalonia.Controls.Button>().First(b => b.Name == "RemoveButton").FindAncestorOfType<Avalonia.Controls.ScrollViewer>()!.ScrollToEnd();
+            Shot(h, $"kham-pha-go-theo-noi-{theme}");
+            card.ConfirmRemove = false;
+            h.Window.Height = 720;
+
+            // Của tôi: một bản thừa, một bộ có bản mới.
+            Harness.Wait(h.Vm.Services.Db(conn =>
+            {
+                new Toolbox.Core.Install.InstalledStore(conn).Add("mcp", "ai.autorfp/mcp", "0.9.0", null, null, null);
+                var bundles = new Toolbox.Core.Install.BundleStore(conn);
+                bundles.Add(bundles.Create("team"), Toolbox.Core.Install.Places.At(conn, "mcp", "ai.autorfp/mcp", Toolbox.Core.Clients.ClientScope.User)!.Id);
+                return 0;
+            }));
+            h.Vm.Lens = Lens.Mine;
+            Harness.Wait(h.Vm.Mine.RefreshAsync());
+            Harness.Until(() => h.Vm.Mine.HasUnused);
+            Shot(h, $"cua-toi-don-kho-{theme}");
+
+            // Dự án: kiểm cập nhật skill.
+            var src = Directory.CreateDirectory(Path.Combine(h.Dir, "src", "review-skill")).FullName;
+            File.WriteAllText(Path.Combine(src, "SKILL.md"), "---\nname: review-skill\ndescription: Soát code.\n---\n\n# Bản 1\n");
+            Toolbox.Core.Install.SkillInstaller.Install(src, "review-skill", ["codex"], Toolbox.Core.Clients.ClientScope.Project(web), Path.Combine(h.Dir, "src"), "local");
+            File.WriteAllText(Path.Combine(src, "SKILL.md"), "---\nname: review-skill\ndescription: Soát code.\n---\n\n# Bản 2\n");
+            h.Vm.Lens = Lens.Project;
+            Harness.Wait(h.Vm.Project.OpenAsync(web));
+            Harness.Wait(h.Vm.Project.CheckSkillsCommand.ExecuteAsync(null));
+            Harness.Until(() => h.Vm.Project.HasSkillUpdates);
+            Shot(h, $"du-an-kiem-skill-{theme}");
         }
         finally { Theme("default"); }
     }

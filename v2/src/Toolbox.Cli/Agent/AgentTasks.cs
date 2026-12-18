@@ -7,6 +7,7 @@ using Microsoft.Data.Sqlite;
 using Toolbox.Core;
 using Toolbox.Core.Agents;
 using Toolbox.Core.Catalog;
+using Toolbox.Core.Clients;
 using Toolbox.Core.Data;
 using Toolbox.Core.Flow;
 using Toolbox.Core.Install;
@@ -277,8 +278,11 @@ public sealed class AgentTasks(ToolboxPaths paths, string? agentName, FlowLaunch
 
     // ---------------- propose_install ----------------
 
-    /// <summary>Đề xuất cài một mục trong catalog (R-51). Không cài: người dùng duyệt ở Toolbox rồi tự bấm Cài &amp; Nối.</summary>
-    public AgentReply ProposeInstall(string name, string? reason, string? dir)
+    /// <summary>
+    /// Đề xuất cài một mục trong catalog (R-51). Không cài: người dùng duyệt ở Toolbox rồi tự bấm Cài &amp; Nối. <paramref name="version"/>
+    /// (ADR-016 D6): bản cụ thể agent cần; người dùng thấy bản đó chọn sẵn ở ô "Phiên bản". Nơi (dự án hoặc máy) đã có đúng bản đó thì báo.
+    /// </summary>
+    public AgentReply ProposeInstall(string name, string? reason, string? dir, string? version = null)
     {
         using var conn = Open();
         if (FindAgent(conn) is not { } agent) return AgentReply.Fail(NotRegistered);
@@ -291,9 +295,18 @@ public sealed class AgentTasks(ToolboxPaths paths, string? agentName, FlowLaunch
             project = ProjectDir(dir, agent);
             if (!agent.CanSee(project)) return Logged(conn, agent, "propose_install", hit.Name, "denied", project, RunApprovals.ScopeMessage);
         }
-        if (new InstalledStore(conn).List().Any(i => i.Name == hit.Name))
+        version = string.IsNullOrWhiteSpace(version) ? null : version.Trim();
+        if (version is not null && VersionSpec.Parse(version) is not { IsExact: true })
+            return AgentReply.Fail($"version cần một bản cụ thể (vd. 1.2.3), không phải \"{version}\".");
+        if (hit.Kind == CatalogKind.Mcp)
+        {
+            var scope = project is null ? ClientScope.User : ClientScope.Project(project);
+            if (Places.At(conn, "mcp", hit.Name, scope) is { } at && (version is null || at.Version == version))
+                return AgentReply.Fail($"{hit.Name} đã cài cho {Places.Text(scope)} (bản {at.Version}). Xem status.");
+        }
+        else if (new InstalledStore(conn).List().Any(i => i.Name == hit.Name))
             return AgentReply.Fail($"{hit.Name} đã cài. Xem status.");
-        var payload = Serialize(new JsonObject { ["kind"] = CatalogStore.KindText(hit.Kind), ["version"] = hit.Version });
+        var payload = Serialize(new JsonObject { ["kind"] = CatalogStore.KindText(hit.Kind), ["version"] = version ?? hit.Version, ["pinned"] = version is not null });
         var p = new ProposalStore(conn).Add(agent, ProposalKind.Install, hit.Name, payload, string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(), project);
         new ActivityLog(conn).Append(agent, "propose_install", hit.Name, "pending", project);
         return AgentReply.Json(new JsonObject

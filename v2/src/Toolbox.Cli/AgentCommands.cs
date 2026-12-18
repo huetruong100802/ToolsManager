@@ -175,7 +175,11 @@ internal sealed class AgentCommands(TextWriter stdout, TextWriter stderr, Toolbo
     {
         Directory.CreateDirectory(paths.DataDir);
         using var conn = Schema.OpenAndMigrate(paths.Database);
-        var sync = new ProjectSync(conn, adapters ?? ClientRegistry.All(paths), env ?? Environment.GetEnvironmentVariable);
+        using var http = Toolbox.Core.Catalog.RegistryClient.CreateHttpClient();
+        // Lock ghim bản khác catalog: lấy đúng bản đó từ registry (ADR-016 bước 2, như pnpm install --frozen-lockfile).
+        var sync = new ProjectSync(conn, adapters ?? ClientRegistry.All(paths), env ?? Environment.GetEnvironmentVariable,
+            (name, version, c) => new Toolbox.Core.Catalog.RegistryClient(http).GetVersionAsync(name, version, c), paths,
+            (name, c) => new Toolbox.Core.Catalog.RegistryClient(http).ListVersionsAsync(name, c));
         if (!new ProjectStore(conn).IsTrusted(dir))
             return await Refused(a, AgentReply.Fail($"Dự án {dir} chưa được tin: mở dự án trong Toolbox, xem project.toml rồi bấm \"Tin dự án này\" trước khi cài.", "denied"));
         var results = await sync.InstallAllAsync(dir, true, null, ct);
@@ -195,8 +199,8 @@ internal sealed class AgentCommands(TextWriter stdout, TextWriter stderr, Toolbo
     public async Task<int> ProposeAsync(Args a)
     {
         if (a.Positional.Count != 1 || !a.Has("--agent"))
-            return await Usage("toolbox propose <tên trong catalog> --agent <tên agent> [--reason \"…\"] [--project <thư mục>]");
-        var reply = Tasks(a).ProposeInstall(a.Positional[0], a.Value("--reason"), a.Value("--project"));
+            return await Usage("toolbox propose <tên trong catalog> --agent <tên agent> [--reason \"…\"] [--project <thư mục>] [--pin <bản>]");
+        var reply = Tasks(a).ProposeInstall(a.Positional[0], a.Value("--reason"), a.Value("--project"), a.Value("--pin"));
         if (!reply.Ok) return await Refused(a, reply);
         if (a.Json) await _out.WriteLineAsync(reply.Text);
         else await _out.WriteLineAsync(JsonNode.Parse(reply.Text)!["message"]!.GetValue<string>());

@@ -237,6 +237,19 @@ public sealed class McpAgentToolsTests
         Assert.Empty(new Toolbox.Core.Install.InstalledStore(db.Conn).List());
         Assert.True((await Call(c, "propose_install", new() { ["name"] = "khong-co" })).Error);
 
+        // ADR-016 D6: xin một bản cụ thể; bản phải là bản chính xác. Dự án đã có đúng bản đó thì báo, máy này thì chưa.
+        Assert.True((await Call(c, "propose_install", new() { ["name"] = "io.github.microsoft/playwright-mcp", ["version"] = "^1.0", ["project"] = project })).Error);
+        var pinned = await Call(c, "propose_install", new() { ["name"] = "io.github.microsoft/playwright-mcp", ["version"] = "0.9", ["project"] = project });
+        Assert.False(pinned.Error, pinned.Text);
+        Assert.Contains(new ProposalStore(db.Conn).Pending(), p => p.PayloadJson.Contains("\"version\":\"0.9\"") && p.PayloadJson.Contains("\"pinned\":true"));
+        var installed = new Toolbox.Core.Install.InstalledStore(db.Conn);
+        var id = installed.Add("mcp", "io.github.microsoft/playwright-mcp", "0.9", null, null, null);
+        new Toolbox.Core.Clients.Connections(db.Conn).Record(id, "cursor", Toolbox.Core.Clients.ClientScope.Project(project), new Toolbox.Core.Install.ServerRunSpec("playwright", Toolbox.Core.Install.SpecType.Http, null, [], new Dictionary<string, string>(), "https://p.test/mcp", new Dictionary<string, string>()));
+        var again = await Call(c, "propose_install", new() { ["name"] = "io.github.microsoft/playwright-mcp", ["version"] = "0.9", ["project"] = project });
+        Assert.True(again.Error);
+        Assert.Contains("đã cài cho dự án repo (bản 0.9)", again.Text);
+        installed.Delete(id);
+
         var status = await Call(c, "status");
         Assert.False(status.Error, status.Text);
         Assert.Contains("\"installed\":[]", status.Text);

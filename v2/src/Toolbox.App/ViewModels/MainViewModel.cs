@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Toolbox.App.Services;
+using Toolbox.Core.Clients;
 using Toolbox.Core.Health;
 using Toolbox.Core.Install;
 
@@ -16,8 +17,10 @@ public enum Lens { Discover, Mine, Project, Settings }
 public sealed partial class MainViewModel : ObservableObject
 {
     private CancellationTokenSource? _debounce;
-    private Dictionary<string, InstalledItem> _installed = new(StringComparer.Ordinal);
+    private Dictionary<string, List<InstalledItem>> _installed = new(StringComparer.Ordinal);
+    private IReadOnlyList<ConnectionRow> _connections = [];
     private IReadOnlyDictionary<long, HealthResult> _health = new Dictionary<long, HealthResult>();
+    private Dictionary<long, IReadOnlyList<ClientScope>> _scopes = [];
 
     public MainViewModel() : this(AppServices.Default(), new NullUiHost()) { }
 
@@ -82,7 +85,89 @@ public sealed partial class MainViewModel : ObservableObject
         _proposalTimer.Start();
         await RefreshInstalledAsync();
         await Discover.RefreshAsync();
-        if (Discover.IsEmptyCatalog) _ = Discover.SyncAsync();
+        if (Discover.IsEmptyCatalog || AutoSync && await RegistryIsStaleAsync()) _ = Discover.SyncAsync();
+    }
+
+    /// <summary>Đồng bộ registry ở nền khi lần trước đã quá một ngày, để biết bản mới (R-17). Test tắt.</summary>
+    public bool AutoSync { get; set; } = true;
+
+    private Task<bool> RegistryIsStaleAsync() => Services.Db(conn =>
+        new Toolbox.Core.Catalog.CatalogStore(conn).GetSource(Toolbox.Core.Catalog.RegistrySync.OfficialSourceId) is { LastSync: { } t }
+        && DateTimeOffset.UtcNow - t > TimeSpan.FromHours(24));
+
+    /// <summary>
+    /// Cập nhật một MCP server lên bản trong catalog (R-17, ADR-016 bước 1), dùng chung cho Khám phá và Của tôi. Mọi nơi đang dùng
+    /// chung dòng này (máy này và các dự án) được ghi lại, nơi đã có bản riêng thì không đụng (ADR-016 D2); dự án có <c>.toolbox/lock.json</c> được ghi bản mới để commit.
+    /// Biến mới bắt buộc chưa có giá trị thì dừng và nói mở thẻ để nhập.
+    /// </summary>
+    public async Task<bool> UpdateAsync(InstalledItem item, string title)
+    {
+        var env = Services.Env;
+        var job = Activity.Run($"Cập nhật {title}", async (job, ct) =>
+        {
+            var (u, applied) = await Services.DbAsync(async conn =>
+            {
+                var u = Updates.Plan(conn, item, null, env);
+                if (u.Error is not null || u.MissingValues.Count > 0) return (u, (UpdateApplied?)null);
+                var values = u.Plan!.Plan.Inputs.Where(i => env(i.Id) is { Length: > 0 })
+                    .ToDictionary(i => i.Id, i => env(i.Id)!, StringComparer.Ordinal);
+                return (u, await Updates.ApplyAsync(conn, Services.Lifecycle(conn), u, values, ct));
+            });
+            if (u.Error is not null) { job.Fail($"{title}: {u.Error}"); return; }
+            if (u.MissingValues.Count > 0) { job.Fail($"{title} {u.To} cần nhập {string.Join(", ", u.MissingValues)}: mở thẻ, bấm Nhập lại giá trị."); return; }
+            foreach (var c in u.Changes) job.Write(c);
+            if (applied!.Missing.Count > 0) { job.Fail($"{title}: thiếu giá trị {string.Join(", ", applied.Missing)}."); return; }
+            foreach (var p in applied.ProjectsTouched)
+                job.Write($"Ghi bản {u.To} vào .toolbox/lock.json của {p}: commit để máy khác Cài đủ đúng bản này.");
+            job.Summary = $"{title}: {u.From} → {u.To}" + (applied.ProjectsTouched.Count > 0 ? $" · ghi lock {applied.ProjectsTouched.Count} dự án" : "");
+        });
+        await job.Completion;
+        await RefreshInstalledAsync();
+        return job.State == JobState.Done;
+    }
+
+    /// <summary>Cập nhật riêng một nơi lên bản mới nhất trong catalog (ADR-016 D6); nơi khác dùng chung dòng cũ giữ bản cũ.</summary>
+    public async Task<bool> UpdatePlaceAsync(InstalledItem item, ClientScope scope, string title)
+    {
+        var env = Services.Env;
+        var place = Places.Text(scope);
+        var job = Activity.Run($"Cập nhật {title} cho {place}", async (job, ct) =>
+        {
+            var (u, applied) = await Services.DbAsync(async conn =>
+            {
+                var u = Updates.Plan(conn, item, null, env);
+                if (u.Error is not null || u.MissingValues.Count > 0) return (u, (UpdateApplied?)null);
+                var values = u.Plan!.Plan.Inputs.Where(i => env(i.Id) is { Length: > 0 })
+                    .ToDictionary(i => i.Id, i => env(i.Id)!, StringComparer.Ordinal);
+                return (u, await Updates.MovePlaceAsync(Services.Lifecycle(conn), u, scope, values, ct));
+            });
+            if (u.Error is not null) { job.Fail($"{title}: {u.Error}"); return; }
+            if (u.MissingValues.Count > 0) { job.Fail($"{title} {u.To} cần nhập {string.Join(", ", u.MissingValues)}: mở thẻ, bấm Nhập lại giá trị."); return; }
+            foreach (var c in u.Changes) job.Write(c);
+            if (applied!.Missing.Count > 0) { job.Fail($"{title}: thiếu giá trị {string.Join(", ", applied.Missing)}."); return; }
+            foreach (var p in applied.ProjectsTouched)
+                job.Write($"Ghi bản {u.To} vào .toolbox/lock.json của {p}: commit để máy khác Cài đủ đúng bản này.");
+            job.Summary = $"{title} ở {place}: {u.From} → {u.To}";
+        });
+        await job.Completion;
+        await RefreshInstalledAsync();
+        return job.State == JobState.Done;
+    }
+
+    /// <summary>Cập nhật mọi bản cũ của <paramref name="name"/> ở mọi nơi (ADR-016 D6 "mọi nơi").</summary>
+    public async Task<bool> UpdateEverywhereAsync(string name, string title)
+    {
+        var env = Services.Env;
+        var job = Activity.Run($"Cập nhật {title} mọi nơi", async (job, ct) =>
+        {
+            var (problems, projects, updated) = await Services.DbAsync(conn => VersionAdmin.UpdateEverywhereAsync(conn, Services.Lifecycle(conn), name, null, env, ct));
+            foreach (var p in projects.Distinct()) job.Write($"Ghi bản mới vào .toolbox/lock.json của {p}: commit để máy khác Cài đủ đúng bản này.");
+            if (problems.Count > 0) { job.Fail($"{title}: cập nhật {updated} bản, chưa được: " + string.Join("; ", problems)); return; }
+            job.Summary = $"{title}: cập nhật {updated} bản";
+        });
+        await job.Completion;
+        await RefreshInstalledAsync();
+        return job.State == JobState.Done;
     }
 
     private long _lastProposal;
@@ -140,6 +225,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnQueryChanged(string value)
     {
+        Discover.QueryChanged();
         _ = Palette.UpdateAsync(value);
         if (value.Length > 0 && value[0] is '>' or '@' or '#') return;
         _debounce?.Cancel();
@@ -157,9 +243,11 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Đọc lại lock + lần kiểm gần nhất, áp vào thẻ Khám phá, làm mới Của tôi và Dự án.</summary>
     public async Task RefreshInstalledAsync()
     {
-        var (items, health) = await Services.Db(conn => (new InstalledStore(conn).List(), new HealthStore(conn).Latest()));
-        _installed = items.Where(i => i.Kind == "mcp").GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var (items, health, connections) = await Services.Db(conn => (new InstalledStore(conn).List(), new HealthStore(conn).Latest(), new Connections(conn).List()));
+        _installed = items.Where(i => i.Kind == "mcp").GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        _connections = connections;
         _health = health;
+        _scopes = connections.GroupBy(c => c.InstalledId).ToDictionary(g => g.Key, g => (IReadOnlyList<ClientScope>)g.Select(c => c.Scope).Distinct().ToList());
         ApplyInstalledToCards();
         if (Mine.Loaded || Lens == Lens.Mine) await Mine.RefreshAsync();
         if (Lens == Lens.Project) await Project.RefreshAsync();
@@ -169,7 +257,7 @@ public sealed partial class MainViewModel : ObservableObject
     public Task ReenterAsync(string name) => OpenCardAsync(name, reenter: true);
 
     /// <summary>Mở thẻ một mục ở Khám phá (từ Của tôi hoặc Dự án); <paramref name="projectScope"/> chọn sẵn phạm vi dự án đang mở.</summary>
-    public async Task OpenCardAsync(string name, bool reenter, bool projectScope = false)
+    public async Task OpenCardAsync(string name, bool reenter, bool projectScope = false, string? version = null)
     {
         Lens = Lens.Discover;
         Query = "";
@@ -183,6 +271,7 @@ public sealed partial class MainViewModel : ObservableObject
             card = Discover.Cards.FirstOrDefault(c => c.Name == name);
         }
         if (card is null) return;
+        card.PreferredVersion = version;
         card.IsExpanded = true;
         card.ReenterMode = reenter;
         if (projectScope && Project.HasProject) card.ProjectScope = true;
@@ -194,16 +283,47 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var c in Discover.Cards) ApplyInstalled(c);
     }
 
+    /// <summary>Nơi đang xem ở Khám phá: dự án đang mở khi "Cài cho" chọn dự án, nếu không là máy này.</summary>
+    internal ClientScope PlaceScope => Discover.ForProject && Project.Path is { } p ? ClientScope.Project(p) : ClientScope.User;
+
+    /// <summary>
+    /// Mỗi nơi một bản (ADR-016 D1, D2): thẻ nhận mọi nơi đang dùng tên này, và "đã cài" là dòng mà nơi đang xem nối tới. Dòng chưa nối
+    /// ở đâu (client bị gỡ tay) vẫn tính là đã cài để bấm Nối lại.
+    /// </summary>
     internal void ApplyInstalled(CardViewModel card)
     {
-        var item = card.IsMcp ? _installed.GetValueOrDefault(card.Name) : null;
+        var rows = card.IsMcp ? _installed.GetValueOrDefault(card.Name) : null;
+        var places = rows is null ? [] : Toolbox.Core.Install.Places.From(rows, _connections);
+        var here = PlaceScope;
+        var item = places.FirstOrDefault(p => Toolbox.Core.Install.Places.Same(p.Scope, here))?.Item
+            ?? rows?.FirstOrDefault(r => places.All(p => p.Item.Id != r.Id));
+        card.InstalledPlaces = places;
         card.Installed = item;
         card.Health = item is null ? null : _health.GetValueOrDefault(item.Id) ?? card.Health;
+        card.InstalledWhere = WhereText(places, Project.Path);
+    }
+
+    /// <summary>
+    /// Đã có ở đâu, theo dự án đang mở: "máy này", "dự án này", "dự án web"; các nơi khác bản thì kèm bản ("máy này 1.0.0, dự án này 1.1.0").
+    /// </summary>
+    internal static string? WhereText(IReadOnlyList<Place> places, string? project)
+    {
+        if (places.Count == 0) return null;
+        var current = project is null ? null : ClientScope.Project(project);
+        string Label(Place p) => p.Scope.Kind == ScopeKind.User ? "máy này"
+            : current is not null && Toolbox.Core.Install.Places.Same(p.Scope, current) ? "dự án này" : p.Text;
+        int Rank(Place p) => p.Scope.Kind == ScopeKind.User ? 0 : Label(p) == "dự án này" ? 1 : 2;
+        var versions = places.Select(p => p.Item.Version).Distinct(StringComparer.Ordinal).Count() > 1;
+        var parts = places.OrderBy(Rank).Select(p => versions ? $"{Label(p)} {p.Item.Version}" : Label(p)).ToList();
+        if (parts.Count > 3) parts = [.. parts.Take(2), $"{parts.Count - 2} nơi khác"];
+        return string.Join(", ", parts);
     }
 
     internal void OnProjectChanged()
     {
+        ApplyInstalledToCards();
         OnPropertyChanged(nameof(ProjectButtonText));
+        Discover.ProjectChanged();
         if (Mine.Loaded) _ = Mine.RefreshAsync();
     }
 

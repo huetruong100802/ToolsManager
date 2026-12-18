@@ -29,6 +29,8 @@
                          Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
                          Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
               <Button Classes="accent" Content="{Binding FixText}" Command="{Binding FixCommand}" IsVisible="{Binding HasError}" IsEnabled="{Binding !Busy}" />
+              <Button Classes="icon install" ToolTip.Tip="{Binding UpdateTip}" AutomationProperties.Name="{Binding UpdateText}" Command="{Binding UpdateCommand}"
+                      IsVisible="{Binding HasUpdate}" IsEnabled="{Binding !Busy}"><c:Icon Data="{StaticResource IcUpgrade}" /></Button>
               <Button Classes="icon" ToolTip.Tip="Kiểm server" AutomationProperties.Name="Kiểm" Command="{Binding CheckCommand}" IsVisible="{Binding !HasError}" IsEnabled="{Binding !Busy}"><c:Icon Data="{StaticResource IcPulse}" /></Button>
             </StackPanel>
           </Grid>
@@ -185,6 +187,12 @@
                 <TextBlock Classes="heading num" Text="{Binding UnmanagedCount}" />
               </StackPanel>
             </Grid>
+            <!-- Dọn kho (ADR-016 D9) -->
+            <StackPanel Spacing="6" IsVisible="{Binding HasUnused}">
+              <Button x:Name="PruneButton" Content="{Binding PruneText}" Command="{Binding PruneCommand}" AutomationProperties.Name="Dọn bản không dùng"
+                      ToolTip.Tip="Gỡ các bản không nối ở đâu, không trong bộ nào, không có trong lock của dự án nào" />
+              <TextBlock Classes="warn" Text="Bấm lần nữa để gỡ các bản đó (không đụng cache của npm, uv, docker)." TextWrapping="Wrap" IsVisible="{Binding ConfirmPrune}" />
+            </StackPanel>
             <Separator Margin="0" />
             <!-- Bộ công cụ (R-30) -->
             <TextBlock Classes="caps" Text="BỘ" />
@@ -202,6 +210,8 @@
                       <TextBlock Classes="meta" Text="{Binding CountText}" TextWrapping="Wrap" />
                       <WrapPanel>
                         <Button Margin="0,0,4,0" Content="Áp…" Command="{Binding StartApplyCommand}" VerticalAlignment="Center" />
+                        <Button Margin="0,0,4,0" Content="{Binding UpdateBundleText}" Command="{Binding UpdateBundleCommand}" IsVisible="{Binding HasOutdated}"
+                                VerticalAlignment="Center" ToolTip.Tip="Lên bản mới cho các mục của bộ; dự án khai bundle:tên-bộ theo bộ" />
                         <Button Classes="icon" ToolTip.Tip="Đổi tên" AutomationProperties.Name="Đổi tên" Command="{Binding StartRenameCommand}"><c:Icon Data="{StaticResource IcEdit}" Width="16" Height="16" /></Button>
                         <Button Classes="icon danger" ToolTip.Tip="Xoá bộ" AutomationProperties.Name="Xoá bộ" Command="{Binding DeleteCommand}"><c:Icon Data="{StaticResource IcTrash}" Width="16" Height="16" /></Button>
                       </WrapPanel>

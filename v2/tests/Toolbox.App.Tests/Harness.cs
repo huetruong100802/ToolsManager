@@ -28,6 +28,9 @@ public sealed class Harness : IDisposable
     /// <summary>Biến môi trường giả của "máy" này (giá trị biến của server lấy từ biến cùng tên, R-50/R-32).</summary>
     public Dictionary<string, string> Env { get; } = [];
     public MainViewModel Vm { get; }
+
+    /// <summary><c>server.json</c> từng bản mà registry giả trả (tên, bản) → JSON.</summary>
+    public Dictionary<(string, string), string> Versions { get; } = [];
     public MainWindow Window { get; }
 
     public string CursorConfig => Path.Combine(Dir, "cursor", "mcp.json");
@@ -67,8 +70,19 @@ public sealed class Harness : IDisposable
             // Shim ghi vào thư mục tạm, không đụng ~/.local/bin hay PATH thật.
             Shim = () => new Toolbox.Core.Shim.CommandShim(Path.Combine(Dir, "bin"), Path.Combine(Dir, "app", "Toolbox"), windows: false),
             SetUserPath = (d, add) => PathCalls.Add((d, add)),
+            // Registry giả cho "đúng bản lock": chỉ trả các bản test gieo vào Versions.
+            FetchVersion = (name, version, _) => Task.FromResult<JsonElement?>(Versions.TryGetValue((name, version), out var j)
+                ? JsonDocument.Parse(j).RootElement.Clone() : null),
+            // Danh sách bản giả (ô "Phiên bản"): các bản gieo vào Versions, mới nhất trước, bản cao nhất là "mới nhất".
+            ListVersions = (name, _) =>
+            {
+                var list = Versions.Where(v => v.Key.Item1 == name)
+                    .OrderByDescending(v => v.Key.Item2, Comparer<string>.Create(Toolbox.Core.Install.VersionOrder.Compare)).ToList();
+                return Task.FromResult<IReadOnlyList<ServerVersion>>(list.Select((v, i) =>
+                    new ServerVersion(v.Key.Item2, JsonDocument.Parse(v.Value).RootElement.Clone(), i == 0, "active", null)).ToList());
+            },
         };
-        Vm = new MainViewModel(services, Host);
+        Vm = new MainViewModel(services, Host) { AutoSync = false };
         Window = new MainWindow { DataContext = Vm, Width = 1100, Height = 720 };
         Vm.Host = Host; // test thay clipboard/chọn thư mục bằng bản giả
         Window.Show();

@@ -32,6 +32,7 @@ public sealed partial class ProjectNeedViewModel(ProjectViewModel owner, Project
         NeedState.NeedsValues => "Cần nhập giá trị",
         NeedState.NeedsRuntime => "Thiếu runtime",
         NeedState.Modified => "Đã sửa tay",
+        NeedState.Version => "Khác bản",
         _ => "Không tự cài được",
     };
 
@@ -39,7 +40,7 @@ public sealed partial class ProjectNeedViewModel(ProjectViewModel owner, Project
     public string StatusKind => need.State switch
     {
         NeedState.Ok => "ok",
-        NeedState.Install or NeedState.Connect => "warn",
+        NeedState.Install or NeedState.Connect or NeedState.Version => "warn",
         _ => "bad",
     };
 
@@ -57,6 +58,25 @@ public sealed partial class ProjectNeedViewModel(ProjectViewModel owner, Project
     private Task ActAsync() => need.State == NeedState.NeedsValues && need.Kind == "mcp"
         ? owner.Main.OpenCardAsync(need.Name, reenter: false, projectScope: true)
         : need.Fix is { } fix ? owner.Main.Host.CopyAsync(fix) : Task.CompletedTask;
+}
+
+/// <summary>Một skill sau "Kiểm cập nhật skill" (ADR-016 D10, như <c>npx skills check</c>): khớp nguồn, có bản mới, đã sửa tay, không kiểm được.</summary>
+public sealed partial class SkillUpdateViewModel(ProjectViewModel owner, SkillUpdate u) : ObservableObject
+{
+    public string Name => u.DirName;
+    public string Detail => u.Detail;
+    public string StateText => u.State switch
+    {
+        SkillUpdateState.UpToDate => "Mới nhất",
+        SkillUpdateState.HasUpdate => "Có bản mới",
+        SkillUpdateState.Modified => "Đã sửa tay",
+        _ => "Không kiểm được",
+    };
+    public string StatusKind => u.State switch { SkillUpdateState.UpToDate => "ok", SkillUpdateState.HasUpdate => "warn", _ => "bad" };
+    public bool CanUpdate => u.State == SkillUpdateState.HasUpdate;
+
+    [RelayCommand]
+    private Task UpdateAsync() => owner.UpdateSkillAsync(u.DirName);
 }
 
 /// <summary>Một stack phát hiện trong dự án (T-402), có nút tìm công cụ agent hợp với stack.</summary>
@@ -153,9 +173,54 @@ public sealed partial class ProjectViewModel : ObservableObject
     private string _workflowText = "";
 
     public bool HasNeeds => Needs.Count > 0;
+
+    /// <summary>Dự án có skill trong <c>skills-lock.json</c>: cho kiểm cập nhật theo nguồn (ADR-016 D10).</summary>
+    public bool HasSkills => Needs.Any(n => n.Need.Kind == "skill");
+    public ObservableCollection<SkillUpdateViewModel> SkillUpdates { get; } = [];
+    public bool HasSkillUpdates => SkillUpdates.Count > 0;
+
+    /// <summary>"Kiểm cập nhật skill": lấy nguồn (clone nông GitHub hoặc thư mục cục bộ) rồi so hash với lock; không sửa gì.</summary>
+    [RelayCommand]
+    private async Task CheckSkillsAsync()
+    {
+        if (Path is not { } p) return;
+        var services = Main.Services;
+        IReadOnlyList<SkillUpdate> found = [];
+        var job = Main.Activity.Run($"Kiểm cập nhật skill của {Name}", async (job, ct) =>
+        {
+            found = await services.DbAsync(conn => services.ProjectSync(conn).CheckSkillsAsync(p, ct));
+            foreach (var f in found) job.Write($"{f.DirName}: {f.Detail}");
+            var updates = found.Count(f => f.State == SkillUpdateState.HasUpdate);
+            job.Summary = updates == 0 ? $"{found.Count} skill: không có bản mới" : $"{updates}/{found.Count} skill có bản mới";
+        });
+        await job.Completion;
+        if (Path != p) return;
+        SkillUpdates.Clear();
+        foreach (var f in found.OrderBy(f => f.State != SkillUpdateState.HasUpdate).ThenBy(f => f.DirName, StringComparer.Ordinal))
+            SkillUpdates.Add(new SkillUpdateViewModel(this, f));
+        OnPropertyChanged(nameof(HasSkillUpdates));
+    }
+
+    /// <summary>Cập nhật một skill theo nguồn (như <c>npx skills update</c>): ghi thư mục skill và <c>skills-lock.json</c> của repo; cần tin dự án.</summary>
+    internal async Task UpdateSkillAsync(string dirName)
+    {
+        if (Path is not { } p) return;
+        if (!Trusted) { Main.Activity.Run($"Cập nhật skill {dirName}", (job, _) => { job.Fail("Dự án chưa được tin: bấm \"Tin dự án này\" trước khi cập nhật."); return Task.CompletedTask; }); return; }
+        var services = Main.Services;
+        var job = Main.Activity.Run($"Cập nhật skill {dirName}", async (job, ct) =>
+        {
+            var r = await services.DbAsync(conn => services.ProjectSync(conn).UpdateSkillAsync(p, dirName, ct));
+            job.Summary = $"{dirName}: {r.Message}";
+            if (!r.Ok) job.Fail(job.Summary);
+        });
+        await job.Completion;
+        SkillUpdates.Clear();
+        OnPropertyChanged(nameof(HasSkillUpdates));
+        await RefreshAsync();
+    }
     public bool HasNotes => Notes.Count > 0;
     public bool HasRecent => Recent.Count > 0;
-    private bool AnyInstallable => Needs.Any(n => n.Need.State is NeedState.Install or NeedState.Connect);
+    private bool AnyInstallable => Needs.Any(n => n.Need.AutoInstallable);
 
     /// <summary>Dự án lạ có thứ để cài: hỏi tin trước (R-33).</summary>
     public bool ShowTrustBanner => HasProject && !Trusted && Needs.Any(n => n.Need.State != NeedState.Ok);
@@ -169,12 +234,15 @@ public sealed partial class ProjectViewModel : ObservableObject
         var (recent, status, runs) = await services.Db(conn =>
         {
             var rec = new ProjectStore(conn).Recent().Select(p => p.Path).ToList();
-            var st = path is null ? null : new ProjectSync(conn, services.Adapters, services.Env).Inspect(path);
+            var st = path is null ? null : services.ProjectSync(conn).Inspect(path);
             var runs = path is null ? [] : new Toolbox.Core.Flow.RunStore(conn).Recent(path, 5);
             return (rec, st, runs);
         });
         var scan = path is null ? null : await Task.Run(() => StackDetector.Detect(path));
         if (path != Path) return;
+        // Mốc "số mục thiếu" của watcher: làm mới chỉ được hạ (sau khi cài); tăng thì chỉ watcher ghi, kèm chip "Repo đổi". Nếu làm mới
+        // cũng nâng mốc thì khi nó đọc file mới trước watcher (máy chậm), watcher thấy không tăng và không báo.
+        _lastMissing = Math.Min(_lastMissing, status?.MissingCount ?? 0);
         Recent.Clear();
         foreach (var r in recent.Where(r => r != path)) Recent.Add(new RecentProject(this, r));
         Needs.Clear();
@@ -207,6 +275,7 @@ public sealed partial class ProjectViewModel : ObservableObject
         OnPropertyChanged(nameof(HasStacks));
         OnPropertyChanged(nameof(CanCreateMise));
         OnPropertyChanged(nameof(HasNeeds));
+        OnPropertyChanged(nameof(HasSkills));
         OnPropertyChanged(nameof(HasNotes));
         OnPropertyChanged(nameof(HasRecent));
         OnPropertyChanged(nameof(ShowTrustBanner));
@@ -226,6 +295,8 @@ public sealed partial class ProjectViewModel : ObservableObject
         await Main.Services.Db(conn => new ProjectStore(conn).Touch(full));
         IsWorkflowOpen = false;
         Path = full;
+        _lastMissing = int.MaxValue; // lần làm mới đầu đặt mốc cho dự án vừa mở, không báo những gì đã thiếu sẵn
+        Watch(full);
         Main.OnProjectChanged();
         await RefreshAsync();
     }
@@ -261,7 +332,7 @@ public sealed partial class ProjectViewModel : ObservableObject
         var job = Main.Activity.Run($"Cài đủ cho {Name}", async (job, ct) =>
         {
             var results = await services.DbAsync(conn =>
-                new ProjectSync(conn, services.Adapters, services.Env).InstallAllAsync(p, services.CheckAfterInstall, null, ct));
+                services.ProjectSync(conn).InstallAllAsync(p, services.CheckAfterInstall, null, ct));
             foreach (var r in results) job.Write((r.Ok ? "Xong " : "Chưa xong ") + $"{r.Need.Name}: {r.Message}");
             job.Summary = $"{Name}: {results.Count(r => r.Ok)}/{results.Count} mục";
             if (results.Any(r => !r.Ok)) job.Fail(job.Summary);
@@ -270,6 +341,77 @@ public sealed partial class ProjectViewModel : ObservableObject
         finally { Busy = false; }
         await Main.RefreshInstalledAsync();
         await RefreshAsync();
+    }
+
+    // ---------------- theo dõi repo (§11, 2026-12-18 lần 4) ----------------
+
+    private FileSystemWatcher? _rootWatcher;
+    private FileSystemWatcher? _toolboxWatcher;
+    private CancellationTokenSource? _watchDebounce;
+    private int _lastMissing = int.MaxValue;
+
+    /// <summary>
+    /// Theo dõi file khai công cụ của dự án đang mở (<c>.toolbox/project.toml</c>, <c>.toolbox/lock.json</c>, <c>skills-lock.json</c>): sau
+    /// <c>git pull</c> hay khi agent sửa repo, danh sách "cần có" tự làm mới; thiếu thêm mục thì báo ở dải hoạt động. Không tự cài (R-33).
+    /// </summary>
+    private void Watch(string? dir)
+    {
+        _rootWatcher?.Dispose();
+        _toolboxWatcher?.Dispose();
+        _rootWatcher = _toolboxWatcher = null;
+        if (dir is null || !Directory.Exists(dir)) return;
+        try
+        {
+            _rootWatcher = NewWatcher(dir);
+            var tb = System.IO.Path.Combine(dir, ".toolbox");
+            if (Directory.Exists(tb)) _toolboxWatcher = NewWatcher(tb);
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or PlatformNotSupportedException) { /* không theo dõi được: vẫn làm mới khi mở lăng kính */ }
+    }
+
+    private FileSystemWatcher NewWatcher(string dir)
+    {
+        var w = new FileSystemWatcher(dir) { IncludeSubdirectories = false, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite };
+        FileSystemEventHandler on = (_, e) => { if (IsWatched(e.Name)) Changed(); };
+        w.Changed += on;
+        w.Created += on;
+        w.Deleted += on;
+        w.Renamed += (_, e) => { if (IsWatched(e.Name) || IsWatched(e.OldName)) Changed(); };
+        w.EnableRaisingEvents = true;
+        return w;
+    }
+
+    private static bool IsWatched(string? name) =>
+        name is ".toolbox" or "skills-lock.json" or "project.toml" or "lock.json";
+
+    private void Changed()
+    {
+        var cts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _watchDebounce, cts)?.Cancel();
+        _ = Task.Delay(400, cts.Token).ContinueWith(t =>
+        {
+            if (!t.IsCanceled) Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = OnRepoChangedAsync());
+        }, TaskScheduler.Default);
+    }
+
+    /// <summary>File khai công cụ đổi: dựng lại watcher (<c>.toolbox</c> có thể vừa được tạo), so số mục thiếu, báo nếu tăng.</summary>
+    internal async Task OnRepoChangedAsync()
+    {
+        if (Path is not { } p) return;
+        if (_toolboxWatcher is null && Directory.Exists(System.IO.Path.Combine(p, ".toolbox"))) Watch(p);
+        var before = _lastMissing;
+        var services = Main.Services;
+        var status = await services.Db(conn => services.ProjectSync(conn).Inspect(p));
+        if (p != Path) return;
+        _lastMissing = status.MissingCount;
+        if (status.MissingCount > before)
+        {
+            var missing = status.Needs.Where(n => n.State != NeedState.Ok).Select(n => n.Name).ToList();
+            Main.Activity.Notify("Repo đổi", $"{Name}: {status.MissingCount} mục cần cài",
+                $"File khai công cụ của {Name} vừa đổi (git pull, agent hay người khác sửa): {string.Join(", ", missing)}.",
+                status.Trusted ? "Mở lăng kính Dự án, bấm \"Cài đủ cho dự án này\"." : "Dự án chưa được tin: xem project.toml rồi bấm \"Tin dự án này\" trước khi cài.");
+        }
+        if (Main.Lens == Lens.Project) await RefreshAsync();
     }
 
     /// <summary>T-402: ghi mise.toml mẫu theo stack (không ghi đè file có sẵn), rồi mở file cho người dùng xem.</summary>

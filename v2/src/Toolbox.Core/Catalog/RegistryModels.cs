@@ -48,6 +48,18 @@ public sealed record Repository(
     [property: JsonPropertyName("source")] string? Source,
     [property: JsonPropertyName("subfolder")] string? Subfolder);
 
+/// <summary>Một bản trong danh sách <c>/versions</c>: <c>server.json</c> của bản đó, có phải mới nhất, trạng thái (<c>active</c>, <c>deprecated</c>…).</summary>
+public sealed record ServerVersion(string Version, JsonElement Server, bool IsLatest, string? Status, DateTimeOffset? PublishedAt)
+{
+    /// <summary>Mới nhất trước (theo thứ tự semver), bỏ mục không có <c>version</c>.</summary>
+    public static IReadOnlyList<ServerVersion> From(ServerList list) => list.Servers
+        .Select(r => (r, v: r.Server.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null))
+        .Where(x => x.v is not null)
+        .Select(x => new ServerVersion(x.v!, x.r.Server.Clone(), x.r.Meta?.Official?.IsLatest == true, x.r.Meta?.Official?.Status, x.r.Meta?.Official?.PublishedAt))
+        .OrderByDescending(x => x.Version, Comparer<string>.Create(Install.VersionOrder.Compare))
+        .ToList();
+}
+
 [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = false)]
 [JsonSerializable(typeof(ServerList))]
 [JsonSerializable(typeof(ServerResponse))]
