@@ -469,6 +469,7 @@ Dùng bản phát hành `v2.*` hoặc artifact `toolbox-v2-release` của CI; đ
 
 (Ý tưởng ngoài spec ghi ở đây, không code.)
 
+- **Phiên bản theo nơi dùng, kiểu pnpm** (người dùng hỏi 2026-12-18): kho nhiều bản, mỗi nơi (máy này, từng dự án) một bản, "Cài đủ" đúng bản lock, kiểm/đổi/cập nhật bản theo nơi dùng, bộ làm catalog, dọn bản không dùng. Bản nháp `docs/architecture/ADR/ADR-016-phien-ban-theo-noi-dung.md` (Proposed), chờ người dùng quyết. Phát hiện khi soạn: R-17 mới có ở Core, giao diện và CLI chưa kiểm/hiện/áp cập nhật (T-214 ghi Xong theo test Core; trạng thái "Có cập nhật" của §5.4 chưa có).
 - **Chạy nền tách khỏi cửa sổ** (v1 `DetachedRun`, `--run-stack`): lần chạy sống tiếp khi đóng giao diện/terminal, dừng từ tiến trình khác qua file dừng. Hoãn từ T-405/T-503 (§11 P5).
 
 ## 11. Nhật ký lệch plan và số đo

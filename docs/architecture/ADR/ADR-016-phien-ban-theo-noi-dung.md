@@ -1,0 +1,114 @@
+# ADR-016: Phiên bản công cụ theo nơi dùng (máy này, từng dự án), học cách của pnpm
+
+- Trạng thái: **Proposed** (2026-12-18). Bản nháp do agent soạn theo câu hỏi của người dùng: "có bản cập nhật thì sao, muốn đổi version thì sao,
+  hai dự án dùng chung nhưng khác version, chung version, máy này; nên tham khảo kiểu pnpm". **Người dùng quyết định**; chưa được chấp nhận,
+  chưa có dòng mã nào theo ADR này.
+- Liên quan: ADR-014 (Toolbox v2), `docs/plan-v2.md` R-16, R-17, R-21, R-30, R-32, §4.2, §4.4, §11 P4 (mục "Phiên bản"),
+  `docs/research-v2-prior-art.md` §1 (API registry), §9 (pnpm).
+
+## Bối cảnh: v2 đang làm gì với phiên bản (đọc mã ngày 2026-12-18)
+
+1. **Một bản cho cả máy.** Bảng `installed` (lock máy) có một dòng cho mỗi tên; `McpSetup.InstallAsync` từ chối cài lần hai
+   ("đã cài (phiên bản X). Gỡ trước rồi cài lại."). Kết nối của máy này và của mọi dự án đều trỏ vào dòng đó, nên **hai dự án không thể dùng
+   hai bản khác nhau**, và dự án không thể khác bản với máy.
+2. **Lệnh chạy đã ghim bản**: `npx -y <gói>@<bản>`, `uvx <gói>==<bản>`, `dnx <gói>@<bản>`, `docker run <ảnh>:<bản>` (`RunSpecBuilder`).
+   Toolbox không tự tải gói npm/PyPI/NuGet/OCI; bytes nằm trong cache của npm, uv, dotnet, docker, vốn đã dùng chung giữa các nơi.
+   Chỉ `.mcpb` và skill là thư mục do Toolbox chép.
+3. **R-17 (cập nhật) mới có ở Core**: `UpdateDiff.Compare` và `Lifecycle.ApplyMcpUpdateAsync` có test, nhưng giao diện và CLI **chưa kiểm,
+   chưa hiện, chưa áp** cập nhật; trạng thái "Có cập nhật" của §5.4 chưa có. Nút "Nhập lại giá trị" là chỗ duy nhất gọi `ApplyMcpUpdateAsync`.
+4. **Lock dự án chưa thật sự khoá**: catalog chỉ giữ bản mới nhất, nên "Cài đủ" cài bản catalog dù `lock.json` ghi bản khác (§11 P4,
+   chỉ báo "Dự án ghi bản X, catalog có Y").
+5. **Registry có bản cũ**: `GET /v0.1/servers/{name}/versions` và `/versions/{version}` (research §1). Gọi thật 2026-12-18:
+   `io.github.brave/brave-search-mcp-server` trả 55 bản (`2.2.0` có `isLatest`, `2.1.5`, `2.1.3`…), lấy riêng `2.1.5` được (HTTP 200).
+
+## pnpm làm thế nào (nguồn: research §9)
+
+- **Kho địa chỉ theo nội dung**: mỗi bản lưu một lần trên đĩa, dự án nào dùng thì liên kết vào; dự án khác bản thì kho có cả hai bản,
+  cùng bản thì dùng chung.
+- **Khai và khoá tách nhau**: `package.json` khai khoảng (`^1.2.0`), `pnpm-lock.yaml` khoá bản chính xác. CI dùng `--frozen-lockfile`:
+  cài đúng lock, không sửa lock.
+- **`pnpm outdated`**: cột Current / Wanted (mới nhất hợp khoảng) / Latest; `-r` cho mọi dự án, cột *Dependents* chỉ ra dự án nào đang ở bản
+  nào khi chúng khác nhau.
+- **`pnpm update`**: mặc định trong khoảng đã khai; `--latest` vượt khoảng; `pnpm up foo@2` lên/hạ về bản chỉ định; ghi lại cả khai báo lẫn lock.
+- **Catalog**: một chỗ khai bản dùng chung (`catalog:` trong `package.json`), sửa một dòng là mọi dự án theo; catalog có tên cho nhóm cần bản khác.
+- **Toàn máy**: `pnpm add -g` cài riêng, không dính dự án nào.
+- **`pnpm store prune`**: xoá bản trong kho không dự án nào còn dùng; vô hại, cần lại thì tải lại.
+
+## Quyết định đề xuất
+
+**D1. Nơi dùng là đơn vị phiên bản.** Có hai loại nơi: *máy này* (như `pnpm add -g`) và *từng dự án* (như `package.json` của dự án).
+Trong một nơi, mỗi công cụ đúng một bản (mọi client của nơi đó dùng cùng bản). Khác nơi thì khác bản được.
+
+| Tình huống | Sau ADR này |
+|---|---|
+| Máy này dùng bản A | Cấu hình chung của client ghi lệnh ghim A |
+| Dự án X và Y cùng bản A | Một dòng bản A trong kho, hai nhóm kết nối trỏ vào; cập nhật một chỗ hay từng chỗ đều được |
+| Dự án X bản A, dự án Y bản B | Hai dòng trong kho; mỗi dự án ghi lệnh ghim bản của nó vào cấu hình dự án và `lock.json` |
+| Máy này bản A, dự án X bản B | Như trên; client nào dùng bản nào khi trùng tên thì **chưa có nguồn**, xem "Câu hỏi mở" |
+
+**D2. Kho nhiều bản.** `installed` thành một dòng cho mỗi (loại, tên, bản, cách chạy). `connection` trỏ vào đúng dòng bản. Thư mục do Toolbox
+chép theo bản (`packages/<tên>/<bản>/` cho `.mcpb`). Migration mới chỉ thêm (quy tắc §4.2). Giá trị biến (kể cả bí mật DPAPI) gắn với
+(tên công cụ, nơi dùng) chứ không với dòng bản, để đổi bản không phải nhập lại.
+
+**D3. Khai và khoá.** `project.toml` `[[mcp]] version`: mặc định **bản chính xác** (`"2.1.5"`); cho phép khoảng (`"^2.1"`, `"~2.1"`, `"latest"`)
+và `"bundle:<tên bộ>"` (D8). `lock.json` luôn là bản đã giải. Máy này: khai và khoá cùng nằm trong SQLite.
+*Lý do mặc định là bản chính xác (khác mặc định `^` của pnpm)*: một bản MCP server mới có thể đổi danh sách tool và lượng token agent phải đọc;
+R-17 yêu cầu "chỉ cập nhật khi người dùng bấm".
+
+**D4. "Cài đủ" = `--frozen-lockfile`.** Cài đúng bản trong `lock.json`, lấy `server.json` của bản đó qua `/versions/{version}` và đệm vào catalog;
+không sửa file của repo (giữ quyết định §11 P4). Không có mạng và chưa đệm bản đó thì báo rõ, không âm thầm cài bản khác. Sửa lệch §11 P4 mục "Phiên bản".
+
+**D5. Kiểm cập nhật = `pnpm outdated -r`.** Sau mỗi lần đồng bộ registry, so mọi nơi dùng với bản mới nhất (`isLatest`) và bản mới nhất hợp
+khoảng đã khai. Của tôi › *Cần chú ý*: một hàng mỗi công cụ, cột *Đang dùng* / *Hợp khoảng* / *Mới nhất* / *Dùng ở*
+(ví dụ "máy này 2.1.5 · shop-api 2.1.5 · web 2.0.0"). Khám phá: hàng đã cài có nhãn "Có bản 2.2.0". CLI `toolbox outdated [--json]`,
+mã thoát 1 khi có mục cũ (như pnpm) để dùng trong CI.
+
+**D6. Cập nhật = `pnpm update`.** Chọn phạm vi: *một nơi*, *mọi nơi đang ở bản này*, hoặc *mọi nơi*. Luôn hiện khác biệt trước (`UpdateDiff`:
+bản, lệnh, biến mới bắt buộc, biến bị bỏ), người dùng bấm mới áp (R-17). Mặc định trong khoảng; nút thứ hai "lên mới nhất" (`--latest`).
+Áp cho dự án thì ghi `project.toml` + `lock.json` (như pnpm ghi `package.json` + lock), rồi ghi lại cấu hình client và kiểm sức khoẻ (R-27).
+Agent vẫn chỉ đề xuất (R-51): `propose_install` nhận thêm bản.
+
+**D7. Đổi bản = `pnpm up foo@2`.** Thẻ có ô "Phiên bản": danh sách từ `/versions` (đánh dấu mới nhất, bản đang dùng ở đâu, bản `deprecated`).
+Chọn bản cũ hơn là hạ bản; cùng luồng khác biệt và áp như D6. Hữu ích khi bản mới hỏng (J3).
+
+**D8. Một bản chung cho nhiều dự án = catalog.** Bộ (R-30) ghim bản cho từng mục. Dự án khai `version = "bundle:web"` (như `catalog:`).
+Cập nhật mục trong bộ một lần → Toolbox liệt kê dự án theo bộ, áp cho từng dự án (mỗi repo có diff `lock.json` riêng). Dự án cần bản khác
+thì khai bản riêng, không theo bộ (như catalog có tên). Bộ nằm trên máy; máy khác vẫn "Cài đủ" nhờ `lock.json`.
+
+**D9. Dọn kho = `pnpm store prune`.** Dòng bản không còn kết nối và không `lock.json` nào đã biết tham chiếu → nút "Dọn bản không dùng" xoá thư mục
+Toolbox chép (`.mcpb`, skill). Không đụng cache của npm, uv, dotnet, docker (không phải của Toolbox); chỉ gợi ý lệnh dọn của từng công cụ
+sau khi có nguồn cho lệnh đó (§0.3).
+
+**D10. Skill và plugin.** Skill: bản là commit của repo nguồn; "có cập nhật" khi repo nguồn có commit mới; dự án ghim theo `skills-lock.json`
+(hash, T-212). Plugin Claude Code: Claude Code tự quản bản qua `claude plugin`; Toolbox chỉ hiển thị.
+
+**D11. Server từ xa** (`remotes`) không có bản trên máy; "cập nhật" chỉ khi `server.json` mới đổi URL, header hoặc biến.
+
+## Câu hỏi mở (phải có nguồn trước khi làm phần liên quan)
+
+- **Cùng tên server ở cả máy này và dự án**: Claude Code, Codex, Cursor, VS Code dùng bản nào? `claude mcp add --help` (2.1.351) chỉ liệt kê
+  phạm vi `local`, `user`, `project`, không nói thứ tự ưu tiên. Chưa có nguồn thì Toolbox chỉ cảnh báo "máy này và dự án cùng có <tên>,
+  khác bản" và không khẳng định bản nào chạy.
+- Registry trả `/versions` một lần (55 bản, `metadata.count`), chưa thấy phân trang; cần đọc `openapi.yaml` trước khi dựa vào.
+
+## Phương án khác đã xét
+
+1. **Giữ một bản cho cả máy** (như hiện tại, kiểu `npm -g`): đơn giản, nhưng không trả lời được "hai dự án khác bản" và "Cài đủ" vẫn không khoá.
+2. **Mỗi dự án tự chép riêng, không có kho**: không biết "bản nào đang dùng ở đâu" nên không có `outdated -r`, không dọn được.
+3. **Đề xuất**: kho nhiều bản + nơi dùng + khai/khoá + catalog bằng bộ, như trên.
+
+## Thứ tự làm (nếu chấp nhận; số việc T-… gán khi đưa vào §6)
+
+1. Kiểm và hiện cập nhật cho cách dùng hiện tại (D5 phần một bản mỗi máy, D6 "lên mới nhất"): **đã nằm trong spec** (R-17, §5.4), làm được
+   không cần ADR này.
+2. "Cài đủ" đúng bản lock (D4), đệm `server.json` theo bản.
+3. Kho nhiều bản và nơi dùng (D1, D2), migration chỉ thêm, giữ dữ liệu cũ (mỗi dòng cũ thành bản của mọi kết nối hiện có).
+4. Đổi bản và cập nhật theo phạm vi (D6, D7), CLI `outdated`/`update`.
+5. Bộ ghim bản (D8).
+6. Dọn kho (D9).
+
+## Hệ quả (nếu chấp nhận)
+
+- `docs/plan-v2.md`: R-16, R-17 viết lại theo D1–D6; §4.2 (bảng `installed`, `connection`, `secret`), §4.4 (`version` nhận khoảng và `bundle:`).
+- `project.toml` cũ (bản chính xác) vẫn đúng nghĩa, không cần chuyển đổi.
+- Thêm việc kiểm tay trên Windows: hai dự án hai bản cùng một client.
