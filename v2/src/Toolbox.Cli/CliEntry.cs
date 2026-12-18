@@ -11,7 +11,7 @@ namespace Toolbox.Cli;
 /// </summary>
 public static class CliEntry
 {
-    public static readonly string[] Commands = ["mcp", "search", "show", "add", "remove", "connect", "check", "status", "run", "logs", "project", "propose", "version", "help"];
+    public static readonly string[] Commands = ["mcp", "search", "show", "add", "remove", "connect", "check", "status", "outdated", "update", "prune", "run", "logs", "project", "propose", "version", "help"];
 
     public static bool IsCommand(string[] args) =>
         args.Length > 0 && (Commands.Contains(args[0]) || args[0] is "--help" or "-h" or "--version");
@@ -20,7 +20,7 @@ public static class CliEntry
     {
         switch (args[0])
         {
-            case "add" or "remove" or "connect" when args.Contains("--agent"):
+            case "add" or "remove" or "connect" or "update" or "prune" when args.Contains("--agent"):
                 await stderr.WriteLineAsync("Lỗi: " + AgentCommands.AgentCannotInstall(args[0]));
                 return 3;
             case "run" or "logs" or "project" or "propose":
@@ -39,7 +39,7 @@ public static class CliEntry
                 return await McpHost.RunAsync(args[1..]);
             case "check" when args.Contains("--"):
                 return await CheckAsync(args[1..], stdout, stderr);
-            case "search" or "show" or "add" or "remove" or "connect" or "check" or "status":
+            case "search" or "show" or "add" or "remove" or "connect" or "check" or "status" or "outdated" or "update" or "prune":
                 var a = new Args(args[1..]);
                 var cmd = new Commands(stdout, stderr, ToolboxPaths.Default(), prompt: Console.IsInputRedirected ? null : ReadSecret);
                 return args[0] switch
@@ -51,6 +51,9 @@ public static class CliEntry
                     "connect" => await cmd.ConnectAsync(a),
                     "check" when a.Positional.Count == 1 => await cmd.CheckInstalledAsync(a),
                     "check" => await CheckAsync([], stdout, stderr),
+                    "outdated" => await cmd.OutdatedAsync(a),
+                    "update" => await cmd.UpdateAsync(a),
+                    "prune" => await cmd.PruneAsync(a),
                     _ => await cmd.StatusAsync(a),
                 };
             case "version" or "--version":
@@ -65,8 +68,14 @@ public static class CliEntry
                       toolbox add <tên> [--client a,b] [--project <thư mục>] [--set K=V]… [--no-check]
                                                       cài, ghi vào client, kiểm; bí mật lấy từ biến môi trường cùng tên
                       toolbox connect <tên> --client a,b [--project <thư mục>]
-                      toolbox remove <tên>            gỡ khỏi client rồi xoá file Toolbox quản lý
-                      toolbox check <tên> | check -- <lệnh> [tham số…]
+                      toolbox remove <tên> [--project <thư mục> | --all]
+                                                      gỡ khỏi một nơi (mặc định máy này); --all gỡ mọi bản
+                      toolbox check <tên> [--project <thư mục>] | check -- <lệnh> [tham số…]
+                      toolbox outdated [--offline] [--all-rows]
+                                                      nơi nào dùng bản cũ (thoát 1 nếu có)
+                      toolbox update <tên> [--project <thư mục> | --all] [--latest]
+                                                      lên bản mới cho một nơi hoặc mọi nơi
+                      toolbox prune [--dry-run]       gỡ các bản không còn nơi nào dùng
                       toolbox status                  đã cài, lệch/mất, client, runtime
                       toolbox project [thư mục]       stack, task mise, công cụ, lần chạy gần đây
                       toolbox project init [thư mục]  tạo mise.toml theo stack và .toolbox/project.toml (không ghi đè)
@@ -74,7 +83,7 @@ public static class CliEntry
                       toolbox run <task> [--project <thư mục>] [--wait <giây>] [--hold] [--agent <tên>]
                                                       chạy task mise và các task nó cần (dự án phải được tin)
                       toolbox logs [id] [--project <thư mục>] [--tail <số dòng>]
-                      toolbox propose <tên> --agent <tên agent> [--reason "…"]
+                      toolbox propose <tên> --agent <tên agent> [--reason "…"] [--pin <bản>]
                                                       agent đề xuất cài; người dùng duyệt ở Toolbox
                       toolbox mcp [--agent <tên>]     chạy MCP server qua stdio
                       toolbox version

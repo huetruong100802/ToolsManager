@@ -102,6 +102,36 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <!-- Cập nhật skill (ADR-016 D10, như npx skills check / update) -->
+          <StackPanel Spacing="8" Margin="0,10,0,0" IsVisible="{Binding HasSkills}">
+            <Button x:Name="CheckSkillsButton" HorizontalAlignment="Left" Command="{Binding CheckSkillsCommand}" AutomationProperties.Name="Kiểm cập nhật skill"
+                    ToolTip.Tip="So skill với nguồn trong skills-lock.json (clone nông GitHub); không sửa gì">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <c:Icon Data="{StaticResource IcUpgrade}" Width="16" Height="16" />
+                <TextBlock Text="Kiểm cập nhật skill" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <ItemsControl x:Name="SkillUpdateList" ItemsSource="{Binding SkillUpdates}" IsVisible="{Binding HasSkillUpdates}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SkillUpdateViewModel">
+                  <Border Classes="inset" Padding="12,8">
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                      <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="meta" Text="{Binding Detail}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Text="{Binding StateText}"
+                                 Classes.ok="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=ok}"
+                                 Classes.warn="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=warn}"
+                                 Classes.bad="{Binding StatusKind, Converter={x:Static c:Eq.Instance}, ConverterParameter=bad}" />
+                      <Button Grid.Column="2" Classes="accent" Content="Cập nhật" Command="{Binding UpdateCommand}" IsVisible="{Binding CanUpdate}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
           <ItemsControl ItemsSource="{Binding Notes}" IsVisible="{Binding HasNotes}" Margin="0,4,0,0">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="x:String"><TextBlock Classes="meta" Text="{Binding}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>

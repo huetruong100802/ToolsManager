@@ -53,12 +53,13 @@ public sealed class ToolboxTools
     public static CallToolResult ProposeInstall(McpServer server,
         [Description("Tên đúng như trường name của search")] string name,
         [Description("Vì sao cần, một câu cho người dùng đọc")] string? reason = null,
-        [Description("Thư mục dự án cần công cụ này (bỏ trống: toàn máy, hoặc dự án của agent)")] string? project = null)
+        [Description("Thư mục dự án cần công cụ này (bỏ trống: toàn máy, hoặc dự án của agent)")] string? project = null,
+        [Description("Bản cụ thể cần (vd. 1.2.3); bỏ trống: bản mới nhất trong catalog")] string? version = null)
     {
         McpSession.Touch(server);
         return Guard(() =>
         {
-            return Reply(McpSession.Tasks.ProposeInstall(name, reason, project));
+            return Reply(McpSession.Tasks.ProposeInstall(name, reason, project, version));
         });
     }
 

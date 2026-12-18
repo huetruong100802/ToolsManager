@@ -87,10 +87,28 @@ public sealed class Lifecycle(InstalledStore installed, Connections connections,
         var rows = connections.List().Where(r => r.InstalledId == installedId).ToList();
         var here = rows.Where(r => Places.Same(r.Scope, scope)).ToList();
         if (here.Count == 0) throw new InvalidOperationException($"{item.Name} chưa dùng ở {Places.Text(scope)}.");
-        if (here.Count == rows.Count) return (installedId, await ApplyMcpUpdateAsync(installedId, next, identifier, newValues, ct));
-
         var meta = McpInstallMeta.FromJson(item.MetaJson!);
         var values = Values(item, meta, newValues);
+
+        // Đã có dòng khác đúng bản này, cùng cách cài và cùng giá trị biến: nối nơi này vào dùng chung (như kho chung của pnpm), không thêm dòng.
+        var twin = installed.FindAll("mcp", item.Name).FirstOrDefault(o => o.Id != installedId && o.Version == next.Version && o.MetaJson is not null
+            && SameSetup(McpInstallMeta.FromJson(o.MetaJson), next, identifier ?? meta.Identifier) && SameValues(Values(o, McpInstallMeta.FromJson(o.MetaJson), null), values));
+        if (twin is not null)
+        {
+            var tmeta = McpInstallMeta.FromJson(twin.MetaJson!);
+            var tvalues = Values(twin, tmeta, null);
+            foreach (var row in here)
+            {
+                var template = tmeta.AsResult(twin.Version);
+                var (spec, _) = RunSpecBuilder.Resolve(template with { Spec = template.Spec with { Name = row.Name } }, tvalues);
+                await connections.ConnectAsync(twin.Id, Adapter(row.Client), row.Scope, spec!, ct);
+                connections.Forget(installedId, row.Client, row.Scope);
+            }
+            if (here.Count == rows.Count) installed.Delete(installedId); // dòng cũ không còn nơi nào dùng
+            return (twin.Id, []);
+        }
+        if (here.Count == rows.Count) return (installedId, await ApplyMcpUpdateAsync(installedId, next, identifier, newValues, ct));
+
         var (_, missing) = RunSpecBuilder.Resolve(next, values);
         if (missing.Count > 0) return (installedId, missing);
         var id = installed.Add("mcp", item.Name, next.Version, item.Hash, null, McpInstallMeta.From(next, identifier ?? meta.Identifier, values).ToJson());
@@ -103,6 +121,33 @@ public sealed class Lifecycle(InstalledStore installed, Connections connections,
             connections.Forget(installedId, row.Client, row.Scope);
         }
         return (id, []);
+    }
+
+    private static bool SameSetup(McpInstallMeta other, RunSpecResult next, string? identifier) =>
+        other.RegistryType == next.Option.RegistryType && other.Identifier == identifier;
+
+    private static bool SameValues(IReadOnlyDictionary<string, string> a, IReadOnlyDictionary<string, string> b) =>
+        a.Count == b.Count && a.All(kv => b.TryGetValue(kv.Key, out var v) && v == kv.Value);
+
+    /// <summary>
+    /// Gỡ một mục khỏi đúng một nơi (ADR-016 D2): bỏ khỏi client của nơi đó, bỏ khỏi lock/<c>project.toml</c> nếu là dự án. Dòng không còn
+    /// nơi nào dùng thì gỡ hẳn như <see cref="RemoveAsync"/>; còn nơi khác thì giữ dòng (và file) cho nơi đó.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> RemovePlaceAsync(long installedId, ClientScope scope, CancellationToken ct = default)
+    {
+        var item = installed.Get(installedId) ?? throw new InvalidOperationException($"Không có mục {installedId}.");
+        var rows = connections.List().Where(r => r.InstalledId == installedId).ToList();
+        var here = rows.Where(r => Places.Same(r.Scope, scope)).ToList();
+        if (here.Count == rows.Count) return await RemoveAsync(installedId, ct);
+        if (here.Count == 0) throw new InvalidOperationException($"{item.Name} {item.Version} không dùng ở {Places.Text(scope)}.");
+        foreach (var row in here) await connections.DisconnectAsync(installedId, Adapter(row.Client), row.Scope, row.Name, ct);
+        if (scope.ProjectDir is { } p)
+        {
+            ProjectLock.Remove(p, item.Kind, item.Name);
+            if (item.Kind == "mcp" && ProjectFile.Load(p) is { } file && file.RemoveMcp(item.Name)) file.Save(p);
+        }
+        var others = rows.Where(r => !Places.Same(r.Scope, scope)).Select(r => Places.Text(r.Scope)).Distinct().ToList();
+        return [$"Chỉ gỡ khỏi {Places.Text(scope)}; {string.Join(", ", others)} vẫn dùng bản {item.Version}."];
     }
 
     /// <summary>Gỡ một mục. Trả ghi chú (thứ không xoá và lý do).</summary>

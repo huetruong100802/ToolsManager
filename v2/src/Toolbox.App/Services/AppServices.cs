@@ -95,7 +95,7 @@ public sealed class AppServices(ToolboxPaths paths, IReadOnlyDictionary<string, 
 
     /// <summary>Bộ đồng bộ dự án (R-32) có tải đúng bản lock.</summary>
     public Toolbox.Core.Projects.ProjectSync ProjectSync(SqliteConnection conn) =>
-        new(conn, Adapters, Env, FetchVersion ?? FetchFromRegistryAsync, Paths);
+        new(conn, Adapters, Env, FetchVersion ?? FetchFromRegistryAsync, Paths, VersionsAsync);
 
     public Lifecycle Lifecycle(SqliteConnection conn) =>
         new(new InstalledStore(conn), new Connections(conn), SecretStore.IsSupported ? new SecretStore(conn) : null, Adapters, Paths, new ClaudePluginClient());

@@ -219,20 +219,50 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
 
     // ---------------- remove ----------------
 
+    /// <summary>
+    /// Gỡ theo nơi (ADR-016 D2): <c>--project</c> gỡ khỏi dự án đó, không cờ thì gỡ khỏi máy này; nơi khác dùng chung bản đó giữ nguyên.
+    /// <c>--all</c> gỡ mọi bản của tên này ở mọi nơi. Tên chưa nối ở đâu thì gỡ luôn (không có nơi nào để chọn).
+    /// </summary>
     public async Task<int> RemoveAsync(Args a, CancellationToken ct = default)
     {
-        if (a.Positional.Count != 1) return await Usage("toolbox remove <tên> [--json]");
+        if (a.Positional.Count != 1) return await Usage("toolbox remove <tên> [--project <thư mục> | --all] [--json]");
+        var name = a.Positional[0];
         using var conn = Open();
         var store = new InstalledStore(conn);
-        if (store.List().FirstOrDefault(i => i.Name == a.Positional[0]) is not { } item) return await NotInstalled(a.Positional[0]);
-        var life = new Lifecycle(store, new Connections(conn), SecretStore.IsSupported ? new SecretStore(conn) : null, Adapters, paths, new ClaudePluginClient());
+        var rows = store.List().Where(i => i.Name == name).ToList();
+        if (rows.Count == 0) return await NotInstalled(name);
+        var life = NewLifecycle(conn, store);
+        var scope = a.Value("--project") is { } dir ? ClientScope.Project(Path.GetFullPath(dir)) : ClientScope.User;
         try
         {
-            var notes = await life.RemoveAsync(item.Id, ct);
-            if (a.Json) await Write(new JsonObject { ["name"] = item.Name, ["removed"] = true, ["notes"] = new JsonArray(notes.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray()) });
+            var notes = new List<string>();
+            string what;
+            if (a.Has("--all"))
+            {
+                foreach (var row in rows) notes.AddRange(await life.RemoveAsync(row.Id, ct));
+                what = rows.Count == 1 ? $"Đã gỡ {name}." : $"Đã gỡ {rows.Count} bản của {name}.";
+            }
+            else if (Places.At(conn, rows[0].Kind, name, scope) is { } at)
+            {
+                notes.AddRange(await life.RemovePlaceAsync(at.Id, scope, ct));
+                what = $"Đã gỡ {name} khỏi {Places.Text(scope)}.";
+            }
+            else if (a.Value("--project") is null && Places.Of(conn, rows[0].Kind, name).Count == 0)
+            {
+                foreach (var row in rows) notes.AddRange(await life.RemoveAsync(row.Id, ct));
+                what = $"Đã gỡ {name}.";
+            }
             else
             {
-                await stdout.WriteLineAsync($"Đã gỡ {item.Name}.");
+                var places = Places.Of(conn, rows[0].Kind, name).Select(p => p.Text).Distinct().ToList();
+                return await Fail(a, "not-here", $"{name} không có ở {Places.Text(scope)}" + (places.Count > 0 ? $" (đang dùng ở {string.Join(", ", places)})." : "."),
+                    "Thêm --project <thư mục> để gỡ khỏi một dự án, hoặc --all để gỡ mọi bản.");
+            }
+            if (a.Json) await Write(new JsonObject { ["name"] = name, ["removed"] = true, ["scope"] = a.Has("--all") ? "all" : scope.Text,
+                ["project"] = a.Has("--all") ? null : scope.ProjectDir, ["notes"] = Strings(notes) });
+            else
+            {
+                await stdout.WriteLineAsync(what);
                 foreach (var n in notes) await stdout.WriteLineAsync("  " + n);
             }
             return 0;
@@ -244,16 +274,161 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
         }
     }
 
+    private Lifecycle NewLifecycle(SqliteConnection conn, InstalledStore? store = null) =>
+        new(store ?? new InstalledStore(conn), new Connections(conn), SecretStore.IsSupported ? new SecretStore(conn) : null, Adapters, paths, new ClaudePluginClient());
+
     // ---------------- check ----------------
 
+    /// <summary>Kiểm bản đang dùng ở một nơi (<c>--project</c> hoặc máy này); nơi đó chưa có thì bản đầu tiên như trước.</summary>
     public async Task<int> CheckInstalledAsync(Args a, CancellationToken ct = default)
     {
         using var conn = Open();
-        if (new InstalledStore(conn).Find("mcp", a.Positional[0]) is not { } item) return await NotInstalled(a.Positional[0]);
+        var scope = a.Value("--project") is { } dir ? ClientScope.Project(Path.GetFullPath(dir)) : ClientScope.User;
+        var store = new InstalledStore(conn);
+        var item = Places.At(conn, "mcp", a.Positional[0], scope) ?? (a.Value("--project") is null ? store.Find("mcp", a.Positional[0]) : null);
+        if (item is null) return await NotInstalled(a.Positional[0]);
         var health = await new McpSetup(conn, Adapters).CheckInstalledAsync(item, _env, ct);
         if (a.Json) await Write(Health(health));
         else await stdout.WriteLineAsync(HealthLine(health));
         return health.Ok ? 0 : 1;
+    }
+
+    // ---------------- outdated ----------------
+
+    /// <summary>
+    /// Mọi nơi dùng mọi MCP server cùng bản đang dùng, bản hợp khai báo và bản mới nhất (ADR-016 D5, như <c>pnpm outdated -r</c>, research §9).
+    /// Thoát 1 khi có nơi cũ hơn (như pnpm). Chỉ hỏi registry danh sách bản cho tên mà dự án khai bằng khoảng; <c>--offline</c> thì không hỏi.
+    /// </summary>
+    public async Task<int> OutdatedAsync(Args a, CancellationToken ct = default)
+    {
+        using var conn = Open();
+        var rows = VersionAdmin.Outdated(conn);
+        if (!a.Has("--offline") && rows.Where(r => VersionSpec.Parse(r.Declared) is { IsRange: true }).Select(r => r.Name).Distinct().ToList() is { Count: > 0 } ranged)
+        {
+            var versions = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+            using var own = http is null ? RegistryClient.CreateHttpClient() : null;
+            var client = new RegistryClient(http ?? own!);
+            foreach (var n in ranged)
+            {
+                try { versions[n] = (await client.ListVersionsAsync(n, ct)).Where(v => v.Status is not "deleted").Select(v => v.Version).ToList(); }
+                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidDataException or JsonException)
+                {
+                    if (!a.Json) await stderr.WriteLineAsync($"Không tải được danh sách bản của {n} ({e.Message}); cột \"hợp khai báo\" chỉ theo catalog.");
+                }
+            }
+            rows = VersionAdmin.Outdated(conn, versions);
+        }
+        var outdated = rows.Where(r => r.IsOutdated).ToList();
+        var shown = a.Has("--all-rows") ? rows : outdated;
+        if (a.Json)
+            await Write(new JsonArray(shown.Select(r => (JsonNode)new JsonObject
+            {
+                ["name"] = r.Name, ["place"] = r.Place, ["scope"] = r.Scope?.Text, ["project"] = r.Scope?.ProjectDir, ["current"] = r.Current,
+                ["wanted"] = r.Wanted, ["latest"] = r.Latest, ["declared"] = r.Declared, ["outdated"] = r.IsOutdated,
+            }).ToArray()));
+        else if (shown.Count == 0) await stdout.WriteLineAsync(rows.Count == 0 ? "Chưa cài MCP server nào." : "Mọi nơi đều đang dùng bản mới nhất.");
+        else
+        {
+            await stdout.WriteLineAsync($"{"Tên",-32} {"Nơi",-24} {"Đang dùng",-10} {"Hợp khai báo",-12} {"Mới nhất",-10}");
+            foreach (var r in shown)
+                await stdout.WriteLineAsync($"{Short(r.Name, 32),-32} {Short(r.Place, 24),-24} {r.Current,-10} {r.Wanted + (r.Declared is { } d && d != r.Current ? $" ({d})" : ""),-12} {r.Latest,-10}");
+            await stdout.WriteLineAsync("Cập nhật: toolbox update <tên> [--project <thư mục> | --all] [--latest]");
+        }
+        return outdated.Count > 0 ? 1 : 0;
+    }
+
+    // ---------------- update ----------------
+
+    /// <summary>
+    /// Cập nhật theo phạm vi (ADR-016 D6): mặc định chỉ máy này, <c>--project</c> chỉ dự án đó (khai khoảng thì bản cao nhất hợp khoảng, ghim
+    /// đúng bản thì cần <c>--latest</c>), <c>--all</c> mọi nơi lên bản mới nhất. Nơi khác dùng chung bản cũ giữ nguyên trừ khi <c>--all</c>.
+    /// Biến mới bản sau cần: đặt biến môi trường cùng tên.
+    /// </summary>
+    public async Task<int> UpdateAsync(Args a, CancellationToken ct = default)
+    {
+        if (a.Positional.Count != 1) return await Usage("toolbox update <tên> [--project <thư mục> | --all] [--latest] [--json]");
+        var name = a.Positional[0];
+        using var conn = Open();
+        var store = new InstalledStore(conn);
+        if (store.FindAll("mcp", name).Count == 0) return await NotInstalled(name);
+        var life = NewLifecycle(conn, store);
+        try
+        {
+            if (a.Has("--all"))
+            {
+                var (problems, projects, updated) = await VersionAdmin.UpdateEverywhereAsync(conn, life, name, null, _env, ct);
+                if (a.Json) await Write(new JsonObject { ["name"] = name, ["updated"] = updated, ["projects"] = Strings(projects), ["problems"] = Strings(problems) });
+                else
+                {
+                    await stdout.WriteLineAsync(updated == 0 && problems.Count == 0 ? $"{name} đã ở bản mới nhất mọi nơi." : $"Đã cập nhật {updated} bản của {name}.");
+                    foreach (var p in projects.Distinct()) await stdout.WriteLineAsync("  Đã ghi bản mới vào lock của " + p);
+                    foreach (var p in problems) await stderr.WriteLineAsync("  Chưa cập nhật: " + p);
+                }
+                return problems.Count == 0 ? 0 : 1;
+            }
+            var scope = a.Value("--project") is { } dir ? ClientScope.Project(Path.GetFullPath(dir)) : ClientScope.User;
+            if (Places.At(conn, "mcp", name, scope) is not { } item)
+                return await Fail(a, "not-here", $"{name} không có ở {Places.Text(scope)}.", "Xem nơi đang dùng: toolbox outdated --all-rows");
+            using var own = http is null ? RegistryClient.CreateHttpClient() : null;
+            var registry = new RegistryClient(http ?? own!);
+            var (server, reason) = await VersionAdmin.TargetAsync(conn, item, scope, a.Has("--latest"), registry.ListVersionsAsync, ct);
+            if (server is null) return await Fail(a, "no-target", reason!);
+            var u = Updates.Plan(conn, item, server, _env);
+            if (u.Error is not null) return await Fail(a, "update-failed", u.Error);
+            if (u.To == item.Version)
+            {
+                if (a.Json) await Write(new JsonObject { ["name"] = name, ["from"] = item.Version, ["to"] = u.To, ["updated"] = false });
+                else await stdout.WriteLineAsync($"{name} ở {Places.Text(scope)} đã là bản {item.Version}.");
+                return 0;
+            }
+            if (u.MissingValues.Count > 0)
+                return await Fail(a, HealthCode.MissingEnv, $"Bản {u.To} cần {string.Join(", ", u.MissingValues)}.", $"Đặt biến môi trường {string.Join(", ", u.MissingValues)} rồi chạy lại.");
+            var values = u.Plan!.Plan.Inputs.Where(i => _env(i.Id) is { Length: > 0 }).ToDictionary(i => i.Id, i => _env(i.Id)!, StringComparer.Ordinal);
+            var others = Places.SharingWith(conn, item, scope).Select(p => p.Text).Distinct().ToList();
+            var applied = await Updates.MovePlaceAsync(life, u, scope, values, ct);
+            if (applied.Missing.Count > 0) return await Fail(a, HealthCode.MissingEnv, $"Thiếu {string.Join(", ", applied.Missing)}.");
+            if (a.Json)
+                await Write(new JsonObject { ["name"] = name, ["from"] = item.Version, ["to"] = u.To, ["updated"] = true, ["scope"] = scope.Text,
+                    ["project"] = scope.ProjectDir, ["changes"] = Strings(u.Changes), ["keptElsewhere"] = Strings(others) });
+            else
+            {
+                await stdout.WriteLineAsync($"Đã đổi {name} ở {Places.Text(scope)}: {item.Version} → {u.To}.");
+                foreach (var c in u.Changes) await stdout.WriteLineAsync("  " + c);
+                if (others.Count > 0) await stdout.WriteLineAsync($"  {string.Join(", ", others)} vẫn dùng bản {item.Version}.");
+            }
+            return 0;
+        }
+        catch (Exception e) when (e is InvalidOperationException or ClientUnavailableException or IOException)
+        {
+            return await Fail(a, "update-failed", "Chưa cập nhật xong: " + e.Message, (e as ClientUnavailableException)?.ManualStep);
+        }
+    }
+
+    // ---------------- prune ----------------
+
+    /// <summary>Gỡ các bản không còn nơi nào dùng (ADR-016 D9, như <c>pnpm store prune</c>); <c>--dry-run</c> chỉ liệt kê.</summary>
+    public async Task<int> PruneAsync(Args a, CancellationToken ct = default)
+    {
+        using var conn = Open();
+        try
+        {
+            var r = await VersionAdmin.PruneAsync(conn, NewLifecycle(conn), a.Has("--dry-run"), ct);
+            if (a.Json)
+                await Write(new JsonObject { ["dryRun"] = a.Has("--dry-run"), ["removed"] = new JsonArray(r.Removed.Select(i => (JsonNode)new JsonObject
+                    { ["name"] = i.Name, ["version"] = i.Version }).ToArray()), ["notes"] = Strings(r.Notes) });
+            else if (r.Removed.Count == 0) await stdout.WriteLineAsync("Không có bản nào thừa.");
+            else
+            {
+                await stdout.WriteLineAsync(a.Has("--dry-run") ? "Sẽ gỡ:" : "Đã gỡ:");
+                foreach (var i in r.Removed) await stdout.WriteLineAsync($"  {i.Name} {i.Version}");
+                foreach (var n in r.Notes) await stdout.WriteLineAsync("  " + n);
+            }
+            return 0;
+        }
+        catch (Exception e) when (e is InvalidOperationException or ClientUnavailableException or IOException)
+        {
+            return await Fail(a, "prune-failed", "Chưa dọn xong: " + e.Message);
+        }
     }
 
     // ---------------- status ----------------
@@ -332,7 +507,9 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
         ? $"  ✓ {c["client"]}: {c["config"]}" + (c["note"] is { } n ? $" ({n})" : "")
         : $"  ✗ {c["client"]}: {c["error"]}" + (c["manualStep"] is { } m ? $"\n    Tự làm: {m}" : "");
 
-    private static string Short(string s) => s.Length > 110 ? s[..107] + "…" : s;
+    private static string Short(string s, int max = 110) => s.Length > max ? s[..(max - 3)] + "…" : s;
+
+    private static JsonArray Strings(IEnumerable<string> xs) => new(xs.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
 
     private async Task<int> Usage(string text) { await stderr.WriteLineAsync("Cách dùng: " + text); return 2; }
 
@@ -371,7 +548,7 @@ internal sealed class Commands(TextWriter stdout, TextWriter stderr, ToolboxPath
 /// <summary>Tham số dòng lệnh: cờ <c>--x</c>, cờ có giá trị <c>--x v</c> (lặp được), còn lại là vị trí.</summary>
 internal sealed class Args
 {
-    private static readonly HashSet<string> WithValue = ["--kind", "--limit", "--client", "--project", "--option", "--set", "--agent", "--reason", "--wait", "--tail"];
+    private static readonly HashSet<string> WithValue = ["--kind", "--limit", "--client", "--project", "--option", "--set", "--agent", "--reason", "--wait", "--tail", "--pin"];
     private readonly List<(string Key, string? Value)> _flags = [];
     public List<string> Positional { get; } = [];
 

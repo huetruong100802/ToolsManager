@@ -114,20 +114,31 @@ public static class Updates
         var (_, missing) = await lifecycle.MoveMcpPlaceAsync(u.Item.Id, scope, plan.Plan, plan.Identifier, values, ct);
         if (missing.Count > 0) return new UpdateApplied(missing, []);
         if (scope.ProjectDir is not { } dir) return new UpdateApplied([], []);
-        RecordVersion(dir, plan);
+        RecordVersion(dir, plan, leaveBundle: true);
         return new UpdateApplied([], [dir]);
     }
 
-    /// <summary>Ghi bản mới vào lock dự án; <c>project.toml</c> chỉ đổi khi đã khai mục này với một bản (không thêm mục mới).</summary>
-    public static void RecordVersion(string dir, SetupPlan plan)
+    /// <summary>
+    /// Ghi bản mới vào lock dự án; <c>project.toml</c> chỉ đổi khi đã khai mục này với một bản (không thêm mục mới). Khai bằng khoảng thì
+    /// giữ toán tử như <c>pnpm up</c> (<see cref="VersionSpec.Rewrite"/>): <c>^1.0.0</c> lên 1.4.0 vẫn là <c>^1.0.0</c>, lên 2.0.0 thành <c>^2.0.0</c>.
+    /// <paramref name="leaveBundle"/>: dự án khai <c>bundle:</c> mà đổi riêng bản thì rời bộ, ghi bản chính xác.
+    /// </summary>
+    public static void RecordVersion(string dir, SetupPlan plan, bool leaveBundle = false)
     {
         var old = ProjectLock.Read(dir).FirstOrDefault(e => e.Kind == "mcp" && e.Name == plan.Name);
+        var file = ProjectFile.Load(dir);
+        var declared = file?.Mcp.FirstOrDefault(m => m.Name == plan.Name);
+        var now = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
         if (old is not null)
-            ProjectLock.Put(dir, old with { Version = plan.Plan.Version, Source = plan.Option.RegistryType, Identifier = plan.Identifier ?? old.Identifier,
-                InstalledAt = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture) });
-        if (ProjectFile.Load(dir) is { } file && file.Mcp.FirstOrDefault(m => m.Name == plan.Name) is { Version: not null } m)
+            ProjectLock.Put(dir, old with { Version = plan.Plan.Version, Source = plan.Option.RegistryType, Identifier = plan.Identifier ?? old.Identifier, InstalledAt = now });
+        else if (declared is not null) // repo khai mục này mà lock chưa có (khai bằng khoảng, máy này giải ra bản): ghi để máy khác lấy đúng bản
+            ProjectLock.Put(dir, new("mcp", plan.Name, plan.Option.RegistryType, plan.Identifier, plan.Plan.Version, null, now));
+        if (file is not null && declared is { Version: not null } m)
         {
-            file.PutMcp(m with { Version = plan.Plan.Version });
+            var spec = VersionSpec.Parse(m.Version)!;
+            var next = leaveBundle && spec.BundleName is not null ? plan.Plan.Version! : spec.Rewrite(plan.Plan.Version!);
+            if (next == m.Version) return;
+            file.PutMcp(m with { Version = next });
             file.Save(dir);
         }
     }

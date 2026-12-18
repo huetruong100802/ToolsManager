@@ -280,6 +280,15 @@
                             </Button>
                           </Grid>
                           <TextBlock Classes="meta" Text="{Binding UpdateSub}" TextWrapping="Wrap" />
+                          <!-- Phạm vi cập nhật (ADR-016 D6): chỉ nơi đang xem, hoặc mọi nơi đang dùng bản cũ. -->
+                          <WrapPanel IsVisible="{Binding CanUpdateOnlyHere}">
+                            <Button x:Name="UpdateHereButton" Margin="0,0,6,0" Command="{Binding UpdateOnlyHereCommand}" IsEnabled="{Binding !Busy}"
+                                    Content="{Binding UpdateOnlyHereText}" AutomationProperties.Name="{Binding UpdateOnlyHereText}" />
+                          </WrapPanel>
+                          <WrapPanel IsVisible="{Binding CanUpdateEverywhere}">
+                            <Button x:Name="UpdateAllButton" Command="{Binding UpdateEverywhereCommand}" IsEnabled="{Binding !Busy}"
+                                    Content="Mọi nơi" AutomationProperties.Name="Cập nhật mọi nơi" />
+                          </WrapPanel>
                           <ItemsControl ItemsSource="{Binding UpdateChanges}">
                             <ItemsControl.ItemTemplate>
                               <DataTemplate x:DataType="x:String"><TextBlock Classes="mono meta" Text="{Binding}" TextWrapping="Wrap" /></DataTemplate>
@@ -441,8 +450,8 @@
                       <WrapPanel>
                         <Button Classes="accent" Margin="0,0,8,0" Content="Lưu và nối lại" Command="{Binding SaveValuesCommand}" IsVisible="{Binding ReenterMode}" />
                         <Button Classes="icon" ToolTip.Tip="Kiểm server" AutomationProperties.Name="Kiểm" Command="{Binding CheckCommand}" IsVisible="{Binding IsInstalled}" IsEnabled="{Binding !Busy}"><c:Icon Data="{StaticResource IcPulse}" /></Button>
-                        <Button Classes="icon danger" ToolTip.Tip="Gỡ khỏi mọi client" AutomationProperties.Name="Gỡ" Command="{Binding RemoveCommand}" IsVisible="{Binding IsInstalled}" IsEnabled="{Binding !Busy}"><c:Icon Data="{StaticResource IcTrash}" /></Button>
-                        <TextBlock Classes="warn" Text="Bấm Gỡ lần nữa để gỡ khỏi mọi client đã nối." VerticalAlignment="Center" IsVisible="{Binding ConfirmRemove}" />
+                        <Button x:Name="RemoveButton" Classes="icon danger" ToolTip.Tip="{Binding RemoveTip}" AutomationProperties.Name="Gỡ" Command="{Binding RemoveCommand}" IsVisible="{Binding IsInstalled}" IsEnabled="{Binding !Busy}"><c:Icon Data="{StaticResource IcTrash}" /></Button>
+                        <TextBlock Classes="warn" Text="{Binding RemoveConfirmText}" TextWrapping="Wrap" VerticalAlignment="Center" IsVisible="{Binding ConfirmRemove}" />
                       </WrapPanel>
                       </StackPanel>
                   </ScrollViewer>

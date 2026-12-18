@@ -46,7 +46,11 @@ public sealed partial class InstalledCardViewModel(MineViewModel mine, Installed
     public string Name => item.Name;
     public string Title => catalogTitle is { Length: > 0 } t ? t : CardViewModel.ShortName(item.Name);
     public string Meta => string.Join(" · ", new[] { item.Kind.ToUpperInvariant() == "MCP" ? "MCP" : item.Kind, item.Version is { } v ? "v" + v : null,
-        item.Managed ? null : "nhận quản lý" }.Where(x => x is not null));
+        UsedAt, item.Managed ? null : "nhận quản lý" }.Where(x => x is not null));
+
+    /// <summary>Nơi dùng bản này (ADR-016 D1): một tên có thể có nhiều thẻ, mỗi thẻ một bản.</summary>
+    public string? UsedAt => Connections.Count == 0 ? null
+        : "dùng ở " + string.Join(", ", Connections.Select(c => Places.Text(c.Report.Connection.Scope)).Distinct());
     public ObservableCollection<ConnectionLineViewModel> Connections { get; } = [];
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusKind), nameof(HealthText), nameof(FixText), nameof(HasError))]
@@ -149,7 +153,16 @@ public sealed partial class BundleViewModel(MineViewModel mine, Bundle b, IReadO
 {
     public Bundle Bundle => b;
     public string Name => b.Name;
-    public string CountText => b.Items.Count == 0 ? "Trống — thêm mục từ thẻ đã cài" : $"{b.Items.Count} mục: {string.Join(", ", itemNames.Take(3))}{(itemNames.Count > 3 ? "…" : "")}";
+    public string CountText => b.Items.Count == 0 ? "Trống — thêm mục từ thẻ đã cài" : $"{b.Items.Count} mục: {string.Join(", ", itemNames.Take(3))}{(itemNames.Count > 3 ? "…" : "")}" +
+        (OutdatedCount > 0 ? $" · {OutdatedCount} có bản mới" : "");
+
+    /// <summary>Số mục trong bộ có bản mới hơn trong catalog (ADR-016 D8): dự án khai <c>bundle:{Name}</c> theo bộ khi bộ cập nhật.</summary>
+    public int OutdatedCount { get; init; }
+    public bool HasOutdated => OutdatedCount > 0;
+    public string UpdateBundleText => $"Cập nhật bộ ({OutdatedCount})";
+
+    [RelayCommand]
+    private Task UpdateBundleAsync() => mine.UpdateBundleAsync(this);
     public ObservableCollection<ClientChoice> Clients { get; } = [];
 
     [ObservableProperty]
@@ -214,7 +227,22 @@ public sealed partial class ProposalItemViewModel(MineViewModel owner, Toolbox.C
 {
     public Toolbox.Core.Agents.Proposal Proposal { get; } = proposal;
     public bool IsRun => Proposal.Kind == Toolbox.Core.Agents.ProposalKind.Run;
-    public string Title => IsRun ? $"{Proposal.AgentName} xin chạy lệnh" : $"{Proposal.AgentName} đề xuất cài {Proposal.Target}";
+
+    /// <summary>Bản agent xin cụ thể (<c>propose_install</c> có <c>version</c>, ADR-016 D6); null: bản mới nhất.</summary>
+    public string? PinnedVersion
+    {
+        get
+        {
+            try
+            {
+                var o = System.Text.Json.Nodes.JsonNode.Parse(Proposal.PayloadJson);
+                return o?["pinned"]?.GetValue<bool>() == true ? o["version"]?.GetValue<string>() : null;
+            }
+            catch (System.Text.Json.JsonException) { return null; }
+            catch (InvalidOperationException) { return null; }
+        }
+    }
+    public string Title => IsRun ? $"{Proposal.AgentName} xin chạy lệnh" : $"{Proposal.AgentName} đề xuất cài {Proposal.Target}" + (PinnedVersion is { } v ? $" bản {v}" : "");
     public string Detail => IsRun ? Proposal.Target : Proposal.Reason ?? "";
     /// <summary>Lý do agent tự ghi (đề xuất cài); chữ thường, không mono (font mono thiếu dấu tiếng Việt).</summary>
     public string Reason => IsRun ? "" : Proposal.Reason ?? "";
@@ -266,6 +294,65 @@ public sealed partial class MineViewModel : ObservableObject
     private string? _error;
 
     public bool IsEmpty => Loaded && _all.Count == 0 && _allUnmanaged.Count == 0 && Proposals.Count == 0;
+
+    /// <summary>Bản không còn nơi nào dùng (ADR-016 D9): không nối, không trong bộ, không trong lock của dự án nào máy này biết.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasUnused), nameof(PruneText))]
+    private int _unusedCount;
+
+    [ObservableProperty]
+    private bool _confirmPrune;
+
+    public bool HasUnused => UnusedCount > 0;
+    public string PruneText => $"Dọn bản không dùng ({UnusedCount})";
+
+    /// <summary>Gỡ các bản thừa (như <c>pnpm store prune</c>, research §9); bấm hai lần.</summary>
+    [RelayCommand]
+    private async Task PruneAsync()
+    {
+        if (!ConfirmPrune) { ConfirmPrune = true; return; }
+        ConfirmPrune = false;
+        var job = Main.Activity.Run("Dọn bản không dùng", async (job, ct) =>
+        {
+            var r = await Main.Services.DbAsync(conn => VersionAdmin.PruneAsync(conn, Main.Services.Lifecycle(conn), false, ct));
+            foreach (var i in r.Removed) job.Write($"Đã gỡ {i.Name} {i.Version}");
+            foreach (var n in r.Notes) job.Write(n);
+            job.Summary = $"Đã dọn {r.Removed.Count} bản";
+        });
+        await job.Completion;
+        await Main.RefreshInstalledAsync();
+    }
+
+    /// <summary>Cập nhật các mục của bộ có bản mới (ADR-016 D8): mọi nơi dùng dòng của bộ lên bản mới, dự án khai <c>bundle:</c> theo.</summary>
+    internal async Task UpdateBundleAsync(BundleViewModel b)
+    {
+        var env = Main.Services.Env;
+        var job = Main.Activity.Run($"Cập nhật bộ {b.Name}", async (job, ct) =>
+        {
+            var lines = await Main.Services.DbAsync(async conn =>
+            {
+                var output = new List<(bool Ok, string Text)>();
+                var store = new InstalledStore(conn);
+                foreach (var item in b.Bundle.Items.Select(store.Get).OfType<InstalledItem>().Where(i => Updates.LatestFor(conn, i) is not null))
+                {
+                    var u = Updates.Plan(conn, item, null, env);
+                    if (u.Error is not null || u.MissingValues.Count > 0)
+                    {
+                        output.Add((false, $"{item.Name}: {u.Error ?? $"bản {u.To} cần {string.Join(", ", u.MissingValues)}"}"));
+                        continue;
+                    }
+                    var values = u.Plan!.Plan.Inputs.Where(i => env(i.Id) is { Length: > 0 }).ToDictionary(i => i.Id, i => env(i.Id)!, StringComparer.Ordinal);
+                    var applied = await Updates.ApplyAsync(conn, Main.Services.Lifecycle(conn), u, values, ct);
+                    output.Add(applied.Missing.Count > 0 ? (false, $"{item.Name}: thiếu {string.Join(", ", applied.Missing)}") : (true, $"{item.Name}: {u.From} → {u.To}"));
+                }
+                return output;
+            });
+            foreach (var (_, text) in lines) job.Write(text);
+            job.Summary = $"Bộ {b.Name}: cập nhật {lines.Count(l => l.Ok)}/{lines.Count} mục";
+            if (lines.Any(l => !l.Ok)) job.Fail(job.Summary);
+        });
+        await job.Completion;
+        await Main.RefreshInstalledAsync();
+    }
     public bool HasAttention => Attention.Count > 0 || Proposals.Count > 0;
     public bool HasInUse => InUse.Count > 0;
     public bool HasUnmanaged => Unmanaged.Count > 0;
@@ -292,7 +379,8 @@ public sealed partial class MineViewModel : ObservableObject
             var latest = items.ToDictionary(i => i.Id, i => Updates.LatestFor(conn, i));
             var clients = services.Adapters.Values.Where(a => a.Detect().Installed).Select(a => (a.Id, a.DisplayName)).ToList();
             var proposals = new Toolbox.Core.Agents.ProposalStore(conn).Pending();
-            return (items, drift, health, bundles, unmanaged, clients, titles, proposals, latest);
+            var unused = VersionAdmin.Unused(conn).Count;
+            return (items, drift, health, bundles, unmanaged, clients, titles, proposals, latest, unused);
         });
 
         Proposals.Clear();
@@ -301,7 +389,9 @@ public sealed partial class MineViewModel : ObservableObject
 
         Bundles.Clear();
         foreach (var b in data.bundles)
-            Bundles.Add(new BundleViewModel(this, b, b.Items.Select(id => data.items.FirstOrDefault(i => i.Id == id)?.Name ?? "?").ToList()));
+            Bundles.Add(new BundleViewModel(this, b, b.Items.Select(id => data.items.FirstOrDefault(i => i.Id == id)?.Name ?? "?").ToList())
+                { OutdatedCount = b.Items.Count(id => data.latest.GetValueOrDefault(id) is not null) });
+        UnusedCount = data.unused;
 
         var names = services.Adapters.ToDictionary(a => a.Key, a => a.Value.DisplayName);
         _all = data.items.Select(i =>
@@ -362,7 +452,7 @@ public sealed partial class MineViewModel : ObservableObject
             // .toolbox/project.toml + lock của repo có mục này (commit lên, máy khác "Cài đủ").
             if (item.Proposal.ProjectPath is { } dir && Directory.Exists(dir) && !string.Equals(Main.Project.Path, Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase))
                 await Main.Project.OpenAsync(dir);
-            await Main.OpenCardAsync(item.Proposal.Target, reenter: false, projectScope: item.Proposal.ProjectPath is not null);
+            await Main.OpenCardAsync(item.Proposal.Target, reenter: false, projectScope: item.Proposal.ProjectPath is not null, version: item.PinnedVersion);
             if (Main.Discover.OpenCard is null) { Main.Lens = Lens.Discover; Main.Query = item.Proposal.Target; }
         }
     }

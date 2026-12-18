@@ -60,6 +60,25 @@ public sealed partial class ProjectNeedViewModel(ProjectViewModel owner, Project
         : need.Fix is { } fix ? owner.Main.Host.CopyAsync(fix) : Task.CompletedTask;
 }
 
+/// <summary>Một skill sau "Kiểm cập nhật skill" (ADR-016 D10, như <c>npx skills check</c>): khớp nguồn, có bản mới, đã sửa tay, không kiểm được.</summary>
+public sealed partial class SkillUpdateViewModel(ProjectViewModel owner, SkillUpdate u) : ObservableObject
+{
+    public string Name => u.DirName;
+    public string Detail => u.Detail;
+    public string StateText => u.State switch
+    {
+        SkillUpdateState.UpToDate => "Mới nhất",
+        SkillUpdateState.HasUpdate => "Có bản mới",
+        SkillUpdateState.Modified => "Đã sửa tay",
+        _ => "Không kiểm được",
+    };
+    public string StatusKind => u.State switch { SkillUpdateState.UpToDate => "ok", SkillUpdateState.HasUpdate => "warn", _ => "bad" };
+    public bool CanUpdate => u.State == SkillUpdateState.HasUpdate;
+
+    [RelayCommand]
+    private Task UpdateAsync() => owner.UpdateSkillAsync(u.DirName);
+}
+
 /// <summary>Một stack phát hiện trong dự án (T-402), có nút tìm công cụ agent hợp với stack.</summary>
 public sealed partial class StackChip(ProjectViewModel owner, StackDetection d, string query) : ObservableObject
 {
@@ -154,6 +173,51 @@ public sealed partial class ProjectViewModel : ObservableObject
     private string _workflowText = "";
 
     public bool HasNeeds => Needs.Count > 0;
+
+    /// <summary>Dự án có skill trong <c>skills-lock.json</c>: cho kiểm cập nhật theo nguồn (ADR-016 D10).</summary>
+    public bool HasSkills => Needs.Any(n => n.Need.Kind == "skill");
+    public ObservableCollection<SkillUpdateViewModel> SkillUpdates { get; } = [];
+    public bool HasSkillUpdates => SkillUpdates.Count > 0;
+
+    /// <summary>"Kiểm cập nhật skill": lấy nguồn (clone nông GitHub hoặc thư mục cục bộ) rồi so hash với lock; không sửa gì.</summary>
+    [RelayCommand]
+    private async Task CheckSkillsAsync()
+    {
+        if (Path is not { } p) return;
+        var services = Main.Services;
+        IReadOnlyList<SkillUpdate> found = [];
+        var job = Main.Activity.Run($"Kiểm cập nhật skill của {Name}", async (job, ct) =>
+        {
+            found = await services.DbAsync(conn => services.ProjectSync(conn).CheckSkillsAsync(p, ct));
+            foreach (var f in found) job.Write($"{f.DirName}: {f.Detail}");
+            var updates = found.Count(f => f.State == SkillUpdateState.HasUpdate);
+            job.Summary = updates == 0 ? $"{found.Count} skill: không có bản mới" : $"{updates}/{found.Count} skill có bản mới";
+        });
+        await job.Completion;
+        if (Path != p) return;
+        SkillUpdates.Clear();
+        foreach (var f in found.OrderBy(f => f.State != SkillUpdateState.HasUpdate).ThenBy(f => f.DirName, StringComparer.Ordinal))
+            SkillUpdates.Add(new SkillUpdateViewModel(this, f));
+        OnPropertyChanged(nameof(HasSkillUpdates));
+    }
+
+    /// <summary>Cập nhật một skill theo nguồn (như <c>npx skills update</c>): ghi thư mục skill và <c>skills-lock.json</c> của repo; cần tin dự án.</summary>
+    internal async Task UpdateSkillAsync(string dirName)
+    {
+        if (Path is not { } p) return;
+        if (!Trusted) { Main.Activity.Run($"Cập nhật skill {dirName}", (job, _) => { job.Fail("Dự án chưa được tin: bấm \"Tin dự án này\" trước khi cập nhật."); return Task.CompletedTask; }); return; }
+        var services = Main.Services;
+        var job = Main.Activity.Run($"Cập nhật skill {dirName}", async (job, ct) =>
+        {
+            var r = await services.DbAsync(conn => services.ProjectSync(conn).UpdateSkillAsync(p, dirName, ct));
+            job.Summary = $"{dirName}: {r.Message}";
+            if (!r.Ok) job.Fail(job.Summary);
+        });
+        await job.Completion;
+        SkillUpdates.Clear();
+        OnPropertyChanged(nameof(HasSkillUpdates));
+        await RefreshAsync();
+    }
     public bool HasNotes => Notes.Count > 0;
     public bool HasRecent => Recent.Count > 0;
     private bool AnyInstallable => Needs.Any(n => n.Need.AutoInstallable);
@@ -211,6 +275,7 @@ public sealed partial class ProjectViewModel : ObservableObject
         OnPropertyChanged(nameof(HasStacks));
         OnPropertyChanged(nameof(CanCreateMise));
         OnPropertyChanged(nameof(HasNeeds));
+        OnPropertyChanged(nameof(HasSkills));
         OnPropertyChanged(nameof(HasNotes));
         OnPropertyChanged(nameof(HasRecent));
         OnPropertyChanged(nameof(ShowTrustBanner));

@@ -111,6 +111,68 @@ public sealed class CliCommandsTests : IDisposable
     }
 
     [Fact]
+    public async Task Moi_noi_mot_ban_outdated_update_remove_prune()
+    {
+        const string name = "ai.autorfp/mcp";
+        var proj = Directory.CreateDirectory(Path.Combine(_dir, "shop")).FullName;
+        var (code, outp, _) = await Run((c, a) => c.AddAsync(a), name, "--client", "codex", "--set", "api_host=api.eu.autorfp.ai", "--no-check", "--json");
+        Assert.True(code == 0, outp);
+        (code, outp, _) = await Run((c, a) => c.AddAsync(a), name, "--client", "cursor", "--project", proj, "--set", "api_host=api.eu.autorfp.ai", "--no-check", "--json");
+        Assert.True(code == 0, outp);
+
+        // Catalog có 1.1.0: outdated thoát 1, mỗi nơi một dòng.
+        var v110 = FakeHttp.Fixture("serverjson", "remote-url-variables.json").Replace("\"version\": \"1.0.0\"", "\"version\": \"1.1.0\"").Replace("{api_host}/mcp", "{api_host}/mcp/v2");
+        using (var conn = Schema.OpenAndMigrate(_paths.Database))
+            new CatalogStore(conn).Upsert(RegistrySync.OfficialSourceId, new CatalogRecord(CatalogKind.Mcp, name, "1.1.0", null, "x", v110, DateTimeOffset.UtcNow));
+        (code, outp, _) = await Run((c, a) => c.OutdatedAsync(a), "--json", "--offline");
+        Assert.Equal(1, code);
+        var rows = JsonNode.Parse(outp)!.AsArray();
+        Assert.Equal(["máy này", "dự án shop"], rows.Select(r => r!["place"]!.GetValue<string>()).Order().Reverse());
+        Assert.All(rows, r => Assert.Equal("1.1.0", r!["latest"]!.GetValue<string>()));
+
+        // Dự án ghim đúng 1.0.0: update không tự vượt; --latest thì lên và ghi lại project.toml. Máy này giữ 1.0.0.
+        (code, outp, _) = await Run((c, a) => c.UpdateAsync(a), name, "--project", proj, "--json");
+        Assert.Equal(1, code);
+        Assert.Equal("no-target", JsonNode.Parse(outp)!["code"]!.GetValue<string>());
+        (code, outp, _) = await Run((c, a) => c.UpdateAsync(a), name, "--project", proj, "--latest", "--json");
+        Assert.True(code == 0, outp);
+        Assert.Equal("1.1.0", JsonNode.Parse(outp)!["to"]!.GetValue<string>());
+        Assert.Equal("1.1.0", Toolbox.Core.Projects.ProjectFile.Load(proj)!.Mcp.Single().Version);
+        Assert.Equal("https://api.eu.autorfp.ai/mcp", _adapters["codex"].Read(ClientScope.User).Single().Spec.Url);
+
+        // Máy này lên 1.1.0: cùng cách cài, cùng giá trị với dòng của dự án → gộp, còn một dòng.
+        (code, outp, _) = await Run((c, a) => c.UpdateAsync(a), name, "--json");
+        Assert.True(code == 0, outp);
+        Assert.Equal("https://api.eu.autorfp.ai/mcp/v2", _adapters["codex"].Read(ClientScope.User).Single().Spec.Url);
+        using (var conn = Schema.OpenAndMigrate(_paths.Database)) Assert.Single(new InstalledStore(conn).FindAll("mcp", name));
+        (code, _, _) = await Run((c, a) => c.OutdatedAsync(a), "--offline");
+        Assert.Equal(0, code);
+
+        // Gỡ khỏi máy này: dự án giữ. Gỡ lần nữa không có --project: báo nơi đang dùng, không gỡ dự án.
+        (code, outp, _) = await Run((c, a) => c.RemoveAsync(a), name, "--json");
+        Assert.True(code == 0, outp);
+        Assert.Contains("dự án shop vẫn dùng bản 1.1.0", outp);
+        Assert.Empty(_adapters["codex"].Read(ClientScope.User));
+        Assert.Single(_adapters["cursor"].Read(ClientScope.Project(proj)));
+        (code, outp, _) = await Run((c, a) => c.RemoveAsync(a), name, "--json");
+        Assert.Equal(1, code);
+        Assert.Contains("dự án shop", JsonNode.Parse(outp)!["error"]!.GetValue<string>());
+
+        // Dọn kho: dòng không ai dùng.
+        using (var conn = Schema.OpenAndMigrate(_paths.Database)) new InstalledStore(conn).Add("mcp", name, "0.9.0", null, null, null);
+        (code, outp, _) = await Run((c, a) => c.PruneAsync(a), "--dry-run", "--json");
+        Assert.Equal("0.9.0", JsonNode.Parse(outp)!["removed"]![0]!["version"]!.GetValue<string>());
+        (code, outp, _) = await Run((c, a) => c.PruneAsync(a));
+        Assert.Contains("0.9.0", outp);
+        using (var conn = Schema.OpenAndMigrate(_paths.Database)) Assert.Single(new InstalledStore(conn).FindAll("mcp", name));
+
+        (code, _, _) = await Run((c, a) => c.RemoveAsync(a), name, "--project", proj);
+        Assert.Equal(0, code);
+        Assert.Empty(_adapters["cursor"].Read(ClientScope.Project(proj)));
+        Assert.Empty(Toolbox.Core.Projects.ProjectFile.Load(proj)?.Mcp ?? []);
+    }
+
+    [Fact]
     public async Task Bi_mat_chi_tu_bien_moi_truong_va_khong_in_ra()
     {
         if (RuntimeProbe.Probe(Runtime.Node, readVersion: false) is { Found: false }) Assert.Skip("Cần npx trên PATH.");

@@ -1,6 +1,8 @@
 # ADR-016: Phiên bản công cụ theo nơi dùng (máy này, từng dự án), học cách của pnpm
 
-- Trạng thái: **Accepted một phần** (2026-12-18). Bản nháp do agent soạn theo câu hỏi của người dùng: "có bản cập nhật thì sao, muốn đổi version thì sao,
+- Trạng thái: **Accepted** (2026-12-18). Phần còn lại người dùng giao làm nốt ("cụ thể là chưa làm phần nào thì làm cho xong", plan §11
+  "lần 6"); các chỗ lệch ghi ở mục "Lần 6" ngay dưới.
+  Lịch sử: **Accepted một phần** (2026-12-18). Bản nháp do agent soạn theo câu hỏi của người dùng: "có bản cập nhật thì sao, muốn đổi version thì sao,
   hai dự án dùng chung nhưng khác version, chung version, máy này; nên tham khảo kiểu pnpm".
   Cập nhật 2026-12-18 (plan §11 "lần 4"): người dùng giao giải quyết "có phiên bản mới", nên **bước 1 và 2** của "Thứ tự làm" đã làm trong
   giới hạn một bản mỗi máy: kiểm/hiện/áp cập nhật ở Khám phá và Của tôi; "Cài đủ" lấy đúng bản lock qua `/versions/{version}`.
@@ -17,6 +19,29 @@
     (chưa gộp), không sai nhưng tốn một dòng.
   - D4: "Cài đủ" không đệm `server.json` vào catalog (như lần 4).
   - Câu hỏi mở về bản nào thắng đã có nguồn cho Claude Code (research §10), xem mục "Câu hỏi mở".
+- **Lần 6 (2026-12-18), đã làm D3, D5, D6, D8, D9, D10, D11 và các giới hạn của lần 5.** Lệch so với văn bản bên dưới:
+  - D2: thư mục theo bản cho `.mcpb` mới có hàm đường dẫn (`ToolboxPaths.PackageDir` → `packages/<tên>/<bản>/`); **v2 chưa cài `.mcpb`**
+    (cách cài này báo "chưa hỗ trợ"), nên chưa có gì dùng nó. Đổi sang một bản đã có ở nơi khác giờ **gộp** vào dòng đó khi cùng cách cài và
+    cùng giá trị biến (dòng cũ không còn nơi nào thì xoá); khác giá trị thì vẫn tách dòng riêng. Gỡ (thẻ, CLI) chỉ bỏ nơi đang xem; Của tôi
+    vẫn gỡ cả dòng (mỗi thẻ ở Của tôi là một dòng, ghi "dùng ở …").
+  - D3: khoảng theo node-semver (research §11): `^`, `~`, `latest`, bản thử chỉ khớp khi gốc khoảng cũng là bản thử cùng [major, minor, patch].
+    Có registry thì "Cài đủ" giải khoảng theo danh sách bản (`/versions`), không thì dùng bản catalog nếu hợp. Lock còn hợp khoảng thì giữ.
+    Đổi bản ghi lại `project.toml` giữ toán tử (`^1.0.0` lên 2.0.0 thành `^2.0.0`), lock chưa có mục thì thêm.
+  - D5: CLI `toolbox outdated [--offline] [--all-rows] [--json]` (thoát 1 khi có nơi cũ). Giao diện không có bảng cột riêng: Của tôi đánh dấu
+    "Có bản X" theo từng dòng và ghi "dùng ở …"; Khám phá ghi bản theo nơi. Không tự chạy sau mỗi lần đồng bộ.
+  - D6: CLI `toolbox update <tên> [--project | --all] [--latest]`: máy này lên bản catalog; dự án khai khoảng thì lên bản cao nhất hợp khoảng,
+    khai đúng bản thì cần `--latest`. Thẻ có "Cập nhật" (mọi nơi dùng dòng này), "Chỉ {nơi}" (khi dòng dùng chung) và "Mọi nơi" (khi nơi khác
+    ở bản cũ khác); cả ba lên bản catalog (không giải khoảng ở thẻ). `propose_install` nhận `version` (CLI `--pin`); duyệt thì thẻ mở với
+    bản đó chọn sẵn.
+  - D8: `version = "bundle:<tên>"` lấy bản bộ ghim; bộ không có trên máy thì dùng bản lock và ghi chú. Của tôi › Bộ có "Cập nhật bộ (N)":
+    cập nhật dòng của bộ, dự án nối dòng đó ghi lock, `project.toml` giữ `bundle:`. Đổi riêng một dự án khỏi bản của bộ thì dự án rời bộ
+    (ghi bản chính xác). Không liệt kê riêng các dự án theo bộ chưa nối dòng đó: "Cài đủ" ở dự án đó thấy "Khác bản".
+  - D9: "Dọn bản không dùng (N)" ở Của tôi và `toolbox prune [--dry-run]`: dòng MCP không nối ở đâu, không trong bộ, không trùng (tên, bản)
+    trong `lock.json` của dự án máy này biết (dự án đã mở hoặc từng nối). Gỡ như "Gỡ" (xoá file Toolbox quản lý); không đụng cache npm/uv/docker.
+  - D10: kiểm skill bằng **hash nội dung** (như `skills check` so `computedHash`), không theo commit: lấy nguồn (clone nông GitHub hoặc thư mục
+    cục bộ), tính hash skill cùng tên, so với `skills-lock.json`. Skill sửa tay thì báo, không ghi đè. "Kiểm cập nhật skill" ở lăng kính Dự án,
+    cập nhật cần tin dự án. Skill toàn máy chưa kiểm. Plugin: không đổi (Claude Code tự quản).
+  - D11: không thêm gì: "Có bản X" của server từ xa dùng `UpdateDiff` sẵn có (URL, header, biến).
 - Liên quan: ADR-014 (Toolbox v2), `docs/plan-v2.md` R-16, R-17, R-21, R-30, R-32, §4.2, §4.4, §11 P4 (mục "Phiên bản"),
   `docs/research-v2-prior-art.md` §1 (API registry), §9 (pnpm).
 

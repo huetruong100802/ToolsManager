@@ -126,6 +126,50 @@ public sealed partial class MainViewModel : ObservableObject
         return job.State == JobState.Done;
     }
 
+    /// <summary>Cập nhật riêng một nơi lên bản mới nhất trong catalog (ADR-016 D6); nơi khác dùng chung dòng cũ giữ bản cũ.</summary>
+    public async Task<bool> UpdatePlaceAsync(InstalledItem item, ClientScope scope, string title)
+    {
+        var env = Services.Env;
+        var place = Places.Text(scope);
+        var job = Activity.Run($"Cập nhật {title} cho {place}", async (job, ct) =>
+        {
+            var (u, applied) = await Services.DbAsync(async conn =>
+            {
+                var u = Updates.Plan(conn, item, null, env);
+                if (u.Error is not null || u.MissingValues.Count > 0) return (u, (UpdateApplied?)null);
+                var values = u.Plan!.Plan.Inputs.Where(i => env(i.Id) is { Length: > 0 })
+                    .ToDictionary(i => i.Id, i => env(i.Id)!, StringComparer.Ordinal);
+                return (u, await Updates.MovePlaceAsync(Services.Lifecycle(conn), u, scope, values, ct));
+            });
+            if (u.Error is not null) { job.Fail($"{title}: {u.Error}"); return; }
+            if (u.MissingValues.Count > 0) { job.Fail($"{title} {u.To} cần nhập {string.Join(", ", u.MissingValues)}: mở thẻ, bấm Nhập lại giá trị."); return; }
+            foreach (var c in u.Changes) job.Write(c);
+            if (applied!.Missing.Count > 0) { job.Fail($"{title}: thiếu giá trị {string.Join(", ", applied.Missing)}."); return; }
+            foreach (var p in applied.ProjectsTouched)
+                job.Write($"Ghi bản {u.To} vào .toolbox/lock.json của {p}: commit để máy khác Cài đủ đúng bản này.");
+            job.Summary = $"{title} ở {place}: {u.From} → {u.To}";
+        });
+        await job.Completion;
+        await RefreshInstalledAsync();
+        return job.State == JobState.Done;
+    }
+
+    /// <summary>Cập nhật mọi bản cũ của <paramref name="name"/> ở mọi nơi (ADR-016 D6 "mọi nơi").</summary>
+    public async Task<bool> UpdateEverywhereAsync(string name, string title)
+    {
+        var env = Services.Env;
+        var job = Activity.Run($"Cập nhật {title} mọi nơi", async (job, ct) =>
+        {
+            var (problems, projects, updated) = await Services.DbAsync(conn => VersionAdmin.UpdateEverywhereAsync(conn, Services.Lifecycle(conn), name, null, env, ct));
+            foreach (var p in projects.Distinct()) job.Write($"Ghi bản mới vào .toolbox/lock.json của {p}: commit để máy khác Cài đủ đúng bản này.");
+            if (problems.Count > 0) { job.Fail($"{title}: cập nhật {updated} bản, chưa được: " + string.Join("; ", problems)); return; }
+            job.Summary = $"{title}: cập nhật {updated} bản";
+        });
+        await job.Completion;
+        await RefreshInstalledAsync();
+        return job.State == JobState.Done;
+    }
+
     private long _lastProposal;
     private Avalonia.Threading.DispatcherTimer? _proposalTimer;
     private bool _checkingProposals;
@@ -213,7 +257,7 @@ public sealed partial class MainViewModel : ObservableObject
     public Task ReenterAsync(string name) => OpenCardAsync(name, reenter: true);
 
     /// <summary>Mở thẻ một mục ở Khám phá (từ Của tôi hoặc Dự án); <paramref name="projectScope"/> chọn sẵn phạm vi dự án đang mở.</summary>
-    public async Task OpenCardAsync(string name, bool reenter, bool projectScope = false)
+    public async Task OpenCardAsync(string name, bool reenter, bool projectScope = false, string? version = null)
     {
         Lens = Lens.Discover;
         Query = "";
@@ -227,6 +271,7 @@ public sealed partial class MainViewModel : ObservableObject
             card = Discover.Cards.FirstOrDefault(c => c.Name == name);
         }
         if (card is null) return;
+        card.PreferredVersion = version;
         card.IsExpanded = true;
         card.ReenterMode = reenter;
         if (projectScope && Project.HasProject) card.ProjectScope = true;

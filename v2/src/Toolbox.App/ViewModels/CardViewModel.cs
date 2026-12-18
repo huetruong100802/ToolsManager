@@ -151,7 +151,8 @@ public sealed partial class CardViewModel : ObservableObject
     // ---------------- trạng thái ----------------
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText), nameof(RowStatus), nameof(PrimaryText), nameof(PrimaryIcon), nameof(CanInstall), nameof(ShowStatus), nameof(IsInstalled), nameof(HasHealthError), nameof(HealthText), nameof(StatusKind),
-        nameof(HasUpdate), nameof(UpdateTitle), nameof(UpdateSub), nameof(Reusable), nameof(IsSwitch), nameof(VersionHint))]
+        nameof(HasUpdate), nameof(UpdateTitle), nameof(UpdateSub), nameof(Reusable), nameof(IsSwitch), nameof(VersionHint), nameof(CanUpdateOnlyHere),
+        nameof(CanUpdateEverywhere), nameof(RemoveTip), nameof(RemoveConfirmText))]
     private InstalledItem? _installed;
 
     partial void OnInstalledChanged(InstalledItem? value)
@@ -164,7 +165,8 @@ public sealed partial class CardViewModel : ObservableObject
 
     /// <summary>Mọi nơi đang dùng tên này (máy này, từng dự án) kèm dòng và bản; do <see cref="MainViewModel.ApplyInstalled"/> đặt.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RowStatus), nameof(StatusText), nameof(PlaceText), nameof(ShowStatus), nameof(HasPlaces), nameof(PlaceLines),
-        nameof(PrecedenceNote), nameof(Reusable), nameof(PrimaryText), nameof(PrimaryIcon), nameof(VersionHint), nameof(UpdateSub))]
+        nameof(PrecedenceNote), nameof(Reusable), nameof(PrimaryText), nameof(PrimaryIcon), nameof(VersionHint), nameof(UpdateSub), nameof(CanUpdateOnlyHere),
+        nameof(CanUpdateEverywhere), nameof(UpdateOnlyHereText), nameof(RemoveTip), nameof(RemoveConfirmText))]
     private IReadOnlyList<Place> _installedPlaces = [];
 
     partial void OnInstalledPlacesChanged(IReadOnlyList<Place> value) => RefreshVersionTexts();
@@ -270,10 +272,13 @@ public sealed partial class CardViewModel : ObservableObject
     }
 
     /// <summary>Mặc định: bản nơi đang xem đang dùng, nếu chưa có thì bản trong catalog (mới nhất).</summary>
+    /// <summary>Bản cần chọn sẵn khi danh sách bản tải xong (đề xuất của agent ghim một bản, ADR-016 D6).</summary>
+    internal string? PreferredVersion { get; set; }
+
     private void SelectDefaultVersion()
     {
         if (Versions.Count == 0) return;
-        var want = Installed?.Version ?? Hit.Version;
+        var want = PreferredVersion is { } p && Versions.Any(c => c.Version == p) ? p : Installed?.Version ?? Hit.Version;
         SelectedVersion = Versions.FirstOrDefault(c => c.Version == want) ?? Versions.FirstOrDefault(c => c.Info.IsLatest) ?? Versions[0];
     }
 
@@ -321,7 +326,20 @@ public sealed partial class CardViewModel : ObservableObject
     public bool HasUpdate => Installed is { Version: { } cur } && VersionOrder.IsNewer(Hit.Version, cur);
     public string UpdateTitle => HasUpdate ? $"Có bản {Hit.Version}" : "";
     public string UpdateSub => Installed is not { } i ? "" : $"Đang dùng {i.Version}" + (RowWhere(i) is { Length: > 0 } w ? $" ở {w}" : "") +
-        ". Cập nhật đổi mọi nơi đang dùng bản này và ghi bản mới vào lock của dự án để commit; muốn đổi riêng một nơi thì chọn bản ở mục Phiên bản.";
+        ". Cập nhật đổi mọi nơi đang dùng bản này và ghi bản mới vào lock của dự án để commit" +
+        (CanUpdateOnlyHere ? $"; \"{UpdateOnlyHereText}\" để nơi khác giữ bản cũ" : "") +
+        (CanUpdateEverywhere ? $"; \"Mọi nơi\" lên cả {string.Join(", ", OlderElsewhere(i).Select(p => $"{PlaceLabel(p.Scope)} ({p.Item.Version})"))}" : "") + ".";
+
+    /// <summary>Phạm vi cập nhật (ADR-016 D6): dòng đang xem còn nơi khác dùng chung thì cho cập nhật riêng nơi này.</summary>
+    public bool CanUpdateOnlyHere => HasUpdate && Installed is { } i &&
+        InstalledPlaces.Any(p => p.Item.Id == i.Id && !Toolbox.Core.Install.Places.Same(p.Scope, _main.PlaceScope));
+    public string UpdateOnlyHereText => "Chỉ " + PlaceText;
+
+    /// <summary>Nơi khác dùng một bản cũ khác (dòng khác): "Mọi nơi" cập nhật cả chúng.</summary>
+    public bool CanUpdateEverywhere => HasUpdate && Installed is { } i && OlderElsewhere(i).Any();
+
+    private IEnumerable<Place> OlderElsewhere(InstalledItem i) =>
+        InstalledPlaces.Where(p => p.Item.Id != i.Id && VersionOrder.IsNewer(Hit.Version, p.Item.Version));
 
     private string RowWhere(InstalledItem i) => string.Join(", ", InstalledPlaces.Where(p => p.Item.Id == i.Id).Select(p => PlaceLabel(p.Scope)));
 
@@ -351,6 +369,32 @@ public sealed partial class CardViewModel : ObservableObject
         try
         {
             if (await _main.UpdateAsync(item, Title) && _main.Services.CheckAfterInstall) await CheckAsync();
+        }
+        finally { Busy = false; }
+    }
+
+    /// <summary>Cập nhật riêng nơi đang xem lên bản mới nhất; nơi khác dùng chung giữ bản cũ (D6 "chỉ nơi này").</summary>
+    [RelayCommand]
+    private async Task UpdateOnlyHereAsync()
+    {
+        if (Installed is not { } item || !CanUpdateOnlyHere) return;
+        Busy = true;
+        try
+        {
+            if (await _main.UpdatePlaceAsync(item, _main.PlaceScope, Title) && _main.Services.CheckAfterInstall) await CheckAsync();
+        }
+        finally { Busy = false; }
+    }
+
+    /// <summary>Cập nhật mọi bản cũ của tên này ở mọi nơi (D6 "mọi nơi"); mỗi nơi giữ giá trị biến của mình.</summary>
+    [RelayCommand]
+    private async Task UpdateEverywhereAsync()
+    {
+        if (!CanUpdateEverywhere) return;
+        Busy = true;
+        try
+        {
+            if (await _main.UpdateEverywhereAsync(Name, Title) && _main.Services.CheckAfterInstall) await CheckAsync();
         }
         finally { Busy = false; }
     }
@@ -820,6 +864,18 @@ public sealed partial class CardViewModel : ObservableObject
         if (job.State == JobState.Done && _main.Services.CheckAfterInstall) await CheckAsync();
     }
 
+    /// <summary>Nơi đang xem dùng dòng này cùng nơi khác: Gỡ chỉ bỏ nơi này (ADR-016 D2).</summary>
+    private IReadOnlyList<Place> SharedPlaces => Installed is { } i
+        ? InstalledPlaces.Where(p => p.Item.Id == i.Id && !Toolbox.Core.Install.Places.Same(p.Scope, _main.PlaceScope)).ToList() : [];
+
+    private bool ConnectedHere => Installed is { } i && InstalledPlaces.Any(p => p.Item.Id == i.Id && Toolbox.Core.Install.Places.Same(p.Scope, _main.PlaceScope));
+
+    public string RemoveTip => ConnectedHere ? $"Gỡ khỏi {PlaceText}" : "Gỡ khỏi mọi client";
+
+    public string RemoveConfirmText => !ConnectedHere ? "Bấm Gỡ lần nữa để gỡ khỏi mọi client đã nối."
+        : SharedPlaces.Count > 0 ? $"Bấm Gỡ lần nữa để gỡ khỏi {PlaceText}; {string.Join(", ", SharedPlaces.Select(p => PlaceLabel(p.Scope)))} vẫn giữ bản {Installed!.Version}."
+        : $"Bấm Gỡ lần nữa để gỡ khỏi {PlaceText}.";
+
     [RelayCommand]
     private async Task RemoveAsync()
     {
@@ -827,9 +883,13 @@ public sealed partial class CardViewModel : ObservableObject
         if (!ConfirmRemove) { ConfirmRemove = true; return; }
         ConfirmRemove = false;
         Busy = true;
-        var job = _main.Activity.Run($"Gỡ {Title}", async (job, ct) =>
+        var scope = _main.PlaceScope;
+        var here = ConnectedHere;
+        var job = _main.Activity.Run(here ? $"Gỡ {Title} khỏi {PlaceText}" : $"Gỡ {Title}", async (job, ct) =>
         {
-            var notes = await _main.Services.DbAsync(conn => _main.Services.Lifecycle(conn).RemoveAsync(item.Id, ct));
+            var notes = await _main.Services.DbAsync(conn => here
+                ? _main.Services.Lifecycle(conn).RemovePlaceAsync(item.Id, scope, ct)
+                : _main.Services.Lifecycle(conn).RemoveAsync(item.Id, ct));
             foreach (var n in notes) job.Write(n);
             job.Summary = $"Đã gỡ {Title}";
             Health = null;

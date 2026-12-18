@@ -144,6 +144,10 @@ try { $o = $pj.Out | ConvertFrom-Json; $pjOk = $pj.Code -eq 0 -and $o.trusted -e
 $rn = Invoke-Exe $exe @('run', 'build', '--project', $proj.FullName, '--json') @{ TOOLBOX2_DATA = $cliData }
 $ad = Invoke-Exe $exe @('add', 'x', '--agent', 'a') @{ TOOLBOX2_DATA = $cliData }
 Check 'T-503 CLI project/run/agent không cài (AOT)' ($pjOk -and $rn.Code -eq 3 -and $rn.Out -match 'chưa được người dùng tin' -and $ad.Code -eq 3) "project=$($pj.Code) run=$($rn.Code) add=$($ad.Code) $($pj.Err.Trim())"
+$od = Invoke-Exe $exe @('outdated', '--offline', '--json') @{ TOOLBOX2_DATA = $cliData }
+$pr = Invoke-Exe $exe @('prune', '--dry-run', '--json') @{ TOOLBOX2_DATA = $cliData }
+$up = Invoke-Exe $exe @('update', 'x', '--agent', 'a') @{ TOOLBOX2_DATA = $cliData }
+Check 'T-703/T-706 CLI outdated/prune, update từ chối agent (AOT)' ($od.Code -eq 0 -and $od.Out.Trim() -eq '[]' -and $pr.Code -eq 0 -and $pr.Out -match '"dryRun":true' -and $up.Code -eq 3) "outdated=$($od.Code) $($od.Out.Trim()) prune=$($pr.Code) update=$($up.Code)"
 
 # T-504: skill toolbox cho agent theo dự án, dưới AOT.
 $skData = Join-Path $out 'skill-data'

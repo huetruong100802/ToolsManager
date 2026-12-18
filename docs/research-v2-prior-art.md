@@ -136,3 +136,24 @@ Dùng cho ADR-016 D1, D2, D7 (người dùng chấp nhận phần "mỗi dự á
 - **Claude Code, phạm vi nào thắng.** `https://code.claude.com/docs/en/mcp.md` (đọc 2026-12-18), mục "Scope hierarchy and precedence": "When the same server is defined in more than one place, Claude Code connects to it once, using the definition from the highest-precedence source. The entire server entry from that source is used; fields are not merged across scopes." Thứ tự: 1. Local, 2. Project, 3. User, 4. Plugin, 5. claude.ai connectors; "Claude Code matches duplicates across the three scopes by name." Nghĩa với Toolbox: máy này (phạm vi `user`) và dự án (phạm vi `project`) cùng tên mà khác bản thì Claude Code mở dự án dùng bản của dự án. Đây là nguồn của dòng lưu ý trong "Đang dùng ở" (`Places.PrecedenceNote`).
 - **Codex, Cursor, VS Code (client MCP).** Chưa tìm được tài liệu nói bản nào thắng khi cùng tên ở cấu hình chung và cấu hình dự án; Toolbox chỉ cảnh báo, không khẳng định (§0.3).
 - MCP Registry `/v0.1/servers/{name}/versions` (bổ sung §9): mỗi phần tử `servers[]` là `{server, _meta}`, `server` là cả `server.json` của bản đó, `_meta."io.modelcontextprotocol.registry/official"` có `isLatest`, `status`, `publishedAt`. Gọi thật ngày 2026-12-18 với Brave: 55 bản, ba bản đầu 2.2.0 (`isLatest`, `active`), 2.1.5, 2.1.3; bản cuối 2.0.8. Fixture `v2/tests/Toolbox.Core.Tests/fixtures/registry/versions-brave.json` giữ ba bản đầu (`metadata.count` sửa thành 3). `RegistryClient.ListVersionsAsync` sắp mới nhất trước bằng `VersionOrder`, không dựa vào thứ tự của registry.
+
+## 11. Khoảng phiên bản và cập nhật skill (người dùng yêu cầu làm nốt ADR-016, 2026-12-18)
+
+Dùng cho ADR-016 D3, D10 (plan §11 "lần 6"). Đọc từ raw.githubusercontent.com ngày 2026-12-18. Chỉ học quy tắc, không chép mã.
+
+- **node-semver** (`npm/node-semver`, `README.md`, nhánh `main`), nghĩa của `^` và `~` mà pnpm/npm dùng:
+  - "Tilde Ranges": "`~1.2.3` := `>=1.2.3 <1.(2+1).0` := `>=1.2.3 <1.3.0-0`", "`~1.2` := `>=1.2.0 <1.(2+1).0` := `>=1.2.0 <1.3.0-0`",
+    "`~1` := `>=1.0.0 <(1+1).0.0` := `>=1.0.0 <2.0.0-0`".
+  - "Caret Ranges": "`^1.2.3` := `>=1.2.3 <2.0.0-0`", "`^0.2.3` := `>=0.2.3 <0.3.0-0`", "`^0.0.3` := `>=0.0.3 <0.0.4-0`".
+  - Bản thử: "If a version has a prerelease tag (for example, `1.2.3-alpha.3`) then it will only be allowed to satisfy comparator sets if at
+    least one comparator with the same `[major, minor, patch]` tuple also has a prerelease tag."
+  - Toolbox chỉ nhận `^`, `~`, bản chính xác và `latest` (bản cao nhất không phải bản thử; trên registry MCP ưu tiên bản `isLatest`, §9). Không
+    nhận `x`, `*`, `-`, `||` (chưa ai cần trong `project.toml`).
+- **vercel-labs/skills** (`README.md` và `docs/commands.md`, nhánh `main`):
+  - `skills-lock.json` v2 "stores a `computedHash` for each project skill over the files installed into `.agents/skills/<name>`. `list`,
+    `check`, and `install --frozen-lockfile` compare it against disk." "Git entries also store `commit`" và "`skills update` advances `commit`".
+  - `skills check`: "Check installed skills for upstream updates and local changes without modifying disk"; "reports project skills diverging
+    from `skills-lock.json` (`has local changes`) and exits with code `1` on updates, local changes, or uncheckable sources".
+  - `skills update [skills...]`: cập nhật skill đã cài; `--prune` giữ nguyên skill "Modified, unverifiable" "with a reason".
+  - Toolbox (T-212) chưa ghi `commit` vào lock, nên kiểm bằng hash: lấy nguồn hiện tại, tính `computedHash` của skill cùng tên, so với lock;
+    khác thì "có bản mới". Bản trong dự án khác hash lock thì "đã sửa tay", không ghi đè (như `skills update`).
