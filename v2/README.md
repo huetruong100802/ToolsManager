@@ -52,5 +52,5 @@ Phần này nói thẳng những gì **chỉ mới có test tự động hoặc 
 - **Claude Code thật chỉ mới chạy trên Linux** (MCP, lệnh `toolbox`, skill, J6). Trên Windows, đường mise/MCP/CLI/shim/skill có kiểm dưới NativeAOT trong CI nhưng chưa chạy với agent thật. J1 với Claude Code ngoài một phiên Claude Code chưa thử.
 - **Nhập từ v1** chưa thử trên dữ liệu v1 thật. Không chuyển: biến nhóm (chỉ ghi tên vào báo cáo; giá trị vẫn nằm mã hoá trong dữ liệu v1), bước dùng tool dựng sẵn của v1 hoặc hậu tố từ bảng khả năng, preset, thử lại, xuất biến, quy tắc `stopdeps`/`run`, tự chạy lại khi đăng nhập. v2 chưa chờ cổng: bước v1 "chờ cổng" thành bước không chờ, báo trong báo cáo.
 - Từ giao diện chỉ cài được MCP server; skill và plugin xem được, cài bằng CLI.
-- Bản phát hành là một thư mục (khoảng 55 MB trên Windows), không phải một file exe như v1, và **chưa ký số** (Windows SmartScreen có thể cảnh báo).
+- Bản phát hành là một thư mục (khoảng 58 MB trên Windows, zip khoảng 25 MB), không phải một file exe như v1, và **chưa ký số** (Windows SmartScreen có thể cảnh báo).
 - Chỉ nhắm Windows 10/11 x64. Bản Linux dùng cho CI và kiểm thử, không phát hành.
